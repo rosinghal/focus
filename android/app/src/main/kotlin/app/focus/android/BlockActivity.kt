@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ class BlockActivity : ComponentActivity() {
         val label = appLabel(this, pkg)
         logEvent(this, "BlockActivity $kind shown for $pkg")
         setContent {
+            var message by remember { mutableStateOf("") }
             ScreenRoot {
                 if (kind == KIND_NOTICE) {
                     NoticeScreen(
@@ -61,11 +63,22 @@ class BlockActivity : ComponentActivity() {
                 } else {
                     OfferScreen(
                         label = label,
+                        message = message,
                         onStart = { minutes ->
-                            sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
-                            logEvent(this, "session started for $minutes min, returning to $pkg")
-                            packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            finish()
+                            if (!fingerprintAvailable(this)) {
+                                message = "Add a fingerprint in Android settings to start Entertainment mode."
+                            } else {
+                                confirmWithFingerprint(this, "Start Entertainment mode", "$label for $minutes min") { ok ->
+                                    if (!ok) {
+                                        message = "Fingerprint not confirmed."
+                                        return@confirmWithFingerprint
+                                    }
+                                    sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
+                                    logEvent(this, "session started for $minutes min, returning to $pkg")
+                                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    finish()
+                                }
+                            }
                         },
                         onDecline = ::goHome,
                     )
@@ -120,7 +133,7 @@ fun NoticeScreen(label: String, sessionUntil: Long, onEnd: () -> Unit, onHome: (
 }
 
 @Composable
-fun OfferScreen(label: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
+fun OfferScreen(label: String, message: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
     var minutes by remember { mutableIntStateOf(DEFAULT_SESSION_MINUTES) }
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
@@ -156,6 +169,10 @@ fun OfferScreen(label: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
             }
         }
         Spacer(Modifier.weight(1f))
+        if (message.isNotEmpty()) {
+            Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+        }
         BigButton("Start $minutes min", { onStart(minutes) })
         QuietButton("Not now", onDecline)
     }

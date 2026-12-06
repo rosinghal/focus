@@ -2,22 +2,17 @@ package app.focus.android
 
 import android.content.Context
 import app.focus.core.AppCategory
-import app.focus.core.Attempts
 import app.focus.core.Config
 import app.focus.core.Entertainment
 import app.focus.core.LockState
-import app.focus.core.PasscodeRecord
 import app.focus.core.Schedule
 
 private fun prefs(context: Context) = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
 fun loadConfig(context: Context): Config {
     val p = prefs(context)
-    val salt = p.getString("passcodeSalt", null)
-    val hash = p.getString("passcodeHash", null)
     return Config(
         schedule = Schedule(p.getString("start", "20:00").orEmpty(), p.getString("end", "08:00").orEmpty()),
-        passcode = if (salt != null && hash != null) PasscodeRecord(salt, hash) else null,
         entertainment = Entertainment(
             categories = p.getStringSet("categories", emptySet()).orEmpty()
                 .mapNotNull { runCatching { AppCategory.valueOf(it) }.getOrNull() }.toSet(),
@@ -25,6 +20,7 @@ fun loadConfig(context: Context): Config {
             neverBlocked = p.getStringSet("neverBlocked", emptySet()).orEmpty(),
         ),
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
+        setupDone = p.getBoolean("setupDone", false) || p.getString("passcodeHash", null) != null,
     )
 }
 
@@ -32,12 +28,13 @@ fun saveConfig(context: Context, config: Config) {
     prefs(context).edit()
         .putString("start", config.schedule.start)
         .putString("end", config.schedule.end)
-        .putString("passcodeSalt", config.passcode?.salt)
-        .putString("passcodeHash", config.passcode?.hash)
+        .putBoolean("setupDone", config.setupDone)
         .putStringSet("categories", config.entertainment.categories.map { it.name }.toSet())
         .putStringSet("alwaysBlocked", config.entertainment.alwaysBlocked)
         .putStringSet("neverBlocked", config.entertainment.neverBlocked)
         .putStringSet("extraAllowed", config.extraAllowed)
+        .remove("passcodeSalt")
+        .remove("passcodeHash")
         .apply()
 }
 
@@ -46,9 +43,8 @@ fun loadLockState(context: Context): LockState {
     return LockState(
         bypassUntil = p.getLong("bypassUntil", 0),
         graceUsedAt = p.getLong("graceUsedAt", 0),
-        passcodeUsedAt = p.getLong("passcodeUsedAt", 0),
-        passcodeRequestedAt = p.getLong("passcodeRequestedAt", 0).takeIf { it > 0 },
-        attempts = Attempts(p.getInt("failures", 0), p.getLong("lockedUntil", 0)),
+        unlockUsedAt = maxOf(p.getLong("unlockUsedAt", 0), p.getLong("passcodeUsedAt", 0)),
+        unlockRequestedAt = p.getLong("unlockRequestedAt", 0).takeIf { it > 0 },
     )
 }
 
@@ -56,10 +52,8 @@ fun saveLockState(context: Context, state: LockState) {
     prefs(context).edit()
         .putLong("bypassUntil", state.bypassUntil)
         .putLong("graceUsedAt", state.graceUsedAt)
-        .putLong("passcodeUsedAt", state.passcodeUsedAt)
-        .putLong("passcodeRequestedAt", state.passcodeRequestedAt ?: 0)
-        .putInt("failures", state.attempts.failures)
-        .putLong("lockedUntil", state.attempts.lockedUntil)
+        .putLong("unlockUsedAt", state.unlockUsedAt)
+        .putLong("unlockRequestedAt", state.unlockRequestedAt ?: 0)
         .apply()
 }
 

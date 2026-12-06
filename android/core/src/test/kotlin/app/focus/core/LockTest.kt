@@ -11,7 +11,6 @@ import kotlin.test.assertTrue
 class LockTest {
     private val zone = ZoneId.of("UTC")
     private val night = Schedule("20:00", "08:00")
-    private val record = createPasscodeRecord("1234", "salt")
     private fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 12, day, hour, 0)
     private fun ms(time: LocalDateTime) = epochMs(time, zone)
 
@@ -36,30 +35,21 @@ class LockTest {
     }
 
     @Test
-    fun `passcode must wait before submitting`() {
+    fun `unlock must wait before it is granted`() {
         val now = ms(at(6, 22))
-        assertIs<PasscodeOutcome.TooSoon>(submitPasscode(LockState(), record, "1234", now))
-        val requested = requestPasscode(LockState(), now)
-        assertIs<PasscodeOutcome.TooSoon>(submitPasscode(requested, record, "1234", now + 1_000))
+        assertIs<UnlockResult.TooSoon>(grantUnlock(LockState(), now))
+        val requested = requestUnlock(LockState(), now)
+        assertIs<UnlockResult.TooSoon>(grantUnlock(requested, now + 1_000))
     }
 
     @Test
-    fun `right passcode unlocks for fifteen minutes and is used up for the night`() {
+    fun `unlock grants fifteen minutes and is used up for the night`() {
         val now = ms(at(6, 22))
-        val requested = requestPasscode(LockState(), now)
-        val outcome = assertIs<PasscodeOutcome.Unlocked>(submitPasscode(requested, record, "1234", now + PASSCODE_DELAY_MS))
-        assertEquals(now + PASSCODE_DELAY_MS + BYPASS_MS, outcome.state.bypassUntil)
-        assertFalse(passcodeAvailable(at(6, 23), zone, night, outcome.state))
-        assertTrue(passcodeAvailable(at(7, 22), zone, night, outcome.state))
-    }
-
-    @Test
-    fun `wrong passcode keeps the lock and counts attempts`() {
-        val now = ms(at(6, 22))
-        val requested = requestPasscode(LockState(), now)
-        val outcome = assertIs<PasscodeOutcome.Rejected>(submitPasscode(requested, record, "0000", now + PASSCODE_DELAY_MS))
-        assertEquals(0, outcome.state.bypassUntil)
-        assertEquals(1, outcome.state.attempts.failures)
+        val requested = requestUnlock(LockState(), now)
+        val granted = assertIs<UnlockResult.Granted>(grantUnlock(requested, now + UNLOCK_DELAY_MS))
+        assertEquals(now + UNLOCK_DELAY_MS + BYPASS_MS, granted.state.bypassUntil)
+        assertFalse(unlockAvailable(at(6, 23), zone, night, granted.state))
+        assertTrue(unlockAvailable(at(7, 22), zone, night, granted.state))
     }
 
     @Test

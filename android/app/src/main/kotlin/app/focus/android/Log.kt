@@ -33,7 +33,7 @@ fun logReport(context: Context): String {
     val body = synchronized(lock) { logFile(context).takeIf { it.exists() }?.readText().orEmpty() }
     return buildString {
         appendLine("Focus ${version ?: "?"} on ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        appendLine("usageAccess=${hasUsageAccess(context)} overlay=${hasOverlayAccess(context)} passcodeSet=${config.passcode != null}")
+        appendLine("usageAccess=${hasUsageAccess(context)} overlay=${hasOverlayAccess(context)} setupDone=${config.setupDone} fingerprint=${fingerprintAvailable(context)}")
         appendLine("schedule=${config.schedule.start}-${config.schedule.end} categories=${config.entertainment.categories}")
         appendLine("alwaysBlocked=${config.entertainment.alwaysBlocked} extraAllowed=${config.extraAllowed}")
         appendLine("blocked(${blocked.size})=${blocked.sorted()}")

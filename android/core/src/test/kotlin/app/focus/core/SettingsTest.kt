@@ -6,46 +6,40 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SettingsTest {
-    private val record = createPasscodeRecord("1234", "salt")
     private val base = Config(
-        passcode = record,
         entertainment = Entertainment(categories = setOf(AppCategory.GAMES), alwaysBlocked = setOf("com.x")),
         extraAllowed = setOf("com.notes"),
+        setupDone = true,
     )
 
     @Test
-    fun `first setup needs a passcode`() {
-        assertTrue("Set a 4-digit passcode." in settingsErrors(Schedule(), "", "", hasPasscode = false))
-        assertTrue(settingsErrors(Schedule(), "", "", hasPasscode = true).isEmpty())
+    fun `needs a fingerprint to save`() {
+        assertTrue(settingsErrors(Schedule(), fingerprintAvailable = true).isEmpty())
+        assertEquals(1, settingsErrors(Schedule(), fingerprintAvailable = false).size)
     }
 
     @Test
-    fun `validates schedule and passcode confirmation`() {
-        val errors = settingsErrors(Schedule("25:00", "25:00"), "12a", "999", hasPasscode = true)
-        assertEquals(5, errors.size)
+    fun `validates the schedule`() {
+        assertEquals(3, settingsErrors(Schedule("25:00", "25:00"), fingerprintAvailable = true).size)
+        assertEquals(1, settingsErrors(Schedule("22:00", "22:00"), fingerprintAvailable = true).size)
     }
 
     @Test
     fun `first save needs no approval`() {
-        assertFalse(needsApproval(Config(), base.copy(schedule = Schedule("22:00", "06:00"))))
+        assertFalse(needsApproval(Config(), base))
     }
 
     @Test
-    fun `tightening needs no approval`() {
-        val tighter = base.copy(
-            schedule = Schedule("19:00", "09:00"),
-            entertainment = base.entertainment.copy(categories = setOf(AppCategory.GAMES, AppCategory.VIDEO)),
-            extraAllowed = emptySet(),
-        )
-        assertFalse(needsApproval(base, tighter))
+    fun `saving without changes needs no approval`() {
+        assertFalse(needsApproval(base, base))
     }
 
     @Test
-    fun `loosening needs approval`() {
+    fun `any change after setup needs approval`() {
         assertTrue(needsApproval(base, base.copy(schedule = Schedule("21:00", "08:00"))))
-        assertTrue(needsApproval(base, base.copy(passcode = createPasscodeRecord("4321", "salt"))))
+        assertTrue(needsApproval(base, base.copy(schedule = Schedule("19:00", "09:00"))))
         assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = emptySet()))))
-        assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(alwaysBlocked = emptySet()))))
+        assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = setOf(AppCategory.GAMES, AppCategory.VIDEO)))))
         assertTrue(needsApproval(base, base.copy(extraAllowed = base.extraAllowed + "com.game")))
     }
 }

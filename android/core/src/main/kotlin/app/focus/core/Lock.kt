@@ -6,15 +6,13 @@ import java.time.ZoneId
 data class LockState(
     val bypassUntil: Long = 0,
     val graceUsedAt: Long = 0,
-    val passcodeUsedAt: Long = 0,
-    val passcodeRequestedAt: Long? = null,
-    val attempts: Attempts = Attempts(),
+    val unlockUsedAt: Long = 0,
+    val unlockRequestedAt: Long? = null,
 )
 
-sealed interface PasscodeOutcome {
-    data class Unlocked(val state: LockState) : PasscodeOutcome
-    data class TooSoon(val waitMs: Long) : PasscodeOutcome
-    data class Rejected(val result: CheckResult, val state: LockState) : PasscodeOutcome
+sealed interface UnlockResult {
+    data class Granted(val state: LockState) : UnlockResult
+    data class TooSoon(val waitMs: Long) : UnlockResult
 }
 
 fun epochMs(time: LocalDateTime, zone: ZoneId): Long = time.atZone(zone).toInstant().toEpochMilli()
@@ -30,27 +28,18 @@ fun isLockRequired(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: 
 fun graceAvailable(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState): Boolean =
     isInBlockWindow(now, schedule) && !usedThisPeriod(state.graceUsedAt, now, schedule, zone)
 
-fun passcodeAvailable(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState): Boolean =
-    isInBlockWindow(now, schedule) && !usedThisPeriod(state.passcodeUsedAt, now, schedule, zone)
+fun unlockAvailable(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState): Boolean =
+    isInBlockWindow(now, schedule) && !usedThisPeriod(state.unlockUsedAt, now, schedule, zone)
 
 fun grantGrace(state: LockState, nowMs: Long): LockState =
     state.copy(bypassUntil = nowMs + GRACE_MS, graceUsedAt = nowMs)
 
-fun requestPasscode(state: LockState, nowMs: Long): LockState = state.copy(passcodeRequestedAt = nowMs)
+fun requestUnlock(state: LockState, nowMs: Long): LockState = state.copy(unlockRequestedAt = nowMs)
 
-fun submitPasscode(state: LockState, record: PasscodeRecord?, input: String, nowMs: Long): PasscodeOutcome {
-    val waitMs = passcodeDelayRemainingMs(state.passcodeRequestedAt, nowMs)
-    if (waitMs > 0) return PasscodeOutcome.TooSoon(waitMs)
-    val result = checkPasscode(record, input, state.attempts, nowMs)
-    if (result !is CheckResult.Ok) return PasscodeOutcome.Rejected(result, state.copy(attempts = result.attempts))
-    return PasscodeOutcome.Unlocked(
-        state.copy(
-            bypassUntil = nowMs + BYPASS_MS,
-            passcodeUsedAt = nowMs,
-            passcodeRequestedAt = null,
-            attempts = result.attempts,
-        ),
-    )
+fun grantUnlock(state: LockState, nowMs: Long): UnlockResult {
+    val waitMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
+    if (waitMs > 0) return UnlockResult.TooSoon(waitMs)
+    return UnlockResult.Granted(state.copy(bypassUntil = nowMs + BYPASS_MS, unlockUsedAt = nowMs, unlockRequestedAt = null))
 }
 
 fun lockCovers(foreground: String, allowed: Set<String>): Boolean = foreground !in allowed

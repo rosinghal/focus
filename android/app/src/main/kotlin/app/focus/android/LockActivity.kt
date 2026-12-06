@@ -39,18 +39,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.focus.core.CheckResult
 import app.focus.core.LockState
-import app.focus.core.PasscodeOutcome
 import app.focus.core.formatCountdown
 import app.focus.core.graceAvailable
 import app.focus.core.grantGrace
+import app.focus.core.UnlockResult
+import app.focus.core.grantUnlock
 import app.focus.core.isConfigured
+import app.focus.core.requestUnlock
+import app.focus.core.unlockAvailable
+import app.focus.core.unlockDelayRemainingMs
 import app.focus.core.isLockRequired
-import app.focus.core.passcodeAvailable
-import app.focus.core.passcodeDelayRemainingMs
-import app.focus.core.requestPasscode
-import app.focus.core.submitPasscode
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -79,7 +78,7 @@ class LockActivity : ComponentActivity() {
         val allowedApps = remember { sleepHomeApps(this, config.extraAllowed) }
         var state by remember { mutableStateOf(loadLockState(this)) }
         var entering by remember { mutableStateOf(false) }
-        var code by remember { mutableStateOf("") }
+        var scanning by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf("") }
         val nowMs by produceState(System.currentTimeMillis()) {
             while (true) {
@@ -98,27 +97,30 @@ class LockActivity : ComponentActivity() {
             saveLockState(this, next)
         }
 
-        fun submit(input: String) {
-            when (val outcome = submitPasscode(state, config.passcode, input, nowMs)) {
-                is PasscodeOutcome.Unlocked -> {
-                    update(outcome.state)
-                    finish()
+        fun scan() {
+            if (scanning) return
+            scanning = true
+            confirmWithFingerprint(this, "Unlock for 15 minutes", "Once a night") { ok ->
+                scanning = false
+                if (!ok) {
+                    message = "Fingerprint not recognised."
+                    return@confirmWithFingerprint
                 }
-                is PasscodeOutcome.TooSoon -> message = "Wait ${formatCountdown(outcome.waitMs)}"
-                is PasscodeOutcome.Rejected -> {
-                    update(outcome.state)
-                    message = when (val r = outcome.result) {
-                        is CheckResult.LockedOut -> "Too many tries. Wait ${formatCountdown(r.waitMs)}"
-                        is CheckResult.Wrong -> "Wrong passcode. ${r.attemptsLeft} tries left"
-                        is CheckResult.Ok -> ""
+                when (val result = grantUnlock(state, System.currentTimeMillis())) {
+                    is UnlockResult.Granted -> {
+                        update(result.state)
+                        finish()
                     }
-                    code = ""
+                    is UnlockResult.TooSoon -> message = "Wait ${formatCountdown(result.waitMs)}"
                 }
             }
         }
 
-        val delayMs = passcodeDelayRemainingMs(state.passcodeRequestedAt, nowMs)
+        val delayMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
         val home = !entering
+        LaunchedEffect(entering, delayMs <= 0) {
+            if (entering && delayMs <= 0) scan()
+        }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(if (home) 16.dp else 8.dp))
             Text("SLEEP HOURS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -161,10 +163,10 @@ class LockActivity : ComponentActivity() {
                         finish()
                     })
                 }
-                if (passcodeAvailable(clock, zone, config.schedule, state)) {
+                if (unlockAvailable(clock, zone, config.schedule, state)) {
                     Spacer(Modifier.height(8.dp))
-                    OutlineBigButton("Enter passcode", {
-                        update(requestPasscode(state, nowMs))
+                    OutlineBigButton("Unlock with fingerprint", {
+                        update(requestUnlock(state, nowMs))
                         entering = true
                     })
                 }
@@ -172,21 +174,14 @@ class LockActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 if (delayMs > 0) {
                     Text(formatCountdown(delayMs), style = MaterialTheme.typography.displayMedium)
-                    Text("Take a breath. You can enter the passcode when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Text("Take a breath. You can unlock with your fingerprint when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
-                    QuietButton("Cancel", { entering = false })
                 } else {
-                    PasscodeDots(code.length)
-                    Spacer(Modifier.height(20.dp))
-                    Keypad(
-                        onDigit = {
-                            if (code.length < 4) code += it
-                            if (code.length == 4) submit(code)
-                        },
-                        onBackspace = { code = code.dropLast(1) },
-                    )
-                    QuietButton("Cancel", { entering = false; code = "" })
+                    Text("Touch the fingerprint sensor", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(16.dp))
+                    BigButton("Scan fingerprint", { scan() })
                 }
+                QuietButton("Cancel", { entering = false; message = "" })
                 if (message.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -201,44 +196,5 @@ class LockActivity : ComponentActivity() {
 
     private fun launchApp(packageName: String) {
         packageManager.getLaunchIntentForPackage(packageName)?.let { open(it) }
-    }
-}
-
-@Composable
-private fun PasscodeDots(filled: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        repeat(4) { index ->
-            Box(
-                Modifier.size(16.dp).clip(CircleShape).background(
-                    if (index < filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Keypad(onDigit: (String) -> Unit, onBackspace: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        listOf("123", "456", "789").forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                row.forEach { KeyButton(it.toString()) { onDigit(it.toString()) } }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Spacer(Modifier.size(68.dp))
-            KeyButton("0") { onDigit("0") }
-            KeyButton("⌫", onClick = onBackspace)
-        }
-    }
-}
-
-@Composable
-private fun KeyButton(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(68.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = MaterialTheme.typography.headlineMedium)
     }
 }

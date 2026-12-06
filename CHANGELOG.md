@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.26.0] - 2026-12-07
+
+### Changed
+
+- Android: the passcode is gone. Your fingerprint now confirms starting Entertainment mode, any change to the
+  settings, and the once-a-night 15-minute unlock in sleep hours (30 s wait first, then the fingerprint prompt).
+  Saving needs a fingerprint enrolled on the phone; with none, the settings say so and offer to add one.
+- Android: needs Android 11 or newer (the fingerprint prompt API). Existing setups keep working: a saved passcode
+  counts as "setup done" and is dropped on the next save.
+
 ## [1.25.1] - 2026-12-07
 
 ### Fixed

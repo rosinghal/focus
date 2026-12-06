@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "app.focus.android"
-        minSdk = 29
+        minSdk = 30
         targetSdk = 35
         val (major, minor, patch) = Regex("\"version\": \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
             .find(rootDir.parentFile.resolve("package.json").readText())!!.destructured

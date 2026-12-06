@@ -23,14 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,25 +38,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.focus.core.AppCategory
-import app.focus.core.CheckResult
 import app.focus.core.Config
 import app.focus.core.InstalledApp
 import app.focus.core.Schedule
 import app.focus.core.blockedPackages
-import app.focus.core.checkPasscode
-import app.focus.core.createPasscodeRecord
 import app.focus.core.needsApproval
 import app.focus.core.settingsErrors
-import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private var usageGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
     private var installed by mutableStateOf(emptyList<InstalledApp>())
+    private var fingerprintOk by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +68,8 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
+                    fingerprintOk = fingerprintOk,
+                    onEnrollFingerprint = { startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL)) },
                     onCopyLog = ::copyLog,
                     onClearLog = { clearLog(this) },
                     apps = apps,
@@ -95,6 +90,7 @@ class MainActivity : ComponentActivity() {
         usageGranted = hasUsageAccess(this)
         overlayGranted = hasOverlayAccess(this)
         installed = launchableApps(this)
+        fingerprintOk = fingerprintAvailable(this)
         EnforcementService.start(this)
     }
 
@@ -105,30 +101,26 @@ class MainActivity : ComponentActivity() {
         android.widget.Toast.makeText(this, "Copied ${report.lines().size} lines", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    private fun save(form: Form): List<String> {
+    private fun save(form: Form, done: (List<String>) -> Unit) {
         val before = loadConfig(this)
-        val errors = settingsErrors(form.schedule, form.newPasscode, form.confirmPasscode, before.passcode != null)
-        if (errors.isNotEmpty()) return errors
+        val errors = settingsErrors(form.schedule, fingerprintAvailable(this))
+        if (errors.isNotEmpty()) return done(errors)
         val after = Config(
             schedule = form.schedule,
-            passcode = if (form.newPasscode.isEmpty()) before.passcode else createPasscodeRecord(form.newPasscode, UUID.randomUUID().toString()),
             entertainment = form.entertainmentOver(before),
             extraAllowed = form.extraAllowed,
+            setupDone = true,
         )
-        if (needsApproval(before, after)) {
-            val state = loadLockState(this)
-            val result = checkPasscode(before.passcode, form.currentPasscode, state.attempts, System.currentTimeMillis())
-            saveLockState(this, state.copy(attempts = result.attempts))
-            when (result) {
-                is CheckResult.Ok -> Unit
-                is CheckResult.Wrong -> return listOf("Loosening settings needs your current passcode. ${result.attemptsLeft} tries left.")
-                is CheckResult.LockedOut -> return listOf("Too many tries. Try again in a minute.")
-            }
+        fun persist() {
+            saveConfig(this, after)
+            logEvent(this, "settings saved: categories=${after.entertainment.categories} alwaysBlocked=${after.entertainment.alwaysBlocked.size}")
+            EnforcementService.start(this)
+            done(emptyList())
         }
-        saveConfig(this, after)
-        logEvent(this, "settings saved: categories=${after.entertainment.categories} alwaysBlocked=${after.entertainment.alwaysBlocked.size}")
-        EnforcementService.start(this)
-        return emptyList()
+        if (!needsApproval(before, after)) return persist()
+        confirmWithFingerprint(this, "Confirm settings change", "Use your fingerprint to save") { ok ->
+            if (ok) persist() else done(listOf("Fingerprint not confirmed. Nothing was saved."))
+        }
     }
 }
 
@@ -137,9 +129,6 @@ data class Form(
     val categories: Set<AppCategory>,
     val extraAllowed: Set<String>,
     val alwaysBlocked: Set<String>,
-    val newPasscode: String,
-    val confirmPasscode: String,
-    val currentPasscode: String,
 ) {
     fun entertainmentOver(before: Config) = before.entertainment.copy(categories = categories, alwaysBlocked = alwaysBlocked)
 }
@@ -148,6 +137,8 @@ data class Form(
 fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
+    fingerprintOk: Boolean,
+    onEnrollFingerprint: () -> Unit,
     onCopyLog: () -> Unit,
     onClearLog: () -> Unit,
     apps: List<Pair<String, String>>,
@@ -155,7 +146,7 @@ fun SettingsScreen(
     uncategorised: Int,
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
-    onSave: (Form) -> List<String>,
+    onSave: (Form, (List<String>) -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val saved = remember { loadConfig(context) }
@@ -164,9 +155,6 @@ fun SettingsScreen(
     var categories by remember { mutableStateOf(saved.entertainment.categories) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var alwaysBlocked by remember { mutableStateOf(saved.entertainment.alwaysBlocked) }
-    var newPasscode by remember { mutableStateOf("") }
-    var confirmPasscode by remember { mutableStateOf("") }
-    var currentPasscode by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf(emptyList<String>()) }
     var status by remember { mutableStateOf("") }
     var pickingAllowed by remember { mutableStateOf(false) }
@@ -183,7 +171,7 @@ fun SettingsScreen(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                val active = permissionsOk && saved.passcode != null
+                val active = permissionsOk && saved.setupDone
                 StatusPill(if (active) "Protection on" else "Setup needed", active)
             }
 
@@ -231,14 +219,14 @@ fun SettingsScreen(
             }
 
             Section(
-                "Passcode",
-                if (saved.passcode == null) "Choose a 4-digit passcode. It unlocks once a night for 15 minutes."
-                else "A passcode is set. Leave these blank to keep it.",
+                "Fingerprint",
+                "Focus asks for your fingerprint to start Entertainment mode, to change these settings, and to unlock once a night during sleep hours.",
             ) {
-                PasscodeField(if (saved.passcode == null) "Passcode" else "New passcode", newPasscode) { newPasscode = it }
-                PasscodeField("Confirm passcode", confirmPasscode) { confirmPasscode = it }
-                if (saved.passcode != null) {
-                    PasscodeField("Current passcode (to loosen settings)", currentPasscode) { currentPasscode = it }
+                if (fingerprintOk) {
+                    StatusPill("Fingerprint ready", true)
+                } else {
+                    Text("No fingerprint is enrolled on this phone.", color = MaterialTheme.colorScheme.error)
+                    Button(onClick = onEnrollFingerprint, shape = MaterialTheme.shapes.medium) { Text("Add a fingerprint") }
                 }
             }
 
@@ -255,12 +243,9 @@ fun SettingsScreen(
                 errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 BigButton("Save", {
-                    errors = onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked, newPasscode, confirmPasscode, currentPasscode))
-                    status = if (errors.isEmpty()) "Saved" else ""
-                    if (errors.isEmpty()) {
-                        newPasscode = ""
-                        confirmPasscode = ""
-                        currentPasscode = ""
+                    onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked)) { result ->
+                        errors = result
+                        status = if (result.isEmpty()) "Saved" else ""
                     }
                 })
             }
@@ -314,19 +299,5 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
                 }
             }
         },
-    )
-}
-
-@Composable
-private fun PasscodeField(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.filter(Char::isDigit).take(4)) },
-        label = { Text(label) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        modifier = Modifier.fillMaxWidth(),
     )
 }
