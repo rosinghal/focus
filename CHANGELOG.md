@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.24.0] - 2026-12-06
+
+### Changed
+
+- Android: new look. An indigo theme that follows the system light/dark setting, settings as cards with a "Protection
+  on" status, time pickers for the sleep hours, switches for categories and a Save bar that stays in view.
+- Android: the duration prompt shows a large minutes figure with presets and a slider; the Entertainment notice shows
+  a countdown; the sleep lock is always dark, with a big clock, a passcode dot display and a round keypad.
+
 ## [1.23.0] - 2026-12-06
 
 ### Changed

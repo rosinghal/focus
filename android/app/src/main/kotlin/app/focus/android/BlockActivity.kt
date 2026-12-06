@@ -4,40 +4,49 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.focus.core.DEFAULT_SESSION_MINUTES
 import app.focus.core.MAX_SESSION_MINUTES
 import app.focus.core.MIN_SESSION_MINUTES
 import app.focus.core.SESSION_PRESET_MINUTES
+import app.focus.core.formatCountdown
 import app.focus.core.sessionUntil
+import kotlinx.coroutines.delay
 
 class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_OFFER
         val label = appLabel(this, pkg)
         logEvent(this, "BlockActivity $kind shown for $pkg")
         setContent {
-            MaterialTheme {
+            ScreenRoot {
                 if (kind == KIND_NOTICE) {
                     NoticeScreen(
                         label = label,
@@ -81,52 +90,73 @@ class BlockActivity : ComponentActivity() {
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
 fun NoticeScreen(label: String, sessionUntil: Long, onEnd: () -> Unit, onHome: () -> Unit) {
-    val nowMs by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+    val nowMs by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
-            kotlinx.coroutines.delay(500)
+            delay(500)
         }
     }
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
-    ) {
-        Text("Entertainment mode is on", style = MaterialTheme.typography.headlineMedium)
-        Text("$label isn't available now. Only entertainment apps and essentials like Phone and Messages are.")
-        Text("${app.focus.core.formatCountdown(sessionUntil - nowMs)} left")
-        Button(onClick = onHome) { Text("Go home") }
-        OutlinedButton(onClick = onEnd) { Text("End Entertainment mode") }
+    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Text("ENTERTAINMENT MODE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(24.dp))
+        Text(formatCountdown(sessionUntil - nowMs), style = MaterialTheme.typography.displayLarge)
+        Text("left", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(32.dp))
+        Text("$label isn't available right now", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Only entertainment apps and essentials like Phone and Messages open until the timer ends.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.weight(1f))
+        BigButton("Go home", onHome)
+        QuietButton("End Entertainment mode", onEnd)
     }
 }
 
-@androidx.compose.runtime.Composable
+@Composable
 fun OfferScreen(label: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
     var minutes by remember { mutableIntStateOf(DEFAULT_SESSION_MINUTES) }
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
-    ) {
-        Text("$label is blocked", style = MaterialTheme.typography.headlineMedium)
-        Text("Start Entertainment mode for how long? (minutes)")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SESSION_PRESET_MINUTES.forEach { preset ->
-                FilterChip(
-                    selected = minutes == preset,
-                    onClick = { minutes = preset },
-                    label = { Text("$preset", maxLines = 1) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Text("ENTERTAINMENT MODE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(12.dp))
+        Text(label, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+        Text("How long do you want?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(40.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("$minutes", style = MaterialTheme.typography.displayLarge)
+            Text("  min", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(
             value = minutes.toFloat(),
             onValueChange = { minutes = it.toInt() },
             valueRange = MIN_SESSION_MINUTES.toFloat()..MAX_SESSION_MINUTES.toFloat(),
+            colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
         )
-        Text("$minutes minutes")
-        Button(onClick = { onStart(minutes) }) { Text("Start for $minutes min") }
-        OutlinedButton(onClick = onDecline) { Text("Not now") }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SESSION_PRESET_MINUTES.forEach { preset ->
+                FilterChip(
+                    selected = minutes == preset,
+                    onClick = { minutes = preset },
+                    label = { Text("$preset", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                    modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        BigButton("Start $minutes min", { onStart(minutes) })
+        QuietButton("Not now", onDecline)
     }
 }

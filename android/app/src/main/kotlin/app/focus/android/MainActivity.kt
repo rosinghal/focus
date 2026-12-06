@@ -1,6 +1,14 @@
 package app.focus.android
 
 import android.Manifest
+import android.app.TimePickerDialog
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -52,13 +60,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         val installed = launchableApps(this)
         val apps = installed.map { it.packageName to appLabel(this, it.packageName) }.sortedBy { it.second.lowercase() }
         val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { it.category == category } }
         val uncategorised = installed.count { it.category == null }
         setContent {
-            MaterialTheme {
+            ScreenRoot {
                 SettingsScreen(
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
@@ -143,80 +152,147 @@ fun SettingsScreen(
     onGrantOverlay: () -> Unit,
     onSave: (Form) -> List<String>,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val saved = remember { loadConfig(context) }
     var start by remember { mutableStateOf(saved.schedule.start) }
     var end by remember { mutableStateOf(saved.schedule.end) }
     var categories by remember { mutableStateOf(saved.entertainment.categories) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var alwaysBlocked by remember { mutableStateOf(saved.entertainment.alwaysBlocked) }
-    var pickingBlocked by remember { mutableStateOf(false) }
     var newPasscode by remember { mutableStateOf("") }
     var confirmPasscode by remember { mutableStateOf("") }
     var currentPasscode by remember { mutableStateOf("") }
     var errors by remember { mutableStateOf(emptyList<String>()) }
     var status by remember { mutableStateOf("") }
-    var picking by remember { mutableStateOf(false) }
-
-    Column(
-        Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Focus", style = MaterialTheme.typography.headlineMedium)
-
-        Text("Sleep hours", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(start, { start = it }, label = { Text("Start") }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(end, { end = it }, label = { Text("End") }, singleLine = true, modifier = Modifier.weight(1f))
-        }
-        Text("Phone, messages, contacts and clock apps stay available while locked.")
-        OutlinedButton(onClick = { picking = true }) { Text("Also always allow (${extraAllowed.size})") }
-
-        Text("Entertainment mode", style = MaterialTheme.typography.titleMedium)
-        Text("Blocked app categories. Opening one asks how long you want. Changes apply after Save.")
-        Text("Blocking ${blockedPackages(launchableApps(context), saved.entertainment, essentialApps(context) + saved.extraAllowed).size} apps now (saved settings)")
-        AppCategory.entries.forEach { category ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = category in categories,
-                    onCheckedChange = { categories = if (it) categories + category else categories - category },
-                )
-                Text("${category.label} (${categoryCounts[category] ?: 0} apps)")
-            }
-        }
-        OutlinedButton(onClick = { pickingBlocked = true }) { Text("Also block these apps (${alwaysBlocked.size})") }
-        if (uncategorised > 0) Text("$uncategorised apps report no category; add them above to block them.")
-
-        Text("Passcode", style = MaterialTheme.typography.titleMedium)
-        PasscodeField(if (saved.passcode == null) "Passcode (4 digits)" else "New passcode (leave blank to keep)", newPasscode) { newPasscode = it }
-        PasscodeField("Confirm passcode", confirmPasscode) { confirmPasscode = it }
-        if (saved.passcode != null) {
-            PasscodeField("Current passcode (needed to loosen settings)", currentPasscode) { currentPasscode = it }
-        }
-        errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (status.isNotEmpty()) Text(status)
-        Button(onClick = {
-            errors = onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked, newPasscode, confirmPasscode, currentPasscode))
-            status = if (errors.isEmpty()) "Saved" else ""
-            if (errors.isEmpty()) {
-                newPasscode = ""
-                confirmPasscode = ""
-                currentPasscode = ""
-            }
-        }) { Text("Save") }
-
-        Text("Permissions", style = MaterialTheme.typography.titleMedium)
-        Text("Troubleshooting", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onCopyLog) { Text("Copy log") }
-            OutlinedButton(onClick = onClearLog) { Text("Clear log") }
-        }
-        if (!usageGranted) Button(onClick = onGrantUsage) { Text("Allow usage access") } else Text("Usage access: granted")
-        if (!overlayGranted) Button(onClick = onGrantOverlay) { Text("Allow display over other apps") } else Text("Display over other apps: granted")
+    var pickingAllowed by remember { mutableStateOf(false) }
+    var pickingBlocked by remember { mutableStateOf(false) }
+    val permissionsOk = usageGranted && overlayGranted
+    val blockingNow = remember(saved) {
+        blockedPackages(launchableApps(context), saved.entertainment, essentialApps(context) + saved.extraAllowed).size
     }
 
-    if (picking) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { picking = false }
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                val active = permissionsOk && saved.passcode != null
+                StatusPill(if (active) "Protection on" else "Setup needed", active)
+            }
+
+            if (!permissionsOk) {
+                Section("Finish setup", "Focus needs these two permissions to see and cover apps.") {
+                    PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
+                    PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
+                }
+            }
+
+            Section("Sleep hours", "Everything is covered by a lock screen except essential apps like Phone and Messages.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TimeField("Starts", start, { start = it }, Modifier.weight(1f))
+                    TimeField("Ends", end, { end = it }, Modifier.weight(1f))
+                }
+                OutlinedButton(onClick = { pickingAllowed = true }, shape = MaterialTheme.shapes.medium) {
+                    Text("Also always allow (${extraAllowed.size})")
+                }
+            }
+
+            Section("Entertainment mode", "Apps in these categories ask how long you want before they open. While it is on, nothing else does.") {
+                Text(
+                    "Blocking $blockingNow apps with your saved settings",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                AppCategory.entries.forEach { category ->
+                    ToggleRow(
+                        label = category.label,
+                        detail = "${categoryCounts[category] ?: 0} apps",
+                        checked = category in categories,
+                        onChange = { categories = if (it) categories + category else categories - category },
+                    )
+                }
+                OutlinedButton(onClick = { pickingBlocked = true }, shape = MaterialTheme.shapes.medium) {
+                    Text("Also block specific apps (${alwaysBlocked.size})")
+                }
+                if (uncategorised > 0) {
+                    Text(
+                        "$uncategorised apps report no category. Add games there by hand.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Section(
+                "Passcode",
+                if (saved.passcode == null) "Choose a 4-digit passcode. It unlocks once a night for 15 minutes."
+                else "A passcode is set. Leave these blank to keep it.",
+            ) {
+                PasscodeField(if (saved.passcode == null) "Passcode" else "New passcode", newPasscode) { newPasscode = it }
+                PasscodeField("Confirm passcode", confirmPasscode) { confirmPasscode = it }
+                if (saved.passcode != null) {
+                    PasscodeField("Current passcode (to loosen settings)", currentPasscode) { currentPasscode = it }
+                }
+            }
+
+            Section("Troubleshooting") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = onCopyLog, shape = MaterialTheme.shapes.medium) { Text("Copy log") }
+                    OutlinedButton(onClick = onClearLog, shape = MaterialTheme.shapes.medium) { Text("Clear log") }
+                }
+            }
+        }
+
+        Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                BigButton("Save", {
+                    errors = onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked, newPasscode, confirmPasscode, currentPasscode))
+                    status = if (errors.isEmpty()) "Saved" else ""
+                    if (errors.isEmpty()) {
+                        newPasscode = ""
+                        confirmPasscode = ""
+                        currentPasscode = ""
+                    }
+                })
+            }
+        }
+    }
+
+    if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
     if (pickingBlocked) AppPicker("Also block these apps", apps, alwaysBlocked, { alwaysBlocked = it }) { pickingBlocked = false }
+}
+
+@Composable
+private fun PermissionRow(title: String, detail: String, granted: Boolean, onGrant: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (granted) StatusPill("Granted", true) else Button(onClick = onGrant, shape = MaterialTheme.shapes.medium) { Text("Allow") }
+    }
+}
+
+@Composable
+private fun TimeField(label: String, value: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Column(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable {
+                val (h, m) = value.split(":").map { it.toIntOrNull() ?: 0 }
+                TimePickerDialog(context, { _, hour, minute -> onPick("%02d:%02d".format(hour, minute)) }, h, m, true).show()
+            }
+            .padding(16.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.headlineMedium)
+    }
 }
 
 @Composable
@@ -228,10 +304,7 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
         text = {
             LazyColumn {
                 items(apps) { (pkg, label) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = pkg in selected, onCheckedChange = { onChange(if (it) selected + pkg else selected - pkg) })
-                        Text(label)
-                    }
+                    ToggleRow(label, null, pkg in selected) { onChange(if (it) selected + pkg else selected - pkg) }
                 }
             }
         },
@@ -245,6 +318,7 @@ private fun PasscodeField(label: String, value: String, onChange: (String) -> Un
         onValueChange = { onChange(it.filter(Char::isDigit).take(4)) },
         label = { Text(label) },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         modifier = Modifier.fillMaxWidth(),
