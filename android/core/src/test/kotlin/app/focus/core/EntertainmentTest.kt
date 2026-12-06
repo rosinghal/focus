@@ -51,6 +51,23 @@ class EntertainmentTest {
     }
 
     @Test
+    fun `every Android category id maps to one of ours`() {
+        assertEquals(AppCategory.PRODUCTIVITY, AppCategory.fromAndroid(7))
+        assertEquals(AppCategory.MAPS, AppCategory.fromAndroid(6))
+        assertEquals(AppCategory.UTILITIES, AppCategory.fromAndroid(8))
+        assertNull(AppCategory.fromAndroid(-1))
+        assertEquals(AppCategory.entries.size, AppCategory.entries.map { it.label }.toSet().size)
+    }
+
+    @Test
+    fun `assigns and clears a category for several apps at once`() {
+        val assigned = assignCategory(mapOf("a" to AppCategory.NEWS), listOf("b", "c"), AppCategory.SHOPPING)
+        assertEquals(mapOf("a" to AppCategory.NEWS, "b" to AppCategory.SHOPPING, "c" to AppCategory.SHOPPING), assigned)
+        assertEquals(mapOf("a" to AppCategory.NEWS), assignCategory(assigned, listOf("b", "c"), null))
+        assertEquals(mapOf("a" to AppCategory.GAMES), assignCategory(assigned, listOf("a"), AppCategory.GAMES).filterKeys { it == "a" })
+    }
+
+    @Test
     fun `no categories blocks nothing`() {
         assertTrue(blockedPackages(apps, Entertainment()).isEmpty())
     }

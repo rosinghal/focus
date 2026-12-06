@@ -15,17 +15,25 @@ import app.focus.core.InstalledApp
 fun launchableApps(context: Context): List<InstalledApp> {
     val pm = context.packageManager
     val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val browsers = browserPackages(context)
     return pm.queryIntentActivities(launcher, 0)
         .map { it.activityInfo.applicationInfo }
         .filter { it.packageName != context.packageName }
         .distinctBy { it.packageName }
-        .map { InstalledApp(it.packageName, categoryOf(it)) }
+        .map { InstalledApp(it.packageName, categoryOf(it, browsers)) }
+}
+
+private fun browserPackages(context: Context): Set<String> {
+    val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
+    return context.packageManager.queryIntentActivities(web, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
 }
 
 @Suppress("DEPRECATION")
-private fun categoryOf(info: ApplicationInfo): AppCategory? =
-    AppCategory.fromAndroid(info.category).takeIf { it != null }
+private fun categoryOf(info: ApplicationInfo, browsers: Set<String>): AppCategory? =
+    AppCategory.BROWSERS.takeIf { info.packageName in browsers }
+        ?: AppCategory.fromAndroid(info.category)
         ?: AppCategory.GAMES.takeIf { info.flags and ApplicationInfo.FLAG_IS_GAME != 0 }
+        ?: AppCategory.UTILITIES.takeIf { info.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
 
 fun appLabel(context: Context, packageName: String): String =
     runCatching {

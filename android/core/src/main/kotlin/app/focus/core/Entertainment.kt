@@ -1,12 +1,22 @@
 package app.focus.core
 
-enum class AppCategory(val label: String, private val androidValue: Int) {
+enum class AppCategory(val label: String, private val androidValue: Int? = null, val entertainment: Boolean = true) {
     GAMES("Games", 0),
     AUDIO("Music & audio", 1),
     VIDEO("Video", 2),
     IMAGE("Photo", 3),
     SOCIAL("Social", 4),
-    NEWS("News & reading", 5);
+    NEWS("News & reading", 5),
+    SHOPPING("Shopping"),
+    BROWSERS("Browsers"),
+    MAPS("Maps & travel", 6, entertainment = false),
+    PRODUCTIVITY("Productivity", 7, entertainment = false),
+    FINANCE("Finance", entertainment = false),
+    FOOD("Food & delivery", entertainment = false),
+    HEALTH("Health & fitness", entertainment = false),
+    EDUCATION("Education", entertainment = false),
+    COMMUNICATION("Communication", entertainment = false),
+    UTILITIES("Utilities & system", 8, entertainment = false);
 
     companion object {
         fun fromAndroid(value: Int): AppCategory? = entries.firstOrNull { it.androidValue == value }
@@ -35,6 +45,13 @@ fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allo
         .plus(entertainment.alwaysBlocked)
         .minus(entertainment.neverBlocked)
         .minus(allowed)
+
+fun assignCategory(
+    overrides: Map<String, AppCategory>,
+    packages: Collection<String>,
+    category: AppCategory?,
+): Map<String, AppCategory> =
+    if (category == null) overrides - packages.toSet() else overrides + packages.associateWith { category }
 
 fun isSessionMinutesValid(minutes: Int): Boolean = minutes in MIN_SESSION_MINUTES..MAX_SESSION_MINUTES
 

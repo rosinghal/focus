@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.28.0] - 2026-12-07
+
+### Added
+
+- Android: more categories so no app is left without one: Shopping and Browsers (blockable like the rest), plus
+  Maps & travel, Productivity, Finance, Food & delivery, Health & fitness, Education, Communication and Utilities &
+  system under **Other categories**.
+- Android: apps with no declared category are sorted automatically: browsers go to Browsers (even if they declare
+  Productivity), games to Games, and other system apps to Utilities & system.
+- Android: in **See apps by category**, tick several apps (or a whole category) and **Assign to** a category in one
+  step, and search apps by name.
+
 ## [1.27.0] - 2026-12-07
 
 ### Added
