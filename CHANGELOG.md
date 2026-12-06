@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.23.0] - 2026-12-06
+
+### Changed
+
+- Android: after you pick a duration, the app that triggered the prompt opens again instead of Focus.
+- Android: while Entertainment mode is on, only entertainment apps, always-allowed apps (Phone, Messages, ...) and the
+  launcher can be used. Any other app shows a notice with the time left, **Go home** and **End Entertainment mode**.
+
 ## [1.22.0] - 2026-12-06
 
 ### Added
