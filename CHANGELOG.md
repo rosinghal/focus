@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.25.0] - 2026-12-07
+
+### Changed
+
+- Android: during sleep hours the lock screen is a home screen. A big clock in the middle opens the alarms (the phone's
+  clock app), Phone and Messages are shortcuts under it, and every other allowed app is listed by name and opens on
+  tap. One More Minute and Enter passcode sit at the bottom, and the lock always opens on this home view.
+
 ## [1.24.0] - 2026-12-06
 
 ### Changed

@@ -93,3 +93,18 @@ fun launcherPackage(context: Context): String? {
     val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
     return context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
 }
+
+data class SleepApp(val packageName: String, val label: String)
+
+fun sleepHomeApps(context: Context, extraAllowed: Set<String>): List<SleepApp> {
+    val pm = context.packageManager
+    val shortcuts = listOf(Intent(Intent.ACTION_DIAL), Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")), Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
+        .mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }
+        .toSet()
+    val allowed = essentialApps(context) + extraAllowed
+    return launchableApps(context)
+        .map { it.packageName }
+        .filter { it in allowed && it !in shortcuts }
+        .map { SleepApp(it, appLabel(context, it)) }
+        .sortedBy { it.label.lowercase() }
+}
