@@ -32,24 +32,42 @@ import app.focus.core.sessionUntil
 class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val label = appLabel(this, intent.getStringExtra(EXTRA_PACKAGE).orEmpty())
-        logEvent(this, "BlockActivity shown for ${intent.getStringExtra(EXTRA_PACKAGE)}")
+        val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
+        val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_OFFER
+        val label = appLabel(this, pkg)
+        logEvent(this, "BlockActivity $kind shown for $pkg")
         setContent {
             MaterialTheme {
-                OfferScreen(
-                    label = label,
-                    onStart = { minutes ->
-                        sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
-                        logEvent(this, "session started for $minutes min")
-                        finish()
-                    },
-                    onDecline = {
-                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        finish()
-                    },
-                )
+                if (kind == KIND_NOTICE) {
+                    NoticeScreen(
+                        label = label,
+                        sessionUntil = loadSessionUntil(this),
+                        onEnd = {
+                            saveSessionUntil(this, 0)
+                            logEvent(this, "session ended from notice")
+                            goHome()
+                        },
+                        onHome = ::goHome,
+                    )
+                } else {
+                    OfferScreen(
+                        label = label,
+                        onStart = { minutes ->
+                            sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
+                            logEvent(this, "session started for $minutes min, returning to $pkg")
+                            packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            finish()
+                        },
+                        onDecline = ::goHome,
+                    )
+                }
             }
         }
+    }
+
+    private fun goHome() {
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
     }
 
     @Deprecated("Back must not return to the blocked app")
@@ -57,6 +75,29 @@ class BlockActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PACKAGE = "package"
+        const val EXTRA_KIND = "kind"
+        const val KIND_OFFER = "offer"
+        const val KIND_NOTICE = "notice"
+    }
+}
+
+@androidx.compose.runtime.Composable
+fun NoticeScreen(label: String, sessionUntil: Long, onEnd: () -> Unit, onHome: () -> Unit) {
+    val nowMs by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            kotlinx.coroutines.delay(500)
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
+    ) {
+        Text("Entertainment mode is on", style = MaterialTheme.typography.headlineMedium)
+        Text("$label isn't available now. Only entertainment apps and essentials like Phone and Messages are.")
+        Text("${app.focus.core.formatCountdown(sessionUntil - nowMs)} left")
+        Button(onClick = onHome) { Text("Go home") }
+        OutlinedButton(onClick = onEnd) { Text("End Entertainment mode") }
     }
 }
 

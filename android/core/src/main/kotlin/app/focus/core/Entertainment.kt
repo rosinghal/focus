@@ -39,5 +39,19 @@ fun sessionUntil(nowMs: Long, minutes: Int): Long? =
 
 fun isSessionActive(nowMs: Long, sessionUntil: Long): Boolean = nowMs < sessionUntil
 
-fun shouldBlockApp(packageName: String, blocked: Set<String>, nowMs: Long, sessionUntil: Long): Boolean =
-    packageName in blocked && !isSessionActive(nowMs, sessionUntil)
+enum class Verdict { ALLOW, OFFER, NOTICE }
+
+fun appVerdict(
+    packageName: String,
+    blocked: Set<String>,
+    allowed: Set<String>,
+    sessionExempt: Set<String>,
+    nowMs: Long,
+    sessionUntil: Long,
+): Verdict = when {
+    packageName in allowed -> Verdict.ALLOW
+    isSessionActive(nowMs, sessionUntil) ->
+        if (packageName in blocked || packageName in sessionExempt) Verdict.ALLOW else Verdict.NOTICE
+    packageName in blocked -> Verdict.OFFER
+    else -> Verdict.ALLOW
+}

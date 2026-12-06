@@ -50,12 +50,30 @@ class EntertainmentTest {
         assertTrue(DEFAULT_SESSION_MINUTES in SESSION_PRESET_MINUTES)
     }
 
+    private val blocked = setOf("com.game")
+    private val allowed = setOf("com.dialer")
+    private val exempt = setOf("com.launcher")
+
+    private fun verdict(pkg: String, sessionUntil: Long) = appVerdict(pkg, blocked, allowed, exempt, nowMs = 10, sessionUntil = sessionUntil)
+
     @Test
-    fun `blocked apps are allowed only during the session`() {
-        val blocked = setOf("com.game")
-        assertTrue(shouldBlockApp("com.game", blocked, nowMs = 10, sessionUntil = 0))
-        assertFalse(shouldBlockApp("com.game", blocked, nowMs = 10, sessionUntil = 20))
-        assertTrue(shouldBlockApp("com.game", blocked, nowMs = 20, sessionUntil = 20))
-        assertFalse(shouldBlockApp("com.notes", blocked, nowMs = 10, sessionUntil = 0))
+    fun `without a session blocked apps get the offer and others are left alone`() {
+        assertEquals(Verdict.OFFER, verdict("com.game", sessionUntil = 0))
+        assertEquals(Verdict.ALLOW, verdict("com.chrome", sessionUntil = 0))
+        assertEquals(Verdict.ALLOW, verdict("com.dialer", sessionUntil = 0))
+    }
+
+    @Test
+    fun `during a session only entertainment, essential and launcher apps are usable`() {
+        assertEquals(Verdict.ALLOW, verdict("com.game", sessionUntil = 20))
+        assertEquals(Verdict.ALLOW, verdict("com.dialer", sessionUntil = 20))
+        assertEquals(Verdict.ALLOW, verdict("com.launcher", sessionUntil = 20))
+        assertEquals(Verdict.NOTICE, verdict("com.chrome", sessionUntil = 20))
+    }
+
+    @Test
+    fun `the session ends exactly at its end time`() {
+        assertEquals(Verdict.OFFER, appVerdict("com.game", blocked, allowed, exempt, nowMs = 20, sessionUntil = 20))
+        assertEquals(Verdict.ALLOW, appVerdict("com.chrome", blocked, allowed, exempt, nowMs = 20, sessionUntil = 20))
     }
 }

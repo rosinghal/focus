@@ -21,7 +21,8 @@ import app.focus.core.isConfigured
 import app.focus.core.isLockRequired
 import app.focus.core.isSessionActive
 import app.focus.core.lockCovers
-import app.focus.core.shouldBlockApp
+import app.focus.core.Verdict
+import app.focus.core.appVerdict
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -38,6 +39,7 @@ class EnforcementService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var blocked: Set<String> = emptySet()
     private var allowed: Set<String> = emptySet()
+    private var sessionExempt: Set<String> = emptySet()
     private var cachedAt = 0L
     private var current: String? = null
     private var lastQueryAt = 0L
@@ -97,6 +99,7 @@ class EnforcementService : Service() {
         cachedAt = now
         allowed = essentialApps(this) + config.extraAllowed
         blocked = blockedPackages(launchableApps(this), config.entertainment, allowed)
+        sessionExempt = setOfNotNull(launcherPackage(this), "$packageName/ui")
     }
 
     private fun trackForeground(now: Long) {
@@ -127,17 +130,20 @@ class EnforcementService : Service() {
         val foreground = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockRequired(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))
-        val covered = if (lockNeeded) lockCovers(foreground, allowed) else shouldBlockApp(foreground, blocked, now, sessionUntil)
-        val decision = "fg=$foreground lock=$lockNeeded inBlocked=${foreground in blocked} inAllowed=${foreground in allowed} session=${isSessionActive(now, sessionUntil)} covered=$covered"
+        val verdict = appVerdict(foreground, blocked, allowed, sessionExempt, now, sessionUntil)
+        val covered = if (lockNeeded) lockCovers(foreground, allowed) else verdict != Verdict.ALLOW
+        val decision = "fg=$foreground lock=$lockNeeded inBlocked=${foreground in blocked} inAllowed=${foreground in allowed} session=${isSessionActive(now, sessionUntil)} covered=$covered verdict=$verdict"
         if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
         val target = if (lockNeeded) LockActivity::class.java else BlockActivity::class.java
+        val kind = if (verdict == Verdict.NOTICE) BlockActivity.KIND_NOTICE else BlockActivity.KIND_OFFER
         logEvent(this, "launching ${target.simpleName} over $foreground")
         runCatching {
             startActivity(
                 Intent(this, target)
                     .putExtra(BlockActivity.EXTRA_PACKAGE, foreground)
+                    .putExtra(BlockActivity.EXTRA_KIND, kind)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
