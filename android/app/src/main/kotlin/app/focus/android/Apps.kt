@@ -41,16 +41,52 @@ fun hasUsageAccess(context: Context): Boolean {
 
 fun hasOverlayAccess(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-fun foregroundPackage(context: Context, nowMs: Long): String? {
+data class Foreground(val packageName: String, val className: String)
+
+fun foregroundApp(context: Context, fromMs: Long, nowMs: Long): Foreground? {
     val usage = context.getSystemService(UsageStatsManager::class.java)
-    val events = usage.queryEvents(nowMs - 10_000, nowMs)
+    val events = usage.queryEvents(fromMs, nowMs)
     val event = UsageEvents.Event()
-    var latest: String? = null
+    var latest: Foreground? = null
     while (events.hasNextEvent()) {
         events.getNextEvent(event)
-        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) latest = event.packageName
+        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) latest = Foreground(event.packageName, event.className.orEmpty())
     }
     return latest
+}
+
+private val ESSENTIAL_PACKAGES = setOf(
+    "android",
+    "com.android.systemui",
+    "com.android.phone",
+    "com.android.server.telecom",
+    "com.android.incallui",
+    "com.android.emergency",
+    "com.google.android.dialer",
+    "com.android.dialer",
+    "com.google.android.apps.messaging",
+    "com.android.mms",
+    "com.android.contacts",
+    "com.google.android.contacts",
+    "com.google.android.deskclock",
+    "com.android.deskclock",
+)
+
+fun essentialApps(context: Context): Set<String> {
+    val pm = context.packageManager
+    val dial = Intent(Intent.ACTION_DIAL)
+    val sms = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))
+    val clock = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+    val resolved = listOf(dial, sms, clock)
+        .flatMap { pm.queryIntentActivities(it, PackageManager.MATCH_ALL) }
+        .map { it.activityInfo.packageName }
+    val roles = listOfNotNull(
+        context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage,
+        android.provider.Telephony.Sms.getDefaultSmsPackage(context),
+    )
+    return (ESSENTIAL_PACKAGES + resolved + roles + context.packageName)
+        .filter { it == "android" || runCatching { pm.getApplicationInfo(it, 0) }.isSuccess }
+        .toSet()
 }
 
 fun launcherPackage(context: Context): String? {

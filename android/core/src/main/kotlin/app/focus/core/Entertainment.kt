@@ -26,10 +26,11 @@ const val MAX_SESSION_MINUTES = 240
 const val DEFAULT_SESSION_MINUTES = 25
 val SESSION_PRESET_MINUTES = listOf(15, 25, 45, 60)
 
-fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment): Set<String> =
+fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allowed: Set<String> = emptySet()): Set<String> =
     apps.filter { it.category in entertainment.categories }.map { it.packageName }.toSet()
         .plus(entertainment.alwaysBlocked)
         .minus(entertainment.neverBlocked)
+        .minus(allowed)
 
 fun isSessionMinutesValid(minutes: Int): Boolean = minutes in MIN_SESSION_MINUTES..MAX_SESSION_MINUTES
 

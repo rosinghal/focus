@@ -27,6 +27,12 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask" />
 
+        <activity
+            android:name=".LockActivity"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true" />
+
         <service
             android:name=".EnforcementService"
             android:exported="false"

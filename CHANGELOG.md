@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.20.0] - 2026-12-06
+
+### Added
+
+- Android: sleep-hours lock. In sleep hours with a passcode set, any app except the always-allowed ones is covered by a
+  lock screen with One More Minute (once a night) and a 4-digit passcode (30 s wait, then 15 minutes, once a night,
+  5 tries then a 1-minute lockout).
+- Android: phone, messages, contacts and clock apps (and the system UI) are always allowed, during the lock and in
+  Entertainment mode. More apps can be added under **Also always allow**.
+- Android: sleep hours and the passcode are set in the app. Loosening anything (a shorter schedule, a new passcode,
+  fewer blocked categories, more allowed apps) asks for the current passcode, and Focus's own settings are covered by
+  the lock during sleep hours.
+
 ## [1.19.1] - 2026-12-06
 
 ### Fixed
