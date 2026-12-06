@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.25.1] - 2026-12-07
+
+### Fixed
+
+- Android: Android's permission and package-installer screens are always allowed, so they no longer show the
+  "isn't available" notice during Entertainment mode or get covered by the sleep lock.
+- Android: the APK now carries the real version (name and code derived from `package.json`), so phones treat each
+  build as an update and keep your settings instead of asking to uninstall first.
+- Android: the app lists in settings refresh whenever you open the app, so a reinstalled app shows up already ticked,
+  and ticked apps that are currently uninstalled stay listed as "(not installed)".
+
 ## [1.25.0] - 2026-12-07
 
 ### Changed

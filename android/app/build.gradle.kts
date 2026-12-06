@@ -12,8 +12,10 @@ android {
         applicationId = "app.focus.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        val (major, minor, patch) = Regex("\"version\": \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
+            .find(rootDir.parentFile.resolve("package.json").readText())!!.destructured
+        versionCode = major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
+        versionName = "$major.$minor.$patch"
     }
 
     compileOptions {

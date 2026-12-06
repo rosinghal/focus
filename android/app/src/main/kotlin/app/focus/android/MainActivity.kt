@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import app.focus.core.AppCategory
 import app.focus.core.CheckResult
 import app.focus.core.Config
+import app.focus.core.InstalledApp
 import app.focus.core.Schedule
 import app.focus.core.blockedPackages
 import app.focus.core.checkPasscode
@@ -57,16 +58,19 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     private var usageGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
+    private var installed by mutableStateOf(emptyList<InstalledApp>())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-        val installed = launchableApps(this)
-        val apps = installed.map { it.packageName to appLabel(this, it.packageName) }.sortedBy { it.second.lowercase() }
-        val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { it.category == category } }
-        val uncategorised = installed.count { it.category == null }
+        installed = launchableApps(this)
         setContent {
+            val apps = remember(installed) {
+                installed.map { it.packageName to appLabel(this, it.packageName) }.sortedBy { it.second.lowercase() }
+            }
+            val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { it.category == category } }
+            val uncategorised = installed.count { it.category == null }
             ScreenRoot {
                 SettingsScreen(
                     usageGranted = usageGranted,
@@ -90,6 +94,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         usageGranted = hasUsageAccess(this)
         overlayGranted = hasOverlayAccess(this)
+        installed = launchableApps(this)
         EnforcementService.start(this)
     }
 
@@ -167,7 +172,7 @@ fun SettingsScreen(
     var pickingAllowed by remember { mutableStateOf(false) }
     var pickingBlocked by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
-    val blockingNow = remember(saved) {
+    val blockingNow = remember(apps) {
         blockedPackages(launchableApps(context), saved.entertainment, essentialApps(context) + saved.extraAllowed).size
     }
 
@@ -302,8 +307,9 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
         confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
         title = { Text(title) },
         text = {
+            val missing = (selected - apps.map { it.first }.toSet()).map { it to "$it (not installed)" }
             LazyColumn {
-                items(apps) { (pkg, label) ->
+                items(apps + missing) { (pkg, label) ->
                     ToggleRow(label, null, pkg in selected) { onChange(if (it) selected + pkg else selected - pkg) }
                 }
             }

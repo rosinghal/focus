@@ -70,6 +70,10 @@ private val ESSENTIAL_PACKAGES = setOf(
     "com.google.android.contacts",
     "com.google.android.deskclock",
     "com.android.deskclock",
+    "com.google.android.permissioncontroller",
+    "com.android.permissioncontroller",
+    "com.google.android.packageinstaller",
+    "com.android.packageinstaller",
 )
 
 fun essentialApps(context: Context): Set<String> {
