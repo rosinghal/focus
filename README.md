@@ -185,6 +185,19 @@ Plain CommonJS, no build step. See [AGENTS.md](AGENTS.md) for the layout, conven
 [CHANGELOG.md](CHANGELOG.md) for release history. To try it outside your own settings, launch with a throwaway
 `--user-data-dir`. `FOCUS_WHATSAPP_DRY_RUN=1` prints WhatsApp codes instead of sending them.
 
+### Android
+
+`android/` holds an early Android companion (Entertainment mode by app category with a chosen duration; no sleep lock
+yet). It needs JDK 17 and the Android SDK:
+
+```sh
+cd android
+./gradlew :core:test            # unit tests, once
+./gradlew :app:assembleDebug    # APK in app/build/outputs/apk/debug/
+```
+
+Sideload it, then grant Usage access and Display over other apps when asked.
+
 ## License
 
 [MIT](LICENSE)

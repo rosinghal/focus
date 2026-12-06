@@ -1,0 +1,83 @@
+package app.focus.android
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.focus.core.DEFAULT_SESSION_MINUTES
+import app.focus.core.MAX_SESSION_MINUTES
+import app.focus.core.MIN_SESSION_MINUTES
+import app.focus.core.SESSION_PRESET_MINUTES
+import app.focus.core.sessionUntil
+
+class BlockActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val label = appLabel(this, intent.getStringExtra(EXTRA_PACKAGE).orEmpty())
+        setContent {
+            MaterialTheme {
+                OfferScreen(
+                    label = label,
+                    onStart = { minutes ->
+                        sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
+                        finish()
+                    },
+                    onDecline = {
+                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        finish()
+                    },
+                )
+            }
+        }
+    }
+
+    @Deprecated("Back must not return to the blocked app")
+    override fun onBackPressed() = Unit
+
+    companion object {
+        const val EXTRA_PACKAGE = "package"
+    }
+}
+
+@androidx.compose.runtime.Composable
+fun OfferScreen(label: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
+    var minutes by remember { mutableIntStateOf(DEFAULT_SESSION_MINUTES) }
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
+    ) {
+        Text("$label is blocked", style = MaterialTheme.typography.headlineMedium)
+        Text("Start Entertainment mode for how long?")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SESSION_PRESET_MINUTES.forEach { preset ->
+                FilterChip(selected = minutes == preset, onClick = { minutes = preset }, label = { Text("$preset min") })
+            }
+        }
+        Slider(
+            value = minutes.toFloat(),
+            onValueChange = { minutes = it.toInt() },
+            valueRange = MIN_SESSION_MINUTES.toFloat()..MAX_SESSION_MINUTES.toFloat(),
+        )
+        Text("$minutes minutes")
+        Button(onClick = { onStart(minutes) }) { Text("Start for $minutes min") }
+        OutlinedButton(onClick = onDecline) { Text("Not now") }
+    }
+}

@@ -1,0 +1,42 @@
+package app.focus.core
+
+enum class AppCategory(val label: String, private val androidValue: Int) {
+    GAMES("Games", 0),
+    AUDIO("Music & audio", 1),
+    VIDEO("Video", 2),
+    IMAGE("Photo", 3),
+    SOCIAL("Social", 4),
+    NEWS("News & reading", 5);
+
+    companion object {
+        fun fromAndroid(value: Int): AppCategory? = entries.firstOrNull { it.androidValue == value }
+    }
+}
+
+data class InstalledApp(val packageName: String, val category: AppCategory?)
+
+data class Entertainment(
+    val categories: Set<AppCategory> = emptySet(),
+    val alwaysBlocked: Set<String> = emptySet(),
+    val neverBlocked: Set<String> = emptySet(),
+)
+
+const val MIN_SESSION_MINUTES = 5
+const val MAX_SESSION_MINUTES = 240
+const val DEFAULT_SESSION_MINUTES = 25
+val SESSION_PRESET_MINUTES = listOf(15, 25, 45, 60)
+
+fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment): Set<String> =
+    apps.filter { it.category in entertainment.categories }.map { it.packageName }.toSet()
+        .plus(entertainment.alwaysBlocked)
+        .minus(entertainment.neverBlocked)
+
+fun isSessionMinutesValid(minutes: Int): Boolean = minutes in MIN_SESSION_MINUTES..MAX_SESSION_MINUTES
+
+fun sessionUntil(nowMs: Long, minutes: Int): Long? =
+    if (isSessionMinutesValid(minutes)) nowMs + minutes * 60_000L else null
+
+fun isSessionActive(nowMs: Long, sessionUntil: Long): Boolean = nowMs < sessionUntil
+
+fun shouldBlockApp(packageName: String, blocked: Set<String>, nowMs: Long, sessionUntil: Long): Boolean =
+    packageName in blocked && !isSessionActive(nowMs, sessionUntil)

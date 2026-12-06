@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.19.0] - 2026-12-06
+
+### Added
+
+- `android/`: first slice of an Android companion (Kotlin, Jetpack Compose, sideloaded). Entertainment mode blocks
+  whole app categories (games, video, social, ...) and asks how long you want (15/25/45/60 min or 5-240 on a slider)
+  when you open a blocked app. Pure logic (schedule, passcode checks, categories, session timing) is ported with tests.
+  The Android app has no sleep lock yet and is not part of the release workflow.
+
+### Fixed
+
+- `npm test` only runs `test/**/*.test.js`, so build output elsewhere in the repo is never picked up as a test.
+
 ## [1.18.0] - 2026-11-26
 
 ### Added
