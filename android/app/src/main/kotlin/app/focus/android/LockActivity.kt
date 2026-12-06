@@ -21,10 +21,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import app.focus.core.minutesUntilEnd
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -121,55 +127,70 @@ class LockActivity : ComponentActivity() {
         LaunchedEffect(entering, delayMs <= 0) {
             if (entering && delayMs <= 0) scan()
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(if (home) 16.dp else 8.dp))
-            Text("SLEEP HOURS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(
-                clock.format(DateTimeFormatter.ofPattern("HH:mm")),
-                style = MaterialTheme.typography.displayLarge,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.large)
-                    .clickable(enabled = home) { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-            Text("Locked until ${config.schedule.end}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (home) Text("Tap the clock for alarms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val untilEnd = minutesUntilEnd(clock, config.schedule)
+        val left = if (untilEnd >= 60) "${untilEnd / 60}h ${untilEnd % 60}m" else "${untilEnd}m"
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF0B0F19), Color(0xFF141A3B), Color(0xFF0B0F19))),
+            ),
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(if (home) 20.dp else 8.dp))
+                StatusPill("Sleep hours", false)
+                Text(
+                    clock.format(DateTimeFormatter.ofPattern("HH:mm")),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 88.sp),
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable(enabled = home) { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+                Text(clock.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
 
-            if (home) {
-                Spacer(Modifier.height(24.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilledTonalButton(
-                        onClick = { open(Intent(Intent.ACTION_DIAL)) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                    ) { Text("Phone", maxLines = 1) }
-                    FilledTonalButton(
-                        onClick = { open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) },
-                        modifier = Modifier.weight(1f).height(56.dp),
-                    ) { Text("Messages", maxLines = 1) }
-                }
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    items(allowedApps) { app ->
-                        TextButton(onClick = { launchApp(app.packageName) }, Modifier.height(48.dp)) {
-                            Text(app.label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                if (home) {
+                    Spacer(Modifier.height(28.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ShortcutTile("Phone", Modifier.weight(1f)) { open(Intent(Intent.ACTION_DIAL)) }
+                        ShortcutTile("Messages", Modifier.weight(1f)) { open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
+                        ShortcutTile("Alarms", Modifier.weight(1f)) { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(allowedApps) { app ->
+                            Column(
+                                Modifier.clip(MaterialTheme.shapes.medium).clickable { launchApp(app.packageName) }.padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                val icon = remember(app.packageName) { appIcon(this@LockActivity, app.packageName) }
+                                if (icon != null) Image(icon, null, Modifier.size(52.dp))
+                                Text(
+                                    app.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
                         }
                     }
-                }
-                if (graceAvailable(clock, zone, config.schedule, state)) {
-                    BigButton("One More Minute", {
-                        update(grantGrace(state, nowMs))
-                        finish()
-                    })
-                }
-                if (unlockAvailable(clock, zone, config.schedule, state)) {
-                    Spacer(Modifier.height(8.dp))
-                    OutlineBigButton("Unlock", {
-                        update(requestUnlock(state, nowMs))
-                        entering = true
-                    })
-                }
+                    if (graceAvailable(clock, zone, config.schedule, state)) {
+                        BigButton("One More Minute", {
+                            update(grantGrace(state, nowMs))
+                            finish()
+                        })
+                    }
+                    if (unlockAvailable(clock, zone, config.schedule, state)) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlineBigButton("Unlock", {
+                            update(requestUnlock(state, nowMs))
+                            entering = true
+                        })
+                    }
             } else {
                 Spacer(Modifier.weight(1f))
                 if (delayMs > 0) {
@@ -188,10 +209,19 @@ class LockActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.weight(1f))
             }
-            if (home && message.isNotEmpty()) {
-                Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                if (home && message.isNotEmpty()) {
+                    Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                }
             }
         }
+    }
+
+    @Composable
+    private fun ShortcutTile(label: String, modifier: Modifier, onClick: () -> Unit) {
+        Box(
+            modifier.height(64.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, fontWeight = FontWeight.SemiBold) }
     }
 
     private fun launchApp(packageName: String) {

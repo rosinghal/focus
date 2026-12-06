@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.31.0] - 2026-12-07
+
+### Changed
+
+- Android: a category switch sits in the middle when only some of its apps are blocked (`categoryState`); tapping it
+  blocks them all, tapping again clears them.
+- Android: the sleep-hours home is redesigned: gradient background, larger clock with the date and time left, Phone,
+  Messages and Alarms tiles, and allowed apps as an icon grid.
+
 ## [1.30.0] - 2026-12-07
 
 ### Added

@@ -95,6 +95,17 @@ class EntertainmentTest {
     }
 
     @Test
+    fun `a category reads as partial when only some of its apps are blocked`() {
+        val games = listOf(InstalledApp("a", AppCategory.GAMES), InstalledApp("b", AppCategory.GAMES))
+        assertEquals(Tri.OFF, categoryState(AppCategory.GAMES, games, Entertainment()))
+        val on = setCategoryBlocked(Entertainment(), AppCategory.GAMES, true, games)
+        assertEquals(Tri.ON, categoryState(AppCategory.GAMES, games, on))
+        assertEquals(Tri.PARTIAL, categoryState(AppCategory.GAMES, games, setAppsBlocked(on, listOf(games[0]), false)))
+        assertEquals(Tri.PARTIAL, categoryState(AppCategory.GAMES, games, setAppsBlocked(Entertainment(), listOf(games[1]), true)))
+        assertEquals(Tri.ON, categoryState(AppCategory.FINANCE, emptyList(), Entertainment(categories = setOf(AppCategory.FINANCE))))
+    }
+
+    @Test
     fun `no categories blocks nothing`() {
         assertTrue(blockedPackages(apps, Entertainment()).isEmpty())
     }

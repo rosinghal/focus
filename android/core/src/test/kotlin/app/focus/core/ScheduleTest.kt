@@ -65,4 +65,11 @@ class ScheduleTest {
         assertEquals("1:05", formatCountdown(64_100))
         assertEquals("0:00", formatCountdown(-5))
     }
+
+    @Test
+    fun `counts minutes until sleep hours end across midnight`() {
+        val schedule = Schedule("20:00", "08:00")
+        assertEquals(9 * 60, minutesUntilEnd(LocalDateTime.of(2026, 1, 1, 23, 0), schedule))
+        assertEquals(30, minutesUntilEnd(LocalDateTime.of(2026, 1, 2, 7, 30), schedule))
+    }
 }

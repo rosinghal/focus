@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -126,3 +127,12 @@ fun siteWatcherEnabled(context: Context): Boolean {
     val name = android.content.ComponentName(context, SiteWatcherService::class.java)
     return enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
 }
+
+fun appIcon(context: Context, packageName: String): androidx.compose.ui.graphics.ImageBitmap? =
+    runCatching {
+        val drawable = context.packageManager.getApplicationIcon(packageName)
+        val bitmap = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, 144, 144)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        bitmap.asImageBitmap()
+    }.getOrNull()

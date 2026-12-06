@@ -49,3 +49,9 @@ fun formatCountdown(ms: Long): String {
     val seconds = maxOf(0L, (ms + 999) / 1000)
     return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
+
+fun minutesUntilEnd(now: LocalDateTime, schedule: Schedule): Int {
+    val nowMinute = now.hour * 60 + now.minute
+    val diff = toMinutes(schedule.end) - nowMinute
+    return if (diff > 0) diff else diff + MINUTES_PER_DAY
+}

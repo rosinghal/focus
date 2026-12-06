@@ -101,3 +101,16 @@ fun appVerdict(
     packageName in blocked -> Verdict.OFFER
     else -> Verdict.ALLOW
 }
+
+enum class Tri { OFF, PARTIAL, ON }
+
+fun categoryState(category: AppCategory, apps: List<InstalledApp>, entertainment: Entertainment): Tri {
+    val inCategory = apps.filter { categoryOf(it, entertainment) == category }
+    if (inCategory.isEmpty()) return if (category in entertainment.categories) Tri.ON else Tri.OFF
+    val blocked = inCategory.count { isAppBlocked(it, entertainment) }
+    return when (blocked) {
+        0 -> Tri.OFF
+        inCategory.size -> Tri.ON
+        else -> Tri.PARTIAL
+    }
+}

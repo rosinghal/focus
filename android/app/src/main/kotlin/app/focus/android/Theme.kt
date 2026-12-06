@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.focus.core.Tri
 import androidx.compose.ui.unit.sp
 
 private val LightColors = lightColorScheme(
@@ -176,5 +177,25 @@ fun StatusPill(text: String, good: Boolean) {
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
         Text(text, style = MaterialTheme.typography.bodyMedium, color = tint, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun TriStateSwitch(state: Tri, onClick: () -> Unit) {
+    val track = when (state) {
+        Tri.OFF -> MaterialTheme.colorScheme.outline
+        Tri.PARTIAL -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        Tri.ON -> MaterialTheme.colorScheme.primary
+    }
+    val thumbAlign = when (state) {
+        Tri.OFF -> Alignment.CenterStart
+        Tri.PARTIAL -> Alignment.Center
+        Tri.ON -> Alignment.CenterEnd
+    }
+    Box(
+        Modifier.size(width = 52.dp, height = 32.dp).clip(CircleShape).background(track).clickable(onClick = onClick).padding(4.dp),
+        contentAlignment = thumbAlign,
+    ) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White))
     }
 }

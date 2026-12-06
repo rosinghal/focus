@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.OutlinedTextField
@@ -60,7 +59,9 @@ import app.focus.core.AppCategory
 import app.focus.core.Config
 import app.focus.core.InstalledApp
 import app.focus.core.Schedule
+import app.focus.core.Tri
 import app.focus.core.blockedPackages
+import app.focus.core.categoryState
 import app.focus.core.needsApproval
 import app.focus.core.settingsErrors
 
@@ -232,6 +233,7 @@ fun SettingsScreen(
                         CategoryGroup(
                             category = category,
                             apps = inGroup,
+                            installed = installed,
                             labels = labels,
                             entertainment = entertainment,
                             open = searching || key in expanded,
@@ -371,6 +373,7 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
 private fun CategoryGroup(
     category: AppCategory?,
     apps: List<InstalledApp>,
+    installed: List<InstalledApp>,
     labels: Map<String, String>,
     entertainment: Entertainment,
     open: Boolean,
@@ -391,7 +394,8 @@ private fun CategoryGroup(
                 Text("${apps.size} apps · $blockedCount blocked", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (category != null) {
-                Switch(checked = category in entertainment.categories, onCheckedChange = onCategoryBlocked)
+                val state = categoryState(category, installed, entertainment)
+                TriStateSwitch(state) { onCategoryBlocked(state != Tri.ON) }
             } else if (apps.isNotEmpty()) {
                 val allBlocked = blockedCount == apps.size
                 TextButton(onClick = { onAppsBlocked(apps, !allBlocked) }) { Text(if (allBlocked) "Unblock all" else "Block all") }
@@ -440,6 +444,6 @@ private fun AppCategoryRow(
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = blocked, onCheckedChange = onBlocked)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        CategoryMenu(category?.label ?: "Assign", filled = false, onChoose = onAssign)
+        CategoryMenu(if (category == null) "Assign" else "Move", filled = false, onChoose = onAssign)
     }
 }
