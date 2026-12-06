@@ -30,6 +30,7 @@ data class Entertainment(
     val alwaysBlocked: Set<String> = emptySet(),
     val neverBlocked: Set<String> = emptySet(),
     val categoryOverrides: Map<String, AppCategory> = emptyMap(),
+    val sites: Set<String> = emptySet(),
 )
 
 fun categoryOf(app: InstalledApp, entertainment: Entertainment): AppCategory? =
@@ -45,6 +46,30 @@ fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allo
         .plus(entertainment.alwaysBlocked)
         .minus(entertainment.neverBlocked)
         .minus(allowed)
+
+fun isAppBlocked(app: InstalledApp, entertainment: Entertainment): Boolean =
+    app.packageName !in entertainment.neverBlocked &&
+        (categoryOf(app, entertainment) in entertainment.categories || app.packageName in entertainment.alwaysBlocked)
+
+fun setAppsBlocked(entertainment: Entertainment, apps: List<InstalledApp>, blocked: Boolean): Entertainment =
+    apps.fold(entertainment) { current, app ->
+        val inCategory = categoryOf(app, current) in current.categories
+        val pkg = app.packageName
+        if (blocked) {
+            current.copy(neverBlocked = current.neverBlocked - pkg, alwaysBlocked = if (inCategory) current.alwaysBlocked else current.alwaysBlocked + pkg)
+        } else {
+            current.copy(alwaysBlocked = current.alwaysBlocked - pkg, neverBlocked = if (inCategory) current.neverBlocked + pkg else current.neverBlocked)
+        }
+    }
+
+fun setCategoryBlocked(entertainment: Entertainment, category: AppCategory, blocked: Boolean, apps: List<InstalledApp>): Entertainment {
+    val packages = apps.filter { categoryOf(it, entertainment) == category }.map { it.packageName }.toSet()
+    return if (blocked) {
+        entertainment.copy(categories = entertainment.categories + category, neverBlocked = entertainment.neverBlocked - packages)
+    } else {
+        entertainment.copy(categories = entertainment.categories - category, alwaysBlocked = entertainment.alwaysBlocked - packages)
+    }
+}
 
 fun assignCategory(
     overrides: Map<String, AppCategory>,

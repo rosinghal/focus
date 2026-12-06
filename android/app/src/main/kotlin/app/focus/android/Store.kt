@@ -18,6 +18,7 @@ fun loadConfig(context: Context): Config {
                 .mapNotNull { runCatching { AppCategory.valueOf(it) }.getOrNull() }.toSet(),
             alwaysBlocked = p.getStringSet("alwaysBlocked", emptySet()).orEmpty(),
             neverBlocked = p.getStringSet("neverBlocked", emptySet()).orEmpty(),
+            sites = p.getStringSet("sites", emptySet()).orEmpty(),
             categoryOverrides = p.getStringSet("categoryOverrides", emptySet()).orEmpty().mapNotNull { entry ->
                 val (pkg, name) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
                 runCatching { AppCategory.valueOf(name) }.getOrNull()?.let { pkg to it }
@@ -36,6 +37,7 @@ fun saveConfig(context: Context, config: Config) {
         .putStringSet("categories", config.entertainment.categories.map { it.name }.toSet())
         .putStringSet("alwaysBlocked", config.entertainment.alwaysBlocked)
         .putStringSet("neverBlocked", config.entertainment.neverBlocked)
+        .putStringSet("sites", config.entertainment.sites)
         .putStringSet("categoryOverrides", config.entertainment.categoryOverrides.map { (pkg, category) -> "$pkg=${category.name}" }.toSet())
         .putStringSet("extraAllowed", config.extraAllowed)
         .remove("passcodeSalt")

@@ -39,12 +39,18 @@ import app.focus.core.sessionUntil
 import kotlinx.coroutines.delay
 
 class BlockActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recreate()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_OFFER
-        val label = appLabel(this, pkg)
+        val label = intent.getStringExtra(EXTRA_LABEL) ?: appLabel(this, pkg)
         logEvent(this, "BlockActivity $kind shown for $pkg")
         setContent {
             var message by remember { mutableStateOf("") }
@@ -98,6 +104,7 @@ class BlockActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PACKAGE = "package"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_LABEL = "label"
         const val KIND_OFFER = "offer"
         const val KIND_NOTICE = "notice"
     }

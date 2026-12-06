@@ -120,3 +120,9 @@ fun sleepHomeApps(context: Context, extraAllowed: Set<String>): List<SleepApp> {
         .map { SleepApp(it, appLabel(context, it)) }
         .sortedBy { it.label.lowercase() }
 }
+
+fun siteWatcherEnabled(context: Context): Boolean {
+    val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+    val name = android.content.ComponentName(context, SiteWatcherService::class.java)
+    return enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
+}

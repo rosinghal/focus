@@ -187,7 +187,7 @@ Plain CommonJS, no build step. See [AGENTS.md](AGENTS.md) for the layout, conven
 
 ### Android
 
-`android/` holds an early Android companion (Entertainment mode by app category with a chosen duration, and a sleep-hours lock with One More Minute and a
+`android/` holds an early Android companion (Entertainment mode by app category and website (via an accessibility service) with a chosen duration, and a sleep-hours lock with One More Minute and a
 phone-lock unlock; Phone, Messages, Contacts and Clock always stay available). It needs JDK 17 and the Android SDK:
 
 ```sh

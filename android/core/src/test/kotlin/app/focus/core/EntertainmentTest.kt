@@ -68,6 +68,33 @@ class EntertainmentTest {
     }
 
     @Test
+    fun `a category switch ticks every app in it and unticking one makes an exception`() {
+        val all = apps
+        val on = setCategoryBlocked(Entertainment(), AppCategory.GAMES, true, all)
+        assertTrue(isAppBlocked(all[0], on))
+        assertFalse(isAppBlocked(all[1], on))
+        val withException = setAppsBlocked(on, listOf(all[0]), false)
+        assertFalse(isAppBlocked(all[0], withException))
+        assertTrue(blockedPackages(all, withException).isEmpty())
+        assertTrue(isAppBlocked(all[0], setAppsBlocked(withException, listOf(all[0]), true)))
+    }
+
+    @Test
+    fun `ticking an app in a category that is off blocks only that app`() {
+        val ticked = setAppsBlocked(Entertainment(), listOf(apps[1]), true)
+        assertEquals(setOf("com.video"), blockedPackages(apps, ticked))
+        assertTrue(setAppsBlocked(ticked, listOf(apps[1]), false).alwaysBlocked.isEmpty())
+    }
+
+    @Test
+    fun `turning a category off clears its hand-picked apps and turning it on clears its exceptions`() {
+        val picked = setAppsBlocked(Entertainment(), listOf(apps[0]), true)
+        assertTrue(setCategoryBlocked(picked.copy(categories = setOf(AppCategory.GAMES)), AppCategory.GAMES, false, apps).alwaysBlocked.isEmpty())
+        val excepted = setAppsBlocked(setCategoryBlocked(Entertainment(), AppCategory.GAMES, true, apps), listOf(apps[0]), false)
+        assertTrue(setCategoryBlocked(excepted, AppCategory.GAMES, true, apps).neverBlocked.isEmpty())
+    }
+
+    @Test
     fun `no categories blocks nothing`() {
         assertTrue(blockedPackages(apps, Entertainment()).isEmpty())
     }

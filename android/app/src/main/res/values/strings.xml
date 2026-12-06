@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Focus</string>
+    <string name="site_watcher_description">Reads the address bar of your browser so Focus can ask before opening websites you chose to hold back. It reads nothing else.</string>
 </resources>

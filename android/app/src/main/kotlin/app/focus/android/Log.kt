@@ -35,6 +35,7 @@ fun logReport(context: Context): String {
         appendLine("Focus ${version ?: "?"} on ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("usageAccess=${hasUsageAccess(context)} overlay=${hasOverlayAccess(context)} setupDone=${config.setupDone} phoneLock=${authAvailable(context)}")
         appendLine("schedule=${config.schedule.start}-${config.schedule.end} categories=${config.entertainment.categories}")
+        appendLine("sites=${config.entertainment.sites} siteWatcher=${siteWatcherEnabled(context)}")
         appendLine("alwaysBlocked=${config.entertainment.alwaysBlocked} extraAllowed=${config.extraAllowed}")
         appendLine("blocked(${blocked.size})=${blocked.sorted()}")
         appendLine("allowed(${allowed.size})=${allowed.sorted()}")

@@ -13,6 +13,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.focus.core.Entertainment
 import app.focus.core.assignCategory
+import app.focus.core.isAppBlocked
+import app.focus.core.normalizeSite
+import app.focus.core.setAppsBlocked
+import app.focus.core.setCategoryBlocked
 import app.focus.core.categoryOf
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -65,6 +69,7 @@ class MainActivity : ComponentActivity() {
     private var overlayGranted by mutableStateOf(false)
     private var installed by mutableStateOf(emptyList<InstalledApp>())
     private var authOk by mutableStateOf(false)
+    private var watcherOn by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +83,8 @@ class MainActivity : ComponentActivity() {
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
                     authOk = authOk,
+                    watcherOn = watcherOn,
+                    onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     onSetupLock = {
                         startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, PHONE_LOCK))
                     },
@@ -101,6 +108,7 @@ class MainActivity : ComponentActivity() {
         overlayGranted = hasOverlayAccess(this)
         installed = launchableApps(this)
         authOk = authAvailable(this)
+        watcherOn = siteWatcherEnabled(this)
         EnforcementService.start(this)
     }
 
@@ -117,39 +125,37 @@ class MainActivity : ComponentActivity() {
         if (errors.isNotEmpty()) return done(errors)
         val after = Config(
             schedule = form.schedule,
-            entertainment = form.entertainmentOver(before),
+            entertainment = form.entertainment,
             extraAllowed = form.extraAllowed,
             setupDone = true,
         )
         fun persist() {
             saveConfig(this, after)
-            logEvent(this, "settings saved: categories=${after.entertainment.categories} alwaysBlocked=${after.entertainment.alwaysBlocked.size}")
+            logEvent(this, "settings saved: categories=${after.entertainment.categories} blockedByHand=${after.entertainment.alwaysBlocked.size} exceptions=${after.entertainment.neverBlocked.size} sites=${after.entertainment.sites}")
             EnforcementService.start(this)
             done(emptyList())
         }
         if (!needsApproval(before, after)) return persist()
-        confirmWithPhoneLock(this, "Confirm settings change", "Use your fingerprint to save") { ok ->
-            if (ok) persist() else done(listOf("Fingerprint not confirmed. Nothing was saved."))
+        confirmWithPhoneLock(this, "Confirm settings change", "Use your phone lock to save") { ok ->
+            if (ok) persist() else done(listOf("Not confirmed. Nothing was saved."))
         }
     }
 }
 
 data class Form(
     val schedule: Schedule,
-    val categories: Set<AppCategory>,
+    val entertainment: Entertainment,
     val extraAllowed: Set<String>,
-    val alwaysBlocked: Set<String>,
-    val categoryOverrides: Map<String, AppCategory>,
-) {
-    fun entertainmentOver(before: Config) = before.entertainment.copy(categories = categories, alwaysBlocked = alwaysBlocked, categoryOverrides = categoryOverrides)
-}
+)
 
 @Composable
 fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
     authOk: Boolean,
+    watcherOn: Boolean,
     onSetupLock: () -> Unit,
+    onOpenAccessibility: () -> Unit,
     onCopyLog: () -> Unit,
     onClearLog: () -> Unit,
     installed: List<InstalledApp>,
@@ -162,23 +168,19 @@ fun SettingsScreen(
     val saved = remember { loadConfig(context) }
     var start by remember { mutableStateOf(saved.schedule.start) }
     var end by remember { mutableStateOf(saved.schedule.end) }
-    var categories by remember { mutableStateOf(saved.entertainment.categories) }
+    var entertainment by remember { mutableStateOf(saved.entertainment) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
-    var alwaysBlocked by remember { mutableStateOf(saved.entertainment.alwaysBlocked) }
-    var overrides by remember { mutableStateOf(saved.entertainment.categoryOverrides) }
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
+    var siteInput by remember { mutableStateOf("") }
+    var siteError by remember { mutableStateOf("") }
     val apps = remember(installed) { installed.map { it.packageName to labels[it.packageName].orEmpty() }.sortedBy { it.second.lowercase() } }
-    val draft = Entertainment(categories, alwaysBlocked, categoryOverrides = overrides)
     var errors by remember { mutableStateOf(emptyList<String>()) }
     var status by remember { mutableStateOf("") }
     var pickingAllowed by remember { mutableStateOf(false) }
-    var pickingBlocked by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
-    val blockingNow = remember(apps) {
-        blockedPackages(launchableApps(context), saved.entertainment, essentialApps(context) + saved.extraAllowed).size
-    }
+    val essential = remember(installed) { essentialApps(context) }
+    val blockingNow = blockedPackages(installed, entertainment, essential + extraAllowed).size
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -208,12 +210,8 @@ fun SettingsScreen(
                 }
             }
 
-            Section("Entertainment mode", "Apps in these categories ask how long you want before they open. While it is on, nothing else does.") {
-                Text(
-                    "Blocking $blockingNow apps with your saved settings",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            Section("Entertainment mode", "Ticked apps ask how long you want before they open. While it is on, nothing else does. A category switch ticks all its apps.") {
+                Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -225,29 +223,63 @@ fun SettingsScreen(
                 val searching = query.isNotBlank()
                 (AppCategory.entries + null).forEach { category ->
                     val inGroup = installed
-                        .filter { categoryOf(it, draft) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
+                        .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
                         .sortedBy { labels[it.packageName].orEmpty().lowercase() }
-                    val visible = if (searching) inGroup.isNotEmpty() else category == null && inGroup.isNotEmpty() ||
-                        category != null && (category.entertainment || inGroup.isNotEmpty() || category in categories)
+                    val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
+                    else category.entertainment || inGroup.isNotEmpty() || category in entertainment.categories
                     if (visible) {
                         val key = category?.name ?: "none"
                         CategoryGroup(
                             category = category,
                             apps = inGroup,
                             labels = labels,
-                            enabled = category != null && category in categories,
+                            entertainment = entertainment,
                             open = searching || key in expanded,
-                            picked = picked,
-                            blockedByHand = alwaysBlocked,
                             onToggleOpen = { expanded = if (key in expanded) expanded - key else expanded + key },
-                            onEnabled = { on -> category?.let { categories = if (on) categories + it else categories - it } },
-                            onPick = { pkgs, on -> picked = if (on) picked + pkgs else picked - pkgs.toSet() },
-                            onAssign = { pkg, to -> overrides = assignCategory(overrides, listOf(pkg), to) },
+                            onCategoryBlocked = { on -> category?.let { entertainment = setCategoryBlocked(entertainment, it, on, installed) } },
+                            onAppsBlocked = { list, on -> entertainment = setAppsBlocked(entertainment, list, on) },
+                            onAssign = { pkg, to -> entertainment = entertainment.copy(categoryOverrides = assignCategory(entertainment.categoryOverrides, listOf(pkg), to)) },
                         )
                     }
                 }
-                OutlinedButton(onClick = { pickingBlocked = true }, shape = MaterialTheme.shapes.medium) {
-                    Text("Also block specific apps (${alwaysBlocked.size})")
+            }
+
+            Section("Websites", "Sites held back behind Entertainment mode, like youtube.com. Subdomains are included.") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = siteInput,
+                        onValueChange = { siteInput = it; siteError = "" },
+                        label = { Text("youtube.com") },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(onClick = {
+                        val site = normalizeSite(siteInput)
+                        if (site == null) siteError = "Enter a site like youtube.com"
+                        else {
+                            entertainment = entertainment.copy(sites = entertainment.sites + site)
+                            siteInput = ""
+                        }
+                    }, shape = MaterialTheme.shapes.medium) { Text("Add") }
+                }
+                if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                entertainment.sites.sorted().forEach { site ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(site, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites - site) }) { Text("Remove") }
+                    }
+                }
+                if (watcherOn) {
+                    StatusPill("Website blocking on", true)
+                } else if (entertainment.sites.isNotEmpty()) {
+                    Text(
+                        "Turn on Focus under Accessibility so it can see the address bar of your browser. It reads nothing else. " +
+                            "If Android says the setting is restricted, open Focus's App info, tap the three dots and choose Allow restricted settings.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
                 }
             }
 
@@ -273,20 +305,10 @@ fun SettingsScreen(
 
         Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (picked.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        TextButton(onClick = { picked = emptySet() }) { Text("Clear") }
-                        CategoryMenu("Assign to") { category ->
-                            overrides = assignCategory(overrides, picked, category)
-                            picked = emptySet()
-                        }
-                    }
-                }
                 errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 BigButton("Save", {
-                    onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked, overrides)) { result ->
+                    onSave(Form(Schedule(start, end), entertainment, extraAllowed)) { result ->
                         errors = result
                         status = if (result.isEmpty()) "Saved" else ""
                     }
@@ -296,7 +318,6 @@ fun SettingsScreen(
     }
 
     if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
-    if (pickingBlocked) AppPicker("Also block these apps", apps, alwaysBlocked, { alwaysBlocked = it }) { pickingBlocked = false }
 }
 
 @Composable
@@ -351,15 +372,14 @@ private fun CategoryGroup(
     category: AppCategory?,
     apps: List<InstalledApp>,
     labels: Map<String, String>,
-    enabled: Boolean,
+    entertainment: Entertainment,
     open: Boolean,
-    picked: Set<String>,
-    blockedByHand: Set<String>,
     onToggleOpen: () -> Unit,
-    onEnabled: (Boolean) -> Unit,
-    onPick: (List<String>, Boolean) -> Unit,
+    onCategoryBlocked: (Boolean) -> Unit,
+    onAppsBlocked: (List<InstalledApp>, Boolean) -> Unit,
     onAssign: (String, AppCategory?) -> Unit,
 ) {
+    val blockedCount = apps.count { isAppBlocked(it, entertainment) }
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -368,24 +388,22 @@ private fun CategoryGroup(
             Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f)) {
                 Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text("${apps.size} apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${apps.size} apps · $blockedCount blocked", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (category != null) Switch(checked = enabled, onCheckedChange = onEnabled)
+            if (category != null) {
+                Switch(checked = category in entertainment.categories, onCheckedChange = onCategoryBlocked)
+            } else if (apps.isNotEmpty()) {
+                val allBlocked = blockedCount == apps.size
+                TextButton(onClick = { onAppsBlocked(apps, !allBlocked) }) { Text(if (allBlocked) "Unblock all" else "Block all") }
+            }
         }
         if (open) {
-            val packages = apps.map { it.packageName }
-            if (apps.isNotEmpty()) {
-                TextButton(onClick = { onPick(packages, !packages.all { it in picked }) }, modifier = Modifier.padding(start = 6.dp)) {
-                    Text(if (packages.all { it in picked }) "Unselect all" else "Select all")
-                }
-            }
             apps.forEach { app ->
                 AppCategoryRow(
                     label = labels[app.packageName].orEmpty(),
                     category = category,
-                    picked = app.packageName in picked,
-                    blockedByHand = app.packageName in blockedByHand,
-                    onPick = { on -> onPick(listOf(app.packageName), on) },
+                    blocked = isAppBlocked(app, entertainment),
+                    onBlocked = { on -> onAppsBlocked(listOf(app), on) },
                     onAssign = { onAssign(app.packageName, it) },
                 )
             }
@@ -415,20 +433,13 @@ private fun CategoryMenu(buttonLabel: String, filled: Boolean = true, onChoose: 
 private fun AppCategoryRow(
     label: String,
     category: AppCategory?,
-    picked: Boolean,
-    blockedByHand: Boolean,
-    onPick: (Boolean) -> Unit,
+    blocked: Boolean,
+    onBlocked: (Boolean) -> Unit,
     onAssign: (AppCategory?) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = picked, onCheckedChange = onPick)
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            if (blockedByHand) Text("Blocked by hand", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        }
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = blocked, onCheckedChange = onBlocked)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         CategoryMenu(category?.label ?: "Assign", filled = false, onChoose = onAssign)
     }
 }

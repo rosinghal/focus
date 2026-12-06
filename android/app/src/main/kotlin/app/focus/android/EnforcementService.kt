@@ -99,7 +99,8 @@ class EnforcementService : Service() {
         cachedAt = now
         allowed = essentialApps(this) + config.extraAllowed
         blocked = blockedPackages(launchableApps(this), config.entertainment, allowed)
-        sessionExempt = setOfNotNull(launcherPackage(this), "$packageName/ui")
+        val watching = config.entertainment.sites.isNotEmpty() && siteWatcherEnabled(this)
+        sessionExempt = setOfNotNull(launcherPackage(this), "$packageName/ui") + if (watching) URL_BAR_IDS.keys else emptySet()
     }
 
     private fun trackForeground(now: Long) {

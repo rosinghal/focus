@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.30.0] - 2026-12-07
+
+### Added
+
+- Android: **Websites** in Entertainment mode. Add domains like youtube.com (subdomains included); an accessibility
+  service reads the address bar of Chrome, Firefox, Brave, Edge, Samsung Internet, Opera, Vivaldi and DuckDuckGo and
+  shows the same duration offer, notice and phone-lock confirmation as for apps. It reads nothing else.
+
+### Changed
+
+- Android: each app in the category list has a checkbox showing whether it is blocked. A category switch ticks or
+  unticks all its apps; unticking one makes it an exception, and ticking one in a category that is off blocks just
+  that app. The bulk-select bar is gone ("Select all" was just the switch); apps with no category get a Block all button.
+
+### Fixed
+
+- Android: the block screen now shows the latest app or site instead of the previous one when reopened.
+
 ## [1.29.0] - 2026-12-07
 
 ### Changed
