@@ -3,6 +3,8 @@ package app.focus.android
 import android.Manifest
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.focus.core.AppCategory
 import app.focus.core.Config
 import app.focus.core.InstalledApp
@@ -163,12 +166,11 @@ fun SettingsScreen(
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var alwaysBlocked by remember { mutableStateOf(saved.entertainment.alwaysBlocked) }
     var overrides by remember { mutableStateOf(saved.entertainment.categoryOverrides) }
-    var browsing by remember { mutableStateOf(false) }
-    var moreOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    var picked by remember { mutableStateOf(emptySet<String>()) }
     val apps = remember(installed) { installed.map { it.packageName to labels[it.packageName].orEmpty() }.sortedBy { it.second.lowercase() } }
     val draft = Entertainment(categories, alwaysBlocked, categoryOverrides = overrides)
-    val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { categoryOf(it, draft) == category } }
-    val uncategorised = installed.count { categoryOf(it, draft) == null }
     var errors by remember { mutableStateOf(emptyList<String>()) }
     var status by remember { mutableStateOf("") }
     var pickingAllowed by remember { mutableStateOf(false) }
@@ -212,29 +214,40 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                AppCategory.entries.filter { it.entertainment }.forEach { category ->
-                    CategoryToggle(category, categoryCounts, categories) { categories = it }
-                }
-                TextButton(onClick = { moreOpen = !moreOpen }) {
-                    Text(if (moreOpen) "Hide other categories" else "Other categories (Finance, Food, Health ...)")
-                }
-                if (moreOpen) {
-                    AppCategory.entries.filter { !it.entertainment }.forEach { category ->
-                        CategoryToggle(category, categoryCounts, categories) { categories = it }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search apps") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val searching = query.isNotBlank()
+                (AppCategory.entries + null).forEach { category ->
+                    val inGroup = installed
+                        .filter { categoryOf(it, draft) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
+                        .sortedBy { labels[it.packageName].orEmpty().lowercase() }
+                    val visible = if (searching) inGroup.isNotEmpty() else category == null && inGroup.isNotEmpty() ||
+                        category != null && (category.entertainment || inGroup.isNotEmpty() || category in categories)
+                    if (visible) {
+                        val key = category?.name ?: "none"
+                        CategoryGroup(
+                            category = category,
+                            apps = inGroup,
+                            labels = labels,
+                            enabled = category != null && category in categories,
+                            open = searching || key in expanded,
+                            picked = picked,
+                            blockedByHand = alwaysBlocked,
+                            onToggleOpen = { expanded = if (key in expanded) expanded - key else expanded + key },
+                            onEnabled = { on -> category?.let { categories = if (on) categories + it else categories - it } },
+                            onPick = { pkgs, on -> picked = if (on) picked + pkgs else picked - pkgs.toSet() },
+                            onAssign = { pkg, to -> overrides = assignCategory(overrides, listOf(pkg), to) },
+                        )
                     }
-                }
-                OutlinedButton(onClick = { browsing = true }, shape = MaterialTheme.shapes.medium) {
-                    Text("See apps by category")
                 }
                 OutlinedButton(onClick = { pickingBlocked = true }, shape = MaterialTheme.shapes.medium) {
                     Text("Also block specific apps (${alwaysBlocked.size})")
-                }
-                if (uncategorised > 0) {
-                    Text(
-                        "$uncategorised apps have no category. Assign them under See apps by category.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
 
@@ -260,6 +273,16 @@ fun SettingsScreen(
 
         Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (picked.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = { picked = emptySet() }) { Text("Clear") }
+                        CategoryMenu("Assign to") { category ->
+                            overrides = assignCategory(overrides, picked, category)
+                            picked = emptySet()
+                        }
+                    }
+                }
                 errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 BigButton("Save", {
@@ -273,15 +296,6 @@ fun SettingsScreen(
     }
 
     if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
-    if (browsing) {
-        AppsByCategoryDialog(
-            installed = installed,
-            labels = labels,
-            entertainment = draft,
-            onAssign = { packages, category -> overrides = assignCategory(overrides, packages, category) },
-            onDone = { browsing = false },
-        )
-    }
     if (pickingBlocked) AppPicker("Also block these apps", apps, alwaysBlocked, { alwaysBlocked = it }) { pickingBlocked = false }
 }
 
@@ -333,97 +347,50 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
 
 
 @Composable
-private fun CategoryToggle(category: AppCategory, counts: Map<AppCategory, Int>, selected: Set<AppCategory>, onChange: (Set<AppCategory>) -> Unit) {
-    ToggleRow(
-        label = category.label,
-        detail = "${counts[category] ?: 0} apps",
-        checked = category in selected,
-        onChange = { onChange(if (it) selected + category else selected - category) },
-    )
-}
-
-@Composable
-private fun AppsByCategoryDialog(
-    installed: List<InstalledApp>,
+private fun CategoryGroup(
+    category: AppCategory?,
+    apps: List<InstalledApp>,
     labels: Map<String, String>,
-    entertainment: Entertainment,
-    onAssign: (Collection<String>, AppCategory?) -> Unit,
-    onDone: () -> Unit,
+    enabled: Boolean,
+    open: Boolean,
+    picked: Set<String>,
+    blockedByHand: Set<String>,
+    onToggleOpen: () -> Unit,
+    onEnabled: (Boolean) -> Unit,
+    onPick: (List<String>, Boolean) -> Unit,
+    onAssign: (String, AppCategory?) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
-    val groups = (AppCategory.entries + null).map { category ->
-        category to installed
-            .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
-            .sortedBy { labels[it.packageName].orEmpty().lowercase() }
-    }.filter { it.second.isNotEmpty() }
-    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.padding(top = 24.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Apps by category", style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            "Tick apps to assign several at once, or tap a category on a row. Save in settings to keep it.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = onDone) { Text("Done") }
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text("${apps.size} apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (category != null) Switch(checked = enabled, onCheckedChange = onEnabled)
+        }
+        if (open) {
+            val packages = apps.map { it.packageName }
+            if (apps.isNotEmpty()) {
+                TextButton(onClick = { onPick(packages, !packages.all { it in picked }) }, modifier = Modifier.padding(start = 6.dp)) {
+                    Text(if (packages.all { it in picked }) "Unselect all" else "Select all")
                 }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search apps") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            }
+            apps.forEach { app ->
+                AppCategoryRow(
+                    label = labels[app.packageName].orEmpty(),
+                    category = category,
+                    picked = app.packageName in picked,
+                    blockedByHand = app.packageName in blockedByHand,
+                    onPick = { on -> onPick(listOf(app.packageName), on) },
+                    onAssign = { onAssign(app.packageName, it) },
                 )
-                LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    groups.forEach { (category, list) ->
-                        val packages = list.map { it.packageName }
-                        item(key = category?.name ?: "none") {
-                            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = packages.all { it in picked },
-                                    onCheckedChange = { on -> picked = if (on) picked + packages else picked - packages.toSet() },
-                                )
-                                Text(
-                                    "${category?.label ?: "No category"} (${list.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (category != null && category in entertainment.categories) StatusPill("Blocked", false)
-                            }
-                        }
-                        items(list, key = { it.packageName }) { app ->
-                            AppCategoryRow(
-                                label = labels[app.packageName].orEmpty(),
-                                category = category,
-                                picked = app.packageName in picked,
-                                blockedByHand = app.packageName in entertainment.alwaysBlocked,
-                                onPick = { on -> picked = if (on) picked + app.packageName else picked - app.packageName },
-                                onAssign = { onAssign(listOf(app.packageName), it) },
-                            )
-                        }
-                    }
-                }
-                if (picked.isNotEmpty()) {
-                    Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            TextButton(onClick = { picked = emptySet() }) { Text("Clear") }
-                            CategoryMenu("Assign to") { category ->
-                                onAssign(picked, category)
-                                picked = emptySet()
-                            }
-                        }
-                    }
-                }
+            }
+            if (apps.isEmpty()) {
+                Text("No apps here.", Modifier.padding(start = 16.dp, bottom = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -454,7 +421,7 @@ private fun AppCategoryRow(
     onAssign: (AppCategory?) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface).padding(end = 4.dp),
+        Modifier.fillMaxWidth().padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = picked, onCheckedChange = onPick)

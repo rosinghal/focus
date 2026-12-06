@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.29.0] - 2026-12-07
+
+### Changed
+
+- Android: the apps-by-category list moved onto the main page. Each category is a row that expands to show its apps,
+  with its own on/off switch, a search box above, and the multi-select bar (**Assign to**) above Save. Searching opens
+  every matching category. The separate **See apps by category** window is gone.
+
 ## [1.28.0] - 2026-12-07
 
 ### Added
