@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.37.2] - 2026-12-07
+
+### Changed
+
+- Android: the Phone, Messages and Camera buttons on the sleep-hours home show only their icon (still labelled for
+  screen readers).
+
 ## [1.37.1] - 2026-12-07
 
 ### Changed
