@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.19.1] - 2026-12-06
+
+### Fixed
+
+- Android: the duration presets on the blocked-app screen share the row evenly, so 60 is no longer squashed.
+
 ## [1.19.0] - 2026-12-06
 
 ### Added

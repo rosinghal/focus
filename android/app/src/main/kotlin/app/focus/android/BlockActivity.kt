@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -65,10 +66,15 @@ fun OfferScreen(label: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) {
         Text("$label is blocked", style = MaterialTheme.typography.headlineMedium)
-        Text("Start Entertainment mode for how long?")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Start Entertainment mode for how long? (minutes)")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SESSION_PRESET_MINUTES.forEach { preset ->
-                FilterChip(selected = minutes == preset, onClick = { minutes = preset }, label = { Text("$preset min") })
+                FilterChip(
+                    selected = minutes == preset,
+                    onClick = { minutes = preset },
+                    label = { Text("$preset", maxLines = 1) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
         Slider(
