@@ -30,7 +30,7 @@ import java.time.ZoneId
 
 private const val CHANNEL = "enforcement"
 private const val NOTIFICATION_ID = 1
-private const val TICK_MS = 1000L
+private const val TICK_MS = 250L
 private const val RELAUNCH_GAP_MS = 1500L
 private const val CACHE_MS = 30_000L
 private const val BEAT_MS = 30_000L

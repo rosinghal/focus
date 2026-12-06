@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.35.2] - 2026-12-07
+
+### Fixed
+
+- Android: the launcher no longer flashes before the sleep-hours screen (or an Entertainment offer) appears: Focus now
+  checks the foreground app every 250 ms instead of every second.
+
 ## [1.35.1] - 2026-12-07
 
 ### Fixed
