@@ -30,6 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import app.focus.core.minutesUntilEnd
+import app.focus.core.toMinutes
+import app.focus.core.MINUTES_PER_DAY
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,7 +145,7 @@ class LockActivity : ComponentActivity() {
                 StatusPill("Sleep hours", false)
                 Text(
                     clock.format(DateTimeFormatter.ofPattern("HH:mm")),
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 88.sp),
+                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp),
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.large)
                         .clickable(enabled = home) { openClock() }
@@ -151,41 +155,49 @@ class LockActivity : ComponentActivity() {
                 Text("$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
 
                 if (home) {
-                    Text("Tap the time for alarms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+                    val total = (toMinutes(config.schedule.end) - toMinutes(config.schedule.start) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+                    val passed = (1f - untilEnd.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Spacer(Modifier.height(14.dp))
+                    LinearProgressIndicator(
+                        progress = { passed },
+                        modifier = Modifier.fillMaxWidth(0.5f).height(4.dp).clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.White.copy(alpha = 0.1f),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Tap the time for alarms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
+                        reverseLayout = true,
+                        horizontalAlignment = Alignment.Start,
                     ) {
-                        items(allowedApps) { app ->
+                        items(allowedApps.reversed()) { app ->
                             AppName(app.label, large = false) { launchApp(app.packageName) }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DockButton("Phone", Modifier.weight(1f)) { openDefault(DefaultAction.PHONE, defaults.phone) }
+                        DockButton("Messages", Modifier.weight(1f)) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
+                        if (defaults.camera != null) {
+                            DockButton("Camera", Modifier.weight(1f)) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }
                     }
                     val canGrace = graceAvailable(clock, zone, config.schedule, state)
                     val canUnlock = unlockAvailable(clock, zone, config.schedule, state)
                     if (canGrace || canUnlock) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
                             if (canGrace) {
-                                BigButton("One More Minute", {
+                                TextButton(onClick = {
                                     update(grantGrace(state, nowMs))
                                     finish()
-                                }, Modifier.weight(1f))
+                                }) { Text("One more minute", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (canUnlock) {
-                                OutlineBigButton("Unlock", {
+                                TextButton(onClick = {
                                     update(requestUnlock(state, nowMs))
                                     entering = true
-                                }, Modifier.weight(1f))
+                                }) { Text("Unlock for 15 min", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.07f)).padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        AppName("Phone", large = true) { openDefault(DefaultAction.PHONE, defaults.phone) }
-                        AppName("Messages", large = true) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
-                        if (defaults.camera != null) {
-                            AppName("Camera", large = true) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }
                     }
             } else {
@@ -217,15 +229,22 @@ class LockActivity : ComponentActivity() {
     private fun AppName(label: String, large: Boolean, onClick: () -> Unit) {
         Text(
             label,
-            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (large) 1f else 0.85f),
-            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 26.sp, fontWeight = FontWeight.Light),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
             maxLines = 1,
             modifier = Modifier
                 .clip(MaterialTheme.shapes.medium)
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (large) 8.dp else 16.dp, vertical = if (large) 14.dp else 10.dp),
+                .padding(horizontal = 6.dp, vertical = 9.dp),
         )
+    }
+
+    @Composable
+    private fun DockButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+        Box(
+            modifier.height(52.dp).clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.08f)).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1) }
     }
 
     private fun openClock() {

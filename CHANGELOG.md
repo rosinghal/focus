@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.37.0] - 2026-12-07
+
+### Changed
+
+- Android: calmer sleep-hours home. A thin progress bar shows how far through the night you are, allowed apps are a
+  left-aligned list at the bottom within thumb reach, Phone, Messages and Camera are three even buttons beneath, and
+  **One more minute** and **Unlock for 15 min** are small quiet links instead of a large button.
+
 ## [1.36.0] - 2026-12-07
 
 ### Changed
