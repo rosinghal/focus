@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.32.0] - 2026-12-07
+
+### Added
+
+- Android: time used in the last 24 hours. Apps show their foreground time (from Android's usage history) in each row
+  and category, most used first. Websites show a **Recently used** list with time and a **Block** button; Focus counts
+  the time a site is in the browser's address bar from now on (hosts only, stored on the phone, older than 24 h dropped).
+
 ## [1.31.0] - 2026-12-07
 
 ### Changed

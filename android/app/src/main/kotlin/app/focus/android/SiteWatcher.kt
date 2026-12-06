@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import app.focus.core.Verdict
+import app.focus.core.addSiteTime
+import app.focus.core.siteKey
 import app.focus.core.hostOf
 import app.focus.core.isConfigured
 import app.focus.core.isLockRequired
@@ -29,15 +31,19 @@ val URL_BAR_IDS: Map<String, List<String>> = mapOf(
 
 private const val RELAUNCH_GAP_MS = 1500L
 private const val TICK_MS = 1000L
+private const val SAVE_EVERY_MS = 5000L
 
 class SiteWatcherService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastLaunchAt = 0L
     private var lastSeen = ""
+    private var usage = emptyMap<String, Long>()
+    private var lastSampleAt = 0L
+    private var lastSavedAt = 0L
 
     private val tick = object : Runnable {
         override fun run() {
-            check()
+            check(count = true)
             handler.postDelayed(this, TICK_MS)
         }
     }
@@ -45,29 +51,45 @@ class SiteWatcherService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         logEvent(this, "site watcher connected")
+        usage = loadSiteUsage(this)
         handler.post(tick)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = check()
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = check(count = false)
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        saveSiteUsage(this, usage)
         logEvent(this, "site watcher stopped")
         super.onDestroy()
     }
 
-    private fun check() {
+    private fun record(url: String, now: Long) {
+        val host = hostOf(url)?.let(::siteKey) ?: return
+        val delta = (now - lastSampleAt).coerceIn(0L, 2 * TICK_MS)
+        usage = addSiteTime(usage, host, now, if (lastSampleAt == 0L) TICK_MS else delta)
+        if (now - lastSavedAt >= SAVE_EVERY_MS) {
+            lastSavedAt = now
+            saveSiteUsage(this, usage)
+        }
+    }
+
+    private fun check(count: Boolean) {
         runCatching {
             val root = rootInActiveWindow ?: return
             val pkg = root.packageName?.toString() ?: return
             val ids = URL_BAR_IDS[pkg] ?: return
             val config = loadConfig(this)
             val sites = config.entertainment.sites
-            if (sites.isEmpty()) return
             val url = ids.firstNotNullOfOrNull { root.findAccessibilityNodeInfosByViewId(it).firstOrNull()?.text?.toString() } ?: return
             val now = System.currentTimeMillis()
+            if (count) {
+                record(url, now)
+                lastSampleAt = now
+            }
+            if (sites.isEmpty()) return
             if (isLockRequired(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))) return
             val verdict = siteVerdict(url, sites, now, loadSessionUntil(this))
             val seen = "$pkg $url $verdict"

@@ -136,3 +136,18 @@ fun appIcon(context: Context, packageName: String): androidx.compose.ui.graphics
         drawable.draw(android.graphics.Canvas(bitmap))
         bitmap.asImageBitmap()
     }.getOrNull()
+
+fun appUsage(context: Context, nowMs: Long = System.currentTimeMillis()): Map<String, Long> {
+    if (!hasUsageAccess(context)) return emptyMap()
+    val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(nowMs - 24 * 3_600_000L, nowMs)
+    val found = mutableListOf<app.focus.core.UsageEvent>()
+    val event = UsageEvents.Event()
+    while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        when (event.eventType) {
+            UsageEvents.Event.ACTIVITY_RESUMED -> found += app.focus.core.UsageEvent(event.packageName, true, event.timeStamp)
+            UsageEvents.Event.ACTIVITY_PAUSED -> found += app.focus.core.UsageEvent(event.packageName, false, event.timeStamp)
+        }
+    }
+    return app.focus.core.foregroundMs(found, nowMs)
+}

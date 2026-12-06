@@ -60,6 +60,9 @@ import app.focus.core.Config
 import app.focus.core.InstalledApp
 import app.focus.core.Schedule
 import app.focus.core.Tri
+import app.focus.core.siteMatches
+import app.focus.core.siteUsage
+import app.focus.core.usageLabel
 import app.focus.core.blockedPackages
 import app.focus.core.categoryState
 import app.focus.core.needsApproval
@@ -172,6 +175,8 @@ fun SettingsScreen(
     var entertainment by remember { mutableStateOf(saved.entertainment) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var query by remember { mutableStateOf("") }
+    val appMs = remember(installed) { appUsage(context) }
+    val siteMs = remember { siteUsage(loadSiteUsage(context), System.currentTimeMillis()) }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     var siteInput by remember { mutableStateOf("") }
     var siteError by remember { mutableStateOf("") }
@@ -225,7 +230,7 @@ fun SettingsScreen(
                 (AppCategory.entries + null).forEach { category ->
                     val inGroup = installed
                         .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
-                        .sortedBy { labels[it.packageName].orEmpty().lowercase() }
+                        .sortedWith(compareByDescending<InstalledApp> { appMs[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
                     val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
                     else category.entertainment || inGroup.isNotEmpty() || category in entertainment.categories
                     if (visible) {
@@ -233,6 +238,7 @@ fun SettingsScreen(
                         CategoryGroup(
                             category = category,
                             apps = inGroup,
+                            usage = appMs,
                             installed = installed,
                             labels = labels,
                             entertainment = entertainment,
@@ -266,10 +272,26 @@ fun SettingsScreen(
                     }, shape = MaterialTheme.shapes.medium) { Text("Add") }
                 }
                 if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                entertainment.sites.sorted().forEach { site ->
+                entertainment.sites.sortedByDescending { siteMs[it] ?: 0L }.forEach { site ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(site, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.weight(1f)) {
+                            Text(site, style = MaterialTheme.typography.bodyLarge)
+                            siteMs[site]?.let { Text("${usageLabel(it)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
                         TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites - site) }) { Text("Remove") }
+                    }
+                }
+                val recent = siteMs.filterKeys { site -> entertainment.sites.none { siteMatches(site, setOf(it)) } }.entries.sortedByDescending { it.value }.take(8)
+                if (recent.isNotEmpty()) {
+                    Text("Recently used", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    recent.forEach { (site, ms) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(site, style = MaterialTheme.typography.bodyLarge)
+                                Text("${usageLabel(ms)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites + site) }) { Text("Block") }
+                        }
                     }
                 }
                 if (watcherOn) {
@@ -374,6 +396,7 @@ private fun CategoryGroup(
     category: AppCategory?,
     apps: List<InstalledApp>,
     installed: List<InstalledApp>,
+    usage: Map<String, Long>,
     labels: Map<String, String>,
     entertainment: Entertainment,
     open: Boolean,
@@ -383,6 +406,7 @@ private fun CategoryGroup(
     onAssign: (String, AppCategory?) -> Unit,
 ) {
     val blockedCount = apps.count { isAppBlocked(it, entertainment) }
+    val usageMs = apps.sumOf { usage[it.packageName] ?: 0L }
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -391,7 +415,7 @@ private fun CategoryGroup(
             Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f)) {
                 Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text("${apps.size} apps · $blockedCount blocked", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${apps.size} apps · $blockedCount blocked" + usageMs.takeIf { it >= 60_000 }?.let { " · ${usageLabel(it)}" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (category != null) {
                 val state = categoryState(category, installed, entertainment)
@@ -406,6 +430,7 @@ private fun CategoryGroup(
                 AppCategoryRow(
                     label = labels[app.packageName].orEmpty(),
                     category = category,
+                    usageMs = usage[app.packageName] ?: 0L,
                     blocked = isAppBlocked(app, entertainment),
                     onBlocked = { on -> onAppsBlocked(listOf(app), on) },
                     onAssign = { onAssign(app.packageName, it) },
@@ -437,13 +462,17 @@ private fun CategoryMenu(buttonLabel: String, filled: Boolean = true, onChoose: 
 private fun AppCategoryRow(
     label: String,
     category: AppCategory?,
+    usageMs: Long,
     blocked: Boolean,
     onBlocked: (Boolean) -> Unit,
     onAssign: (AppCategory?) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = blocked, onCheckedChange = onBlocked)
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (usageMs >= 60_000) Text("${usageLabel(usageMs)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         CategoryMenu(if (category == null) "Assign" else "Move", filled = false, onChoose = onAssign)
     }
 }
