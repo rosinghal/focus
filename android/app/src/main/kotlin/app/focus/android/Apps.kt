@@ -157,3 +157,25 @@ fun appUsage(context: Context, nowMs: Long = System.currentTimeMillis()): Map<St
     }
     return app.focus.core.foregroundMs(found, nowMs)
 }
+
+fun actionIntent(action: DefaultAction, packageName: String?): Intent =
+    Intent(action.intent).apply { packageName?.let(::setPackage) }
+
+enum class DefaultAction(val intent: Intent) {
+    PHONE(Intent(Intent.ACTION_DIAL)),
+    MESSAGES(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))),
+    CAMERA(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
+}
+
+fun actionIcon(context: Context, action: DefaultAction, packageName: String?): androidx.compose.ui.graphics.ImageBitmap? {
+    val pm = context.packageManager
+    val drawable = runCatching {
+        pm.resolveActivity(actionIntent(action, packageName), 0)?.loadIcon(pm)
+    }.getOrNull() ?: return packageName?.let { appIcon(context, it) }
+    return runCatching {
+        val bitmap = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, 144, 144)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        bitmap.asImageBitmap()
+    }.getOrNull()
+}

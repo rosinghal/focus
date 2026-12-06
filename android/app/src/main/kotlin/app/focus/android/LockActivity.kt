@@ -83,7 +83,9 @@ class LockActivity : ComponentActivity() {
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
         val allowedApps = remember { sleepHomeApps(this, config.extraAllowed) }
-        val defaults = remember { defaultApps(this) }
+        val defaults = remember {
+            defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }
+        }
         var state by remember { mutableStateOf(loadLockState(this)) }
         var entering by remember { mutableStateOf(false) }
         var scanning by remember { mutableStateOf(false) }
@@ -183,10 +185,10 @@ class LockActivity : ComponentActivity() {
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.07f)).padding(vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        AppTile("Phone", defaults.phone, large = true) { openDefault(defaults.phone, Intent(Intent.ACTION_DIAL)) }
-                        AppTile("Messages", defaults.messages, large = true) { openDefault(defaults.messages, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
+                        AppTile("Phone", defaults.phone, DefaultAction.PHONE, large = true) { openDefault(DefaultAction.PHONE, defaults.phone) }
+                        AppTile("Messages", defaults.messages, DefaultAction.MESSAGES, large = true) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
                         if (defaults.camera != null) {
-                            AppTile("Camera", defaults.camera, large = true) { openDefault(defaults.camera, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
+                            AppTile("Camera", defaults.camera, DefaultAction.CAMERA, large = true) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }
                     }
             } else {
@@ -215,12 +217,14 @@ class LockActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AppTile(label: String, packageName: String?, large: Boolean = false, onClick: () -> Unit) {
+    private fun AppTile(label: String, packageName: String?, action: DefaultAction? = null, large: Boolean = false, onClick: () -> Unit) {
         Column(
             Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = if (large) 8.dp else 0.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val icon = remember(packageName) { packageName?.let { appIcon(this@LockActivity, it) } }
+            val icon = remember(packageName, action) {
+                if (action != null) actionIcon(this@LockActivity, action, packageName) else packageName?.let { appIcon(this@LockActivity, it) }
+            }
             val size = if (large) 60.dp else 52.dp
             if (icon != null) Image(icon, null, Modifier.size(size))
             else Box(Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)))
@@ -244,9 +248,9 @@ class LockActivity : ComponentActivity() {
         fallback?.let { launchApp(it) }
     }
 
-    private fun openDefault(packageName: String?, fallback: Intent) {
-        val launch = packageName?.let { packageManager.getLaunchIntentForPackage(it) }
-        open(launch ?: fallback)
+    private fun openDefault(action: DefaultAction, packageName: String?) {
+        val scoped = actionIntent(action, packageName)
+        open(if (packageManager.resolveActivity(scoped, 0) != null) scoped else Intent(action.intent))
     }
 
     private fun launchApp(packageName: String) {

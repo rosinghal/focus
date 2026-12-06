@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.35.1] - 2026-12-07
+
+### Fixed
+
+- Android: the sleep-hours dock takes the Phone, Messages and Camera icons from the dial, message and camera screens
+  of the default apps, and opens those screens, instead of using the app's main icon. On phones where the dialer
+  shares a package with Contacts this showed the wrong icon. The lock screen logs the apps it picked.
+
 ## [1.35.0] - 2026-12-07
 
 ### Added
