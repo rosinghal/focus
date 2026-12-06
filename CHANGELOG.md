@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.36.0] - 2026-12-07
+
+### Changed
+
+- Android: the sleep-hours home shows app names only, with no icons, to make the phone less engaging: allowed apps as
+  a plain list, and Phone, Messages and Camera as text at the bottom.
+
 ## [1.35.3] - 2026-12-07
 
 ### Changed

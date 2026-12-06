@@ -4,7 +4,6 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
-import androidx.compose.ui.graphics.asImageBitmap
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -134,15 +133,6 @@ fun siteWatcherEnabled(context: Context): Boolean {
     return enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
 }
 
-fun appIcon(context: Context, packageName: String): androidx.compose.ui.graphics.ImageBitmap? =
-    runCatching {
-        val drawable = context.packageManager.getApplicationIcon(packageName)
-        val bitmap = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0, 0, 144, 144)
-        drawable.draw(android.graphics.Canvas(bitmap))
-        bitmap.asImageBitmap()
-    }.getOrNull()
-
 fun appUsage(context: Context, nowMs: Long = System.currentTimeMillis()): Map<String, Long> {
     if (!hasUsageAccess(context)) return emptyMap()
     val events = context.getSystemService(UsageStatsManager::class.java).queryEvents(nowMs - 24 * 3_600_000L, nowMs)
@@ -165,17 +155,4 @@ enum class DefaultAction(val intent: Intent) {
     PHONE(Intent(Intent.ACTION_DIAL)),
     MESSAGES(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))),
     CAMERA(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
-}
-
-fun actionIcon(context: Context, action: DefaultAction, packageName: String?): androidx.compose.ui.graphics.ImageBitmap? {
-    val pm = context.packageManager
-    val drawable = runCatching {
-        pm.resolveActivity(actionIntent(action, packageName), 0)?.loadIcon(pm)
-    }.getOrNull() ?: return packageName?.let { appIcon(context, it) }
-    return runCatching {
-        val bitmap = android.graphics.Bitmap.createBitmap(144, 144, android.graphics.Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0, 0, 144, 144)
-        drawable.draw(android.graphics.Canvas(bitmap))
-        bitmap.asImageBitmap()
-    }.getOrNull()
 }

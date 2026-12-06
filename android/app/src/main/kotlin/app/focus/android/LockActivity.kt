@@ -22,10 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -154,13 +152,12 @@ class LockActivity : ComponentActivity() {
 
                 if (home) {
                     Text("Tap the time for alarms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         items(allowedApps) { app ->
-                            AppTile(app.label, app.packageName) { launchApp(app.packageName) }
+                            AppName(app.label, large = false) { launchApp(app.packageName) }
                         }
                     }
                     val canGrace = graceAvailable(clock, zone, config.schedule, state)
@@ -182,13 +179,13 @@ class LockActivity : ComponentActivity() {
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.07f)).padding(vertical = 14.dp),
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.07f)).padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        AppTile("Phone", defaults.phone, DefaultAction.PHONE, large = true) { openDefault(DefaultAction.PHONE, defaults.phone) }
-                        AppTile("Messages", defaults.messages, DefaultAction.MESSAGES, large = true) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
+                        AppName("Phone", large = true) { openDefault(DefaultAction.PHONE, defaults.phone) }
+                        AppName("Messages", large = true) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
                         if (defaults.camera != null) {
-                            AppTile("Camera", defaults.camera, DefaultAction.CAMERA, large = true) { openDefault(DefaultAction.CAMERA, defaults.camera) }
+                            AppName("Camera", large = true) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }
                     }
             } else {
@@ -217,26 +214,18 @@ class LockActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AppTile(label: String, packageName: String?, action: DefaultAction? = null, large: Boolean = false, onClick: () -> Unit) {
-        Column(
-            Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = if (large) 8.dp else 0.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val icon = remember(packageName, action) {
-                if (action != null) actionIcon(this@LockActivity, action, packageName) else packageName?.let { appIcon(this@LockActivity, it) }
-            }
-            val size = if (large) 60.dp else 52.dp
-            if (icon != null) Image(icon, null, Modifier.size(size))
-            else Box(Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)))
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
+    private fun AppName(label: String, large: Boolean, onClick: () -> Unit) {
+        Text(
+            label,
+            style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (large) 1f else 0.85f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClick = onClick)
+                .padding(horizontal = if (large) 8.dp else 16.dp, vertical = if (large) 14.dp else 10.dp),
+        )
     }
 
     private fun openClock() {
