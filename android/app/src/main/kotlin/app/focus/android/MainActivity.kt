@@ -49,7 +49,6 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     private var usageGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
-    private var diagnostics by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +62,8 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
-                    diagnostics = diagnostics,
+                    onCopyLog = ::copyLog,
+                    onClearLog = { clearLog(this) },
                     apps = apps,
                     categoryCounts = categoryCounts,
                     uncategorised = uncategorised,
@@ -81,8 +81,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         usageGranted = hasUsageAccess(this)
         overlayGranted = hasOverlayAccess(this)
-        diagnostics = diagnosticsText(this)
         EnforcementService.start(this)
+    }
+
+    private fun copyLog() {
+        val report = logReport(this)
+        getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("Focus log", report))
+        android.widget.Toast.makeText(this, "Copied ${report.lines().size} lines", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun save(form: Form): List<String> {
@@ -106,6 +112,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         saveConfig(this, after)
+        logEvent(this, "settings saved: categories=${after.entertainment.categories} alwaysBlocked=${after.entertainment.alwaysBlocked.size}")
         EnforcementService.start(this)
         return emptyList()
     }
@@ -127,7 +134,8 @@ data class Form(
 fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
-    diagnostics: String,
+    onCopyLog: () -> Unit,
+    onClearLog: () -> Unit,
     apps: List<Pair<String, String>>,
     categoryCounts: Map<AppCategory, Int>,
     uncategorised: Int,
@@ -198,7 +206,11 @@ fun SettingsScreen(
         }) { Text("Save") }
 
         Text("Permissions", style = MaterialTheme.typography.titleMedium)
-        Text(diagnostics, style = MaterialTheme.typography.bodySmall)
+        Text("Troubleshooting", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onCopyLog) { Text("Copy log") }
+            OutlinedButton(onClick = onClearLog) { Text("Clear log") }
+        }
         if (!usageGranted) Button(onClick = onGrantUsage) { Text("Allow usage access") } else Text("Usage access: granted")
         if (!overlayGranted) Button(onClick = onGrantOverlay) { Text("Allow display over other apps") } else Text("Display over other apps: granted")
     }

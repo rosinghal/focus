@@ -30,6 +30,7 @@ private const val NOTIFICATION_ID = 1
 private const val TICK_MS = 1000L
 private const val RELAUNCH_GAP_MS = 1500L
 private const val CACHE_MS = 30_000L
+private const val BEAT_MS = 30_000L
 private const val INITIAL_LOOKBACK_MS = 60 * 60_000L
 private const val ACTION_END = "app.focus.android.END_SESSION"
 
@@ -43,10 +44,13 @@ class EnforcementService : Service() {
     private var lastLaunchAt = 0L
     private var shownSessionUntil = -1L
     private var anchor: View? = null
+    private var lastPerms = ""
+    private var lastDecision = ""
+    private var lastBeatAt = 0L
 
     private val tick = object : Runnable {
         override fun run() {
-            runCatching { enforce() }
+            runCatching { enforce() }.onFailure { logEvent(this@EnforcementService, "ERROR tick: $it") }
             handler.postDelayed(this, TICK_MS)
         }
     }
@@ -56,15 +60,18 @@ class EnforcementService : Service() {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Focus", NotificationManager.IMPORTANCE_LOW))
         startForeground(NOTIFICATION_ID, notification(0))
+        logEvent(this, "service created")
         handler.post(tick)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         cachedAt = 0
+        logEvent(this, "service start command")
         return START_STICKY
     }
 
     override fun onDestroy() {
+        logEvent(this, "service destroyed")
         handler.removeCallbacks(tick)
         anchor?.let { getSystemService(WindowManager::class.java).removeView(it) }
         super.onDestroy()
@@ -80,8 +87,9 @@ class EnforcementService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val view = View(this)
-        getSystemService(WindowManager::class.java).addView(view, params)
-        anchor = view
+        runCatching { getSystemService(WindowManager::class.java).addView(view, params) }
+            .onSuccess { anchor = view; logEvent(this, "overlay anchor added") }
+            .onFailure { logEvent(this, "ERROR overlay anchor: $it") }
     }
 
     private fun refreshCache(config: Config, now: Long) {
@@ -96,7 +104,9 @@ class EnforcementService : Service() {
         lastQueryAt = now
         val found = foregroundApp(this, from, now) ?: return
         val isOwnSettings = found.packageName == packageName && !found.className.endsWith("LockActivity")
-        current = if (isOwnSettings) "$packageName/ui" else found.packageName
+        val next = if (isOwnSettings) "$packageName/ui" else found.packageName
+        if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
+        current = next
     }
 
     private fun enforce() {
@@ -104,24 +114,33 @@ class EnforcementService : Service() {
         val config = loadConfig(this)
         val sessionUntil = loadSessionUntil(this)
         updateNotification(if (isSessionActive(now, sessionUntil)) sessionUntil else 0L)
+        val perms = "usage=${hasUsageAccess(this)} overlay=${hasOverlayAccess(this)}"
+        if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }
+        if (now - lastBeatAt > BEAT_MS) {
+            lastBeatAt = now
+            logEvent(this, "alive fg=$current blocked=${blocked.size} allowed=${allowed.size} anchor=${anchor != null}")
+        }
         if (!hasUsageAccess(this) || !hasOverlayAccess(this)) return
         ensureAnchor()
         refreshCache(config, now)
         trackForeground(now)
-        saveDiagnostics(this, current, 0)
         val foreground = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockRequired(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))
         val covered = if (lockNeeded) lockCovers(foreground, allowed) else shouldBlockApp(foreground, blocked, now, sessionUntil)
+        val decision = "fg=$foreground lock=$lockNeeded inBlocked=${foreground in blocked} inAllowed=${foreground in allowed} session=${isSessionActive(now, sessionUntil)} covered=$covered"
+        if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
-        saveDiagnostics(this, null, now)
         val target = if (lockNeeded) LockActivity::class.java else BlockActivity::class.java
-        startActivity(
-            Intent(this, target)
-                .putExtra(BlockActivity.EXTRA_PACKAGE, foreground)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-        )
+        logEvent(this, "launching ${target.simpleName} over $foreground")
+        runCatching {
+            startActivity(
+                Intent(this, target)
+                    .putExtra(BlockActivity.EXTRA_PACKAGE, foreground)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+        }.onFailure { logEvent(this, "ERROR startActivity: $it") }
     }
 
     private fun updateNotification(sessionUntil: Long) {

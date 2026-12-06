@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.22.0] - 2026-12-06
+
+### Added
+
+- Android: **Copy log** (Troubleshooting, in the settings) copies a report to paste for support: device, Android
+  version, permissions, blocked and allowed apps, and a timeline of the service (foreground apps, decisions, launches
+  and errors). **Clear log** empties it.
+
+### Removed
+
+- Android: the status block added in 1.21.1, replaced by the log.
+
 ## [1.21.1] - 2026-12-06
 
 ### Added

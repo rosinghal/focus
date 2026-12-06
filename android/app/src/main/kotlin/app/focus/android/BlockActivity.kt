@@ -33,12 +33,14 @@ class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val label = appLabel(this, intent.getStringExtra(EXTRA_PACKAGE).orEmpty())
+        logEvent(this, "BlockActivity shown for ${intent.getStringExtra(EXTRA_PACKAGE)}")
         setContent {
             MaterialTheme {
                 OfferScreen(
                     label = label,
                     onStart = { minutes ->
                         sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
+                        logEvent(this, "session started for $minutes min")
                         finish()
                     },
                     onDecline = {

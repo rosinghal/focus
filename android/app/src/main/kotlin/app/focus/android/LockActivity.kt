@@ -45,6 +45,7 @@ class LockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
+        logEvent(this, "LockActivity shown")
         setContent { MaterialTheme { LockScreen() } }
     }
 
