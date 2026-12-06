@@ -68,3 +68,19 @@ fun loadSessionUntil(context: Context): Long = prefs(context).getLong("sessionUn
 fun saveSessionUntil(context: Context, until: Long) {
     prefs(context).edit().putLong("sessionUntil", until).apply()
 }
+
+fun saveDiagnostics(context: Context, lastApp: String?, launchedAt: Long) {
+    val edit = prefs(context).edit().putLong("heartbeatAt", System.currentTimeMillis())
+    if (lastApp != null) edit.putString("lastApp", lastApp).putLong("lastAppAt", System.currentTimeMillis())
+    if (launchedAt > 0) edit.putLong("launchedAt", launchedAt)
+    edit.apply()
+}
+
+fun diagnosticsText(context: Context): String {
+    val p = prefs(context)
+    val now = System.currentTimeMillis()
+    fun ago(at: Long) = if (at == 0L) "never" else "${(now - at) / 1000}s ago"
+    return "Service heartbeat: ${ago(p.getLong("heartbeatAt", 0))}\n" +
+        "Last app seen: ${p.getString("lastApp", "none")} (${ago(p.getLong("lastAppAt", 0))})\n" +
+        "Last block screen launched: ${ago(p.getLong("launchedAt", 0))}"
+}

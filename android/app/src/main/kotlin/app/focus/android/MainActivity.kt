@@ -49,6 +49,7 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     private var usageGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
+    private var diagnostics by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 SettingsScreen(
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
+                    diagnostics = diagnostics,
                     apps = apps,
                     categoryCounts = categoryCounts,
                     uncategorised = uncategorised,
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         usageGranted = hasUsageAccess(this)
         overlayGranted = hasOverlayAccess(this)
+        diagnostics = diagnosticsText(this)
         EnforcementService.start(this)
     }
 
@@ -124,6 +127,7 @@ data class Form(
 fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
+    diagnostics: String,
     apps: List<Pair<String, String>>,
     categoryCounts: Map<AppCategory, Int>,
     uncategorised: Int,
@@ -194,6 +198,7 @@ fun SettingsScreen(
         }) { Text("Save") }
 
         Text("Permissions", style = MaterialTheme.typography.titleMedium)
+        Text(diagnostics, style = MaterialTheme.typography.bodySmall)
         if (!usageGranted) Button(onClick = onGrantUsage) { Text("Allow usage access") } else Text("Usage access: granted")
         if (!overlayGranted) Button(onClick = onGrantOverlay) { Text("Allow display over other apps") } else Text("Display over other apps: granted")
     }

@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.21.1] - 2026-12-06
+
+### Added
+
+- Android: a status block in the settings shows the service heartbeat, the last app Focus saw and when it last opened
+  a block screen, to tell "not detected" from "not allowed to show".
+
+### Fixed
+
+- Android: the service keeps a 1 px invisible overlay while it runs, so phones that restrict starting screens from the
+  background (OnePlus, Xiaomi, recent Android) still allow the block and lock screens.
+
 ## [1.21.0] - 2026-12-06
 
 ### Added

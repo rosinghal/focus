@@ -8,9 +8,13 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import app.focus.core.Config
 import app.focus.core.blockedPackages
 import app.focus.core.isConfigured
@@ -38,6 +42,7 @@ class EnforcementService : Service() {
     private var lastQueryAt = 0L
     private var lastLaunchAt = 0L
     private var shownSessionUntil = -1L
+    private var anchor: View? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -61,10 +66,23 @@ class EnforcementService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        anchor?.let { getSystemService(WindowManager::class.java).removeView(it) }
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun ensureAnchor() {
+        if (anchor != null) return
+        val params = WindowManager.LayoutParams(
+            1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        val view = View(this)
+        getSystemService(WindowManager::class.java).addView(view, params)
+        anchor = view
+    }
 
     private fun refreshCache(config: Config, now: Long) {
         if (now - cachedAt < CACHE_MS) return
@@ -87,14 +105,17 @@ class EnforcementService : Service() {
         val sessionUntil = loadSessionUntil(this)
         updateNotification(if (isSessionActive(now, sessionUntil)) sessionUntil else 0L)
         if (!hasUsageAccess(this) || !hasOverlayAccess(this)) return
+        ensureAnchor()
         refreshCache(config, now)
         trackForeground(now)
+        saveDiagnostics(this, current, 0)
         val foreground = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockRequired(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))
         val covered = if (lockNeeded) lockCovers(foreground, allowed) else shouldBlockApp(foreground, blocked, now, sessionUntil)
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
+        saveDiagnostics(this, null, now)
         val target = if (lockNeeded) LockActivity::class.java else BlockActivity::class.java
         startActivity(
             Intent(this, target)
