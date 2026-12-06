@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.35.3] - 2026-12-07
+
+### Changed
+
+- Android: when website blocking (the accessibility setting) is on, Focus also listens to your launcher's window
+  changes and opens the sleep-hours lock the moment you press Home, instead of waiting for the next check.
+
 ## [1.35.2] - 2026-12-07
 
 ### Fixed

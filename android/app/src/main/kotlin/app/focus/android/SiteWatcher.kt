@@ -36,6 +36,7 @@ private const val SAVE_EVERY_MS = 5000L
 class SiteWatcherService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastLaunchAt = 0L
+    private var launcher: String? = null
     private var lastSeen = ""
     private var usage = emptyMap<String, Long>()
     private var lastSampleAt = 0L
@@ -52,10 +53,29 @@ class SiteWatcherService : AccessibilityService() {
         super.onServiceConnected()
         logEvent(this, "site watcher connected")
         usage = loadSiteUsage(this)
+        launcher = launcherPackage(this)
+        launcher?.let { home ->
+            serviceInfo = serviceInfo.apply { packageNames = (packageNames.orEmpty().toList() + home).distinct().toTypedArray() }
+        }
         handler.post(tick)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = check(count = false)
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.packageName?.toString() == launcher && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) coverHome()
+        else check(count = false)
+    }
+
+    private fun coverHome() {
+        val config = loadConfig(this)
+        val now = System.currentTimeMillis()
+        if (!isLockRequired(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))) return
+        if (now - lastLaunchAt < RELAUNCH_GAP_MS) return
+        lastLaunchAt = now
+        logEvent(this, "home pressed, covering the launcher")
+        runCatching {
+            startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }.onFailure { logEvent(this, "ERROR cover home: $it") }
+    }
 
     override fun onInterrupt() = Unit
 
