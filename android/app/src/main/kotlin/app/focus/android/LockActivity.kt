@@ -176,10 +176,10 @@ class LockActivity : ComponentActivity() {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DockButton("Phone", Modifier.weight(1f)) { openDefault(DefaultAction.PHONE, defaults.phone) }
-                        DockButton("Messages", Modifier.weight(1f)) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
+                        DockButton("Phone", DockIcon.PHONE, Modifier.weight(1f)) { openDefault(DefaultAction.PHONE, defaults.phone) }
+                        DockButton("Messages", DockIcon.MESSAGES, Modifier.weight(1f)) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
                         if (defaults.camera != null) {
-                            DockButton("Camera", Modifier.weight(1f)) { openDefault(DefaultAction.CAMERA, defaults.camera) }
+                            DockButton("Camera", DockIcon.CAMERA, Modifier.weight(1f)) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }
                     }
                     val canGrace = graceAvailable(clock, zone, config.schedule, state)
@@ -240,11 +240,16 @@ class LockActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun DockButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    private fun DockButton(label: String, icon: DockIcon, modifier: Modifier, onClick: () -> Unit) {
         Box(
             modifier.height(52.dp).clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.08f)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1) }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                DockGlyph(icon, Modifier.size(14.dp))
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 
     private fun openClock() {
@@ -263,5 +268,53 @@ class LockActivity : ComponentActivity() {
 
     private fun launchApp(packageName: String) {
         packageManager.getLaunchIntentForPackage(packageName)?.let { open(it) }
+    }
+}
+
+enum class DockIcon { PHONE, MESSAGES, CAMERA }
+
+@Composable
+private fun DockGlyph(icon: DockIcon, modifier: Modifier) {
+    val tint = Color.White.copy(alpha = 0.45f)
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.09f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        when (icon) {
+            DockIcon.PHONE -> {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.22f, h * 0.10f)
+                    lineTo(w * 0.40f, h * 0.10f)
+                    lineTo(w * 0.47f, h * 0.34f)
+                    lineTo(w * 0.36f, h * 0.44f)
+                    cubicTo(w * 0.44f, h * 0.60f, w * 0.52f, h * 0.68f, w * 0.68f, h * 0.76f)
+                    lineTo(w * 0.78f, h * 0.65f)
+                    lineTo(w * 0.92f, h * 0.72f)
+                    lineTo(w * 0.92f, h * 0.88f)
+                    cubicTo(w * 0.52f, h * 1.00f, w * 0.0f, h * 0.48f, w * 0.22f, h * 0.10f)
+                }
+                drawPath(path, tint, style = stroke)
+            }
+            DockIcon.MESSAGES -> {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(w * 0.06f, h * 0.12f, w * 0.94f, h * 0.74f, w * 0.18f, w * 0.18f))
+                    moveTo(w * 0.28f, h * 0.74f)
+                    lineTo(w * 0.24f, h * 0.94f)
+                    lineTo(w * 0.50f, h * 0.74f)
+                }
+                drawPath(path, tint, style = stroke)
+            }
+            DockIcon.CAMERA -> {
+                val body = androidx.compose.ui.graphics.Path().apply {
+                    addRoundRect(androidx.compose.ui.geometry.RoundRect(w * 0.04f, h * 0.26f, w * 0.96f, h * 0.88f, w * 0.14f, w * 0.14f))
+                    moveTo(w * 0.32f, h * 0.26f)
+                    lineTo(w * 0.40f, h * 0.12f)
+                    lineTo(w * 0.60f, h * 0.12f)
+                    lineTo(w * 0.68f, h * 0.26f)
+                }
+                drawPath(body, tint, style = stroke)
+                drawCircle(tint, radius = w * 0.2f, center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.57f), style = stroke)
+            }
+        }
     }
 }

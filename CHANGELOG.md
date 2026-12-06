@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.37.1] - 2026-12-07
+
+### Changed
+
+- Android: Phone, Messages and Camera on the sleep-hours home have thin, low-contrast line icons beside their names.
+
 ## [1.37.0] - 2026-12-07
 
 ### Changed
