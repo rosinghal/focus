@@ -16,6 +16,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import app.focus.core.Config
+import app.focus.core.isInBlockWindow
+import app.focus.core.isBypassActive
 import app.focus.core.blockedPackages
 import app.focus.core.isConfigured
 import app.focus.core.isLockRequired
@@ -34,6 +36,11 @@ private const val CACHE_MS = 30_000L
 private const val BEAT_MS = 30_000L
 private const val INITIAL_LOOKBACK_MS = 60 * 60_000L
 private const val ACTION_END = "app.focus.android.END_SESSION"
+private const val ACTION_LOCK = "app.focus.android.LOCK_NOW"
+
+data class Banner(val kind: Kind, val until: Long) {
+    enum class Kind { IDLE, SESSION, UNLOCKED }
+}
 
 class EnforcementService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -44,7 +51,7 @@ class EnforcementService : Service() {
     private var current: String? = null
     private var lastQueryAt = 0L
     private var lastLaunchAt = 0L
-    private var shownSessionUntil = -1L
+    private var shownBanner: Banner? = null
     private var anchor: View? = null
     private var lastPerms = ""
     private var lastDecision = ""
@@ -61,7 +68,7 @@ class EnforcementService : Service() {
         super.onCreate()
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Focus", NotificationManager.IMPORTANCE_LOW))
-        startForeground(NOTIFICATION_ID, notification(0))
+        startForeground(NOTIFICATION_ID, notification(Banner(Banner.Kind.IDLE, 0L)))
         logEvent(this, "service created")
         handler.post(tick)
     }
@@ -117,7 +124,15 @@ class EnforcementService : Service() {
         val now = System.currentTimeMillis()
         val config = loadConfig(this)
         val sessionUntil = loadSessionUntil(this)
-        updateNotification(if (isSessionActive(now, sessionUntil)) sessionUntil else 0L)
+        val bypassUntil = loadLockState(this).bypassUntil
+        val unlocked = isBypassActive(now, bypassUntil) && isInBlockWindow(LocalDateTime.now(), config.schedule)
+        updateNotification(
+            when {
+                unlocked -> Banner(Banner.Kind.UNLOCKED, bypassUntil)
+                isSessionActive(now, sessionUntil) -> Banner(Banner.Kind.SESSION, sessionUntil)
+                else -> Banner(Banner.Kind.IDLE, 0L)
+            },
+        )
         val perms = "usage=${hasUsageAccess(this)} overlay=${hasOverlayAccess(this)}"
         if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }
         if (now - lastBeatAt > BEAT_MS) {
@@ -150,26 +165,27 @@ class EnforcementService : Service() {
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
     }
 
-    private fun updateNotification(sessionUntil: Long) {
-        if (sessionUntil == shownSessionUntil) return
-        shownSessionUntil = sessionUntil
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(sessionUntil))
+    private fun updateNotification(banner: Banner) {
+        if (banner == shownBanner) return
+        shownBanner = banner
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(banner))
     }
 
-    private fun notification(sessionUntil: Long): Notification {
+    private fun notification(banner: Banner): Notification {
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-        if (sessionUntil > 0) {
-            val end = PendingIntent.getBroadcast(this, 0, Intent(this, EndSessionReceiver::class.java).setAction(ACTION_END), PendingIntent.FLAG_IMMUTABLE)
-            builder.setContentTitle("Entertainment mode")
-                .setWhen(sessionUntil)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-                .addAction(Notification.Action.Builder(null, "End now", end).build())
-        } else {
-            builder.setContentTitle("Focus is on")
+        fun action(label: String, code: Int, name: String) =
+            Notification.Action.Builder(null, label, PendingIntent.getBroadcast(this, code, Intent(this, EndSessionReceiver::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)).build()
+        when (banner.kind) {
+            Banner.Kind.SESSION -> builder.setContentTitle("Entertainment mode")
+                .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
+                .addAction(action("End now", 0, ACTION_END))
+            Banner.Kind.UNLOCKED -> builder.setContentTitle("Unlocked for sleep hours")
+                .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
+                .addAction(action("Lock now", 1, ACTION_LOCK))
+            Banner.Kind.IDLE -> builder.setContentTitle("Focus is on")
         }
         return builder.build()
     }
@@ -183,7 +199,12 @@ class EnforcementService : Service() {
 
 class EndSessionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        saveSessionUntil(context, 0)
+        if (intent.action == ACTION_LOCK) {
+            saveLockState(context, loadLockState(context).copy(bypassUntil = 0))
+            logEvent(context, "unlock ended early from the notification")
+        } else {
+            saveSessionUntil(context, 0)
+        }
     }
 }
 

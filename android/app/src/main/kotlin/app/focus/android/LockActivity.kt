@@ -175,7 +175,7 @@ class LockActivity : ComponentActivity() {
                                 OutlineBigButton("Unlock", {
                                     update(requestUnlock(state, nowMs))
                                     entering = true
-                                }, Modifier.weight(if (canGrace) 0.6f else 1f))
+                                }, Modifier.weight(1f))
                             }
                         }
                     }

@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.35.0] - 2026-12-07
+
+### Added
+
+- Android: while a sleep-hours unlock is active, the notification counts down and has a **Lock now** action that ends
+  it early (the night's unlock stays used). Same as **End now** for Entertainment sessions.
+
+### Fixed
+
+- Android: **One More Minute** and **Unlock** share the row evenly so their names no longer wrap.
+
 ## [1.34.0] - 2026-12-07
 
 ### Changed
