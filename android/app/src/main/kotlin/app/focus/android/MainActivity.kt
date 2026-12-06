@@ -39,6 +39,7 @@ import app.focus.core.AppCategory
 import app.focus.core.CheckResult
 import app.focus.core.Config
 import app.focus.core.Schedule
+import app.focus.core.blockedPackages
 import app.focus.core.checkPasscode
 import app.focus.core.createPasscodeRecord
 import app.focus.core.needsApproval
@@ -52,13 +53,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
-        val apps = launchableApps(this).map { it.packageName to appLabel(this, it.packageName) }.sortedBy { it.second.lowercase() }
+        val installed = launchableApps(this)
+        val apps = installed.map { it.packageName to appLabel(this, it.packageName) }.sortedBy { it.second.lowercase() }
+        val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { it.category == category } }
+        val uncategorised = installed.count { it.category == null }
         setContent {
             MaterialTheme {
                 SettingsScreen(
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
                     apps = apps,
+                    categoryCounts = categoryCounts,
+                    uncategorised = uncategorised,
                     onGrantUsage = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                     onGrantOverlay = {
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -106,11 +112,12 @@ data class Form(
     val schedule: Schedule,
     val categories: Set<AppCategory>,
     val extraAllowed: Set<String>,
+    val alwaysBlocked: Set<String>,
     val newPasscode: String,
     val confirmPasscode: String,
     val currentPasscode: String,
 ) {
-    fun entertainmentOver(before: Config) = before.entertainment.copy(categories = categories)
+    fun entertainmentOver(before: Config) = before.entertainment.copy(categories = categories, alwaysBlocked = alwaysBlocked)
 }
 
 @Composable
@@ -118,6 +125,8 @@ fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
     apps: List<Pair<String, String>>,
+    categoryCounts: Map<AppCategory, Int>,
+    uncategorised: Int,
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
     onSave: (Form) -> List<String>,
@@ -128,6 +137,8 @@ fun SettingsScreen(
     var end by remember { mutableStateOf(saved.schedule.end) }
     var categories by remember { mutableStateOf(saved.entertainment.categories) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
+    var alwaysBlocked by remember { mutableStateOf(saved.entertainment.alwaysBlocked) }
+    var pickingBlocked by remember { mutableStateOf(false) }
     var newPasscode by remember { mutableStateOf("") }
     var confirmPasscode by remember { mutableStateOf("") }
     var currentPasscode by remember { mutableStateOf("") }
@@ -150,16 +161,19 @@ fun SettingsScreen(
         OutlinedButton(onClick = { picking = true }) { Text("Also always allow (${extraAllowed.size})") }
 
         Text("Entertainment mode", style = MaterialTheme.typography.titleMedium)
-        Text("Blocked app categories. Opening one asks how long you want.")
+        Text("Blocked app categories. Opening one asks how long you want. Changes apply after Save.")
+        Text("Blocking ${blockedPackages(launchableApps(context), saved.entertainment, essentialApps(context) + saved.extraAllowed).size} apps now (saved settings)")
         AppCategory.entries.forEach { category ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
                     checked = category in categories,
                     onCheckedChange = { categories = if (it) categories + category else categories - category },
                 )
-                Text(category.label)
+                Text("${category.label} (${categoryCounts[category] ?: 0} apps)")
             }
         }
+        OutlinedButton(onClick = { pickingBlocked = true }) { Text("Also block these apps (${alwaysBlocked.size})") }
+        if (uncategorised > 0) Text("$uncategorised apps report no category; add them above to block them.")
 
         Text("Passcode", style = MaterialTheme.typography.titleMedium)
         PasscodeField(if (saved.passcode == null) "Passcode (4 digits)" else "New passcode (leave blank to keep)", newPasscode) { newPasscode = it }
@@ -170,7 +184,7 @@ fun SettingsScreen(
         errors.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         if (status.isNotEmpty()) Text(status)
         Button(onClick = {
-            errors = onSave(Form(Schedule(start, end), categories, extraAllowed, newPasscode, confirmPasscode, currentPasscode))
+            errors = onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked, newPasscode, confirmPasscode, currentPasscode))
             status = if (errors.isEmpty()) "Saved" else ""
             if (errors.isEmpty()) {
                 newPasscode = ""
@@ -184,26 +198,27 @@ fun SettingsScreen(
         if (!overlayGranted) Button(onClick = onGrantOverlay) { Text("Allow display over other apps") } else Text("Display over other apps: granted")
     }
 
-    if (picking) {
-        AlertDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = { TextButton(onClick = { picking = false }) { Text("Done") } },
-            title = { Text("Always allowed apps") },
-            text = {
-                LazyColumn {
-                    items(apps) { (pkg, label) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = pkg in extraAllowed,
-                                onCheckedChange = { extraAllowed = if (it) extraAllowed + pkg else extraAllowed - pkg },
-                            )
-                            Text(label)
-                        }
+    if (picking) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { picking = false }
+    if (pickingBlocked) AppPicker("Also block these apps", apps, alwaysBlocked, { alwaysBlocked = it }) { pickingBlocked = false }
+}
+
+@Composable
+private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected: Set<String>, onChange: (Set<String>) -> Unit, onDone: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDone,
+        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
+        title = { Text(title) },
+        text = {
+            LazyColumn {
+                items(apps) { (pkg, label) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = pkg in selected, onCheckedChange = { onChange(if (it) selected + pkg else selected - pkg) })
+                        Text(label)
                     }
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 }
 
 @Composable

@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.21.0] - 2026-12-06
+
+### Added
+
+- Android: **Also block these apps** picks individual apps for Entertainment mode, for apps that report no category.
+- Android: each category shows how many installed apps it matches, a note counts apps with no category, and a line
+  shows how many apps are blocked by the saved settings.
+
+### Fixed
+
+- Android: the lock screen closes by itself once sleep hours end or a bypass starts, instead of staying up.
+
 ## [1.20.0] - 2026-12-06
 
 ### Added

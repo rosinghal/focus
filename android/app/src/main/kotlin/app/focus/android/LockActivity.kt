@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,8 @@ import app.focus.core.CheckResult
 import app.focus.core.LockState
 import app.focus.core.PasscodeOutcome
 import app.focus.core.formatCountdown
+import app.focus.core.isConfigured
+import app.focus.core.isLockRequired
 import app.focus.core.graceAvailable
 import app.focus.core.grantGrace
 import app.focus.core.passcodeAvailable
@@ -65,6 +68,9 @@ class LockActivity : ComponentActivity() {
         }
         val zone = ZoneId.systemDefault()
         val clock = LocalDateTime.now()
+        LaunchedEffect(nowMs) {
+            if (!isLockRequired(clock, zone, config.schedule, loadLockState(this@LockActivity), isConfigured(config))) finish()
+        }
 
         fun update(next: LockState) {
             state = next
