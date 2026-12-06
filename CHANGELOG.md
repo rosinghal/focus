@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.33.0] - 2026-12-07
+
+### Added
+
+- Android: a **Camera** tile on the sleep-hours home; the default camera app is allowed during sleep hours and
+  Entertainment sessions.
+
+### Changed
+
+- Android: the Phone and Messages tiles open the phone's default dialer and default messages app (`defaultApps`),
+  and those are the only dialer and messaging apps treated as essential.
+
 ## [1.32.2] - 2026-12-07
 
 ### Changed

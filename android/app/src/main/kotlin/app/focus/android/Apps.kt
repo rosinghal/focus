@@ -71,10 +71,6 @@ private val ESSENTIAL_PACKAGES = setOf(
     "com.android.server.telecom",
     "com.android.incallui",
     "com.android.emergency",
-    "com.google.android.dialer",
-    "com.android.dialer",
-    "com.google.android.apps.messaging",
-    "com.android.mms",
     "com.android.contacts",
     "com.google.android.contacts",
     "com.google.android.deskclock",
@@ -85,22 +81,31 @@ private val ESSENTIAL_PACKAGES = setOf(
     "com.android.packageinstaller",
 )
 
+data class DefaultApps(val phone: String?, val messages: String?, val camera: String?) {
+    fun all() = listOfNotNull(phone, messages, camera).toSet()
+}
+
+fun defaultApps(context: Context): DefaultApps {
+    val pm = context.packageManager
+    fun installed(pkg: String) = runCatching { pm.getApplicationInfo(pkg, 0) }.isSuccess
+    fun resolved(intent: Intent) = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.takeIf { it != "android" }
+    val phone = context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+        ?: listOf("com.google.android.dialer", "com.android.dialer").firstOrNull(::installed)
+    val messages = android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+        ?: listOf("com.google.android.apps.messaging", "com.android.mms").firstOrNull(::installed)
+    val camera = resolved(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+        ?: resolved(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+    return DefaultApps(phone, messages, camera)
+}
+
 fun essentialApps(context: Context): Set<String> {
     val pm = context.packageManager
-    val dial = Intent(Intent.ACTION_DIAL)
-    val sms = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))
     val clock = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
-    val defaults = listOf(dial, sms, clock)
-        .mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }
+    val defaultClock = pm.resolveActivity(clock, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
     val systemClocks = pm.queryIntentActivities(clock, PackageManager.MATCH_ALL)
         .filter { it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
         .map { it.activityInfo.packageName }
-    val resolved = defaults + systemClocks
-    val roles = listOfNotNull(
-        context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage,
-        android.provider.Telephony.Sms.getDefaultSmsPackage(context),
-    )
-    return (ESSENTIAL_PACKAGES + resolved + roles + context.packageName)
+    return (ESSENTIAL_PACKAGES + listOfNotNull(defaultClock) + systemClocks + defaultApps(context).all() + context.packageName)
         .filter { it == "android" || runCatching { pm.getApplicationInfo(it, 0) }.isSuccess }
         .toSet()
 }
@@ -114,9 +119,7 @@ data class SleepApp(val packageName: String, val label: String)
 
 fun sleepHomeApps(context: Context, extraAllowed: Set<String>): List<SleepApp> {
     val pm = context.packageManager
-    val shortcuts = listOf(Intent(Intent.ACTION_DIAL), Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")), Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS))
-        .mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }
-        .toSet()
+    val shortcuts = defaultApps(context).all()
     val allowed = essentialApps(context) + extraAllowed
     return launchableApps(context)
         .map { it.packageName }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -82,6 +83,7 @@ class LockActivity : ComponentActivity() {
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
         val allowedApps = remember { sleepHomeApps(this, config.extraAllowed) }
+        val defaults = remember { defaultApps(this) }
         var state by remember { mutableStateOf(loadLockState(this)) }
         var entering by remember { mutableStateOf(false) }
         var scanning by remember { mutableStateOf(false) }
@@ -151,8 +153,11 @@ class LockActivity : ComponentActivity() {
                 if (home) {
                     Spacer(Modifier.height(28.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ShortcutTile("Phone", Modifier.weight(1f)) { open(Intent(Intent.ACTION_DIAL)) }
-                        ShortcutTile("Messages", Modifier.weight(1f)) { open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
+                        ShortcutTile("Phone", Modifier.weight(1f)) { openDefault(defaults.phone, Intent(Intent.ACTION_DIAL)) }
+                        ShortcutTile("Messages", Modifier.weight(1f)) { openDefault(defaults.messages, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
+                        if (defaults.camera != null) {
+                            ShortcutTile("Camera", Modifier.weight(1f)) { openDefault(defaults.camera, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
+                        }
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
@@ -230,6 +235,11 @@ class LockActivity : ComponentActivity() {
             .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
         logEvent(this, "ERROR alarms intent failed (${viaIntent.exceptionOrNull()}), fallback=$fallback")
         fallback?.let { launchApp(it) }
+    }
+
+    private fun openDefault(packageName: String?, fallback: Intent) {
+        val launch = packageName?.let { packageManager.getLaunchIntentForPackage(it) }
+        open(launch ?: fallback)
     }
 
     private fun launchApp(packageName: String) {
