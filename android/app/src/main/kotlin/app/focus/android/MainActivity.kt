@@ -176,7 +176,7 @@ fun SettingsScreen(
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var query by remember { mutableStateOf("") }
     val appMs = remember(installed) { appUsage(context) }
-    val siteMs = remember { siteUsage(loadSiteUsage(context), System.currentTimeMillis()) }
+    val siteMs = remember(installed) { siteUsage(loadSiteUsage(context), System.currentTimeMillis()) }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     var siteInput by remember { mutableStateOf("") }
     var siteError by remember { mutableStateOf("") }
@@ -282,8 +282,15 @@ fun SettingsScreen(
                     }
                 }
                 val recent = siteMs.filterKeys { site -> entertainment.sites.none { siteMatches(site, setOf(it)) } }.entries.sortedByDescending { it.value }.take(8)
-                if (recent.isNotEmpty()) {
-                    Text("Recently used", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Recently used (24h)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (recent.isEmpty()) {
+                    Text(
+                        if (watcherOn) "Nothing yet. Sites you open in Chrome will show up here."
+                        else "Turn on website blocking below, then sites you open in Chrome will show up here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
                     recent.forEach { (site, ms) ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {

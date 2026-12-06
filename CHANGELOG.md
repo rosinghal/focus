@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.32.1] - 2026-12-07
+
+### Fixed
+
+- Android: the **Recently used (24h)** websites list is always shown, with a hint when it is empty (website blocking
+  off, or nothing browsed yet), and refreshes each time the app opens.
+
 ## [1.32.0] - 2026-12-07
 
 ### Added
