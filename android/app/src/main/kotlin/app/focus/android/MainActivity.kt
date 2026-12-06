@@ -2,6 +2,13 @@ package app.focus.android
 
 import android.Manifest
 import android.app.TimePickerDialog
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.focus.core.Entertainment
+import app.focus.core.categoryOf
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +58,7 @@ class MainActivity : ComponentActivity() {
     private var usageGranted by mutableStateOf(false)
     private var overlayGranted by mutableStateOf(false)
     private var installed by mutableStateOf(emptyList<InstalledApp>())
-    private var fingerprintOk by mutableStateOf(false)
+    private var authOk by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,22 +66,19 @@ class MainActivity : ComponentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         installed = launchableApps(this)
         setContent {
-            val apps = remember(installed) {
-                installed.map { it.packageName to appLabel(this, it.packageName) }.sortedBy { it.second.lowercase() }
-            }
-            val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { it.category == category } }
-            val uncategorised = installed.count { it.category == null }
+            val labels = remember(installed) { installed.associate { it.packageName to appLabel(this, it.packageName) } }
             ScreenRoot {
                 SettingsScreen(
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
-                    fingerprintOk = fingerprintOk,
-                    onEnrollFingerprint = { startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL)) },
+                    authOk = authOk,
+                    onSetupLock = {
+                        startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, PHONE_LOCK))
+                    },
                     onCopyLog = ::copyLog,
                     onClearLog = { clearLog(this) },
-                    apps = apps,
-                    categoryCounts = categoryCounts,
-                    uncategorised = uncategorised,
+                    installed = installed,
+                    labels = labels,
                     onGrantUsage = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                     onGrantOverlay = {
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -90,7 +94,7 @@ class MainActivity : ComponentActivity() {
         usageGranted = hasUsageAccess(this)
         overlayGranted = hasOverlayAccess(this)
         installed = launchableApps(this)
-        fingerprintOk = fingerprintAvailable(this)
+        authOk = authAvailable(this)
         EnforcementService.start(this)
     }
 
@@ -103,7 +107,7 @@ class MainActivity : ComponentActivity() {
 
     private fun save(form: Form, done: (List<String>) -> Unit) {
         val before = loadConfig(this)
-        val errors = settingsErrors(form.schedule, fingerprintAvailable(this))
+        val errors = settingsErrors(form.schedule, authAvailable(this))
         if (errors.isNotEmpty()) return done(errors)
         val after = Config(
             schedule = form.schedule,
@@ -118,7 +122,7 @@ class MainActivity : ComponentActivity() {
             done(emptyList())
         }
         if (!needsApproval(before, after)) return persist()
-        confirmWithFingerprint(this, "Confirm settings change", "Use your fingerprint to save") { ok ->
+        confirmWithPhoneLock(this, "Confirm settings change", "Use your fingerprint to save") { ok ->
             if (ok) persist() else done(listOf("Fingerprint not confirmed. Nothing was saved."))
         }
     }
@@ -129,21 +133,21 @@ data class Form(
     val categories: Set<AppCategory>,
     val extraAllowed: Set<String>,
     val alwaysBlocked: Set<String>,
+    val categoryOverrides: Map<String, AppCategory>,
 ) {
-    fun entertainmentOver(before: Config) = before.entertainment.copy(categories = categories, alwaysBlocked = alwaysBlocked)
+    fun entertainmentOver(before: Config) = before.entertainment.copy(categories = categories, alwaysBlocked = alwaysBlocked, categoryOverrides = categoryOverrides)
 }
 
 @Composable
 fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
-    fingerprintOk: Boolean,
-    onEnrollFingerprint: () -> Unit,
+    authOk: Boolean,
+    onSetupLock: () -> Unit,
     onCopyLog: () -> Unit,
     onClearLog: () -> Unit,
-    apps: List<Pair<String, String>>,
-    categoryCounts: Map<AppCategory, Int>,
-    uncategorised: Int,
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
     onSave: (Form, (List<String>) -> Unit) -> Unit,
@@ -155,6 +159,12 @@ fun SettingsScreen(
     var categories by remember { mutableStateOf(saved.entertainment.categories) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var alwaysBlocked by remember { mutableStateOf(saved.entertainment.alwaysBlocked) }
+    var overrides by remember { mutableStateOf(saved.entertainment.categoryOverrides) }
+    var browsing by remember { mutableStateOf(false) }
+    val apps = remember(installed) { installed.map { it.packageName to labels[it.packageName].orEmpty() }.sortedBy { it.second.lowercase() } }
+    val draft = Entertainment(categories, alwaysBlocked, categoryOverrides = overrides)
+    val categoryCounts = AppCategory.entries.associateWith { category -> installed.count { categoryOf(it, draft) == category } }
+    val uncategorised = installed.count { categoryOf(it, draft) == null }
     var errors by remember { mutableStateOf(emptyList<String>()) }
     var status by remember { mutableStateOf("") }
     var pickingAllowed by remember { mutableStateOf(false) }
@@ -206,12 +216,15 @@ fun SettingsScreen(
                         onChange = { categories = if (it) categories + category else categories - category },
                     )
                 }
+                OutlinedButton(onClick = { browsing = true }, shape = MaterialTheme.shapes.medium) {
+                    Text("See apps by category")
+                }
                 OutlinedButton(onClick = { pickingBlocked = true }, shape = MaterialTheme.shapes.medium) {
                     Text("Also block specific apps (${alwaysBlocked.size})")
                 }
                 if (uncategorised > 0) {
                     Text(
-                        "$uncategorised apps report no category. Add games there by hand.",
+                        "$uncategorised apps have no category. Assign them under See apps by category.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -219,14 +232,14 @@ fun SettingsScreen(
             }
 
             Section(
-                "Fingerprint",
-                "Focus asks for your fingerprint to start Entertainment mode, to change these settings, and to unlock once a night during sleep hours.",
+                "Phone lock",
+                "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting Entertainment mode, changing these settings and unlocking once a night.",
             ) {
-                if (fingerprintOk) {
-                    StatusPill("Fingerprint ready", true)
+                if (authOk) {
+                    StatusPill("Phone lock ready", true)
                 } else {
-                    Text("No fingerprint is enrolled on this phone.", color = MaterialTheme.colorScheme.error)
-                    Button(onClick = onEnrollFingerprint, shape = MaterialTheme.shapes.medium) { Text("Add a fingerprint") }
+                    Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
+                    Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                 }
             }
 
@@ -243,7 +256,7 @@ fun SettingsScreen(
                 errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 BigButton("Save", {
-                    onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked)) { result ->
+                    onSave(Form(Schedule(start, end), categories, extraAllowed, alwaysBlocked, overrides)) { result ->
                         errors = result
                         status = if (result.isEmpty()) "Saved" else ""
                     }
@@ -253,6 +266,17 @@ fun SettingsScreen(
     }
 
     if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
+    if (browsing) {
+        AppsByCategoryDialog(
+            installed = installed,
+            labels = labels,
+            entertainment = draft,
+            onAssign = { pkg, category ->
+                overrides = if (category == null) overrides - pkg else overrides + (pkg to category)
+            },
+            onDone = { browsing = false },
+        )
+    }
     if (pickingBlocked) AppPicker("Also block these apps", apps, alwaysBlocked, { alwaysBlocked = it }) { pickingBlocked = false }
 }
 
@@ -300,4 +324,80 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
             }
         },
     )
+}
+
+
+@Composable
+private fun AppsByCategoryDialog(
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    entertainment: Entertainment,
+    onAssign: (String, AppCategory?) -> Unit,
+    onDone: () -> Unit,
+) {
+    val groups = (AppCategory.entries + null).map { category ->
+        category to installed.filter { categoryOf(it, entertainment) == category }.sortedBy { labels[it.packageName].orEmpty().lowercase() }
+    }.filter { it.second.isNotEmpty() }
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.padding(top = 24.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Apps by category", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            "Tap an app's category to change it. Save in settings to keep it.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = onDone) { Text("Done") }
+                }
+                LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    groups.forEach { (category, list) ->
+                        item(key = category?.name ?: "none") {
+                            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${category?.label ?: "No category"} (${list.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (category != null && category in entertainment.categories) StatusPill("Blocked", false)
+                            }
+                        }
+                        items(list, key = { it.packageName }) { app ->
+                            AppCategoryRow(
+                                label = labels[app.packageName].orEmpty(),
+                                category = category,
+                                blockedByHand = app.packageName in entertainment.alwaysBlocked,
+                                onAssign = { onAssign(app.packageName, it) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppCategoryRow(label: String, category: AppCategory?, blockedByHand: Boolean, onAssign: (AppCategory?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surface).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (blockedByHand) Text("Blocked by hand", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Box {
+            TextButton(onClick = { open = true }) { Text(category?.label ?: "Assign") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                AppCategory.entries.forEach { option ->
+                    DropdownMenuItem(text = { Text(option.label) }, onClick = { onAssign(option); open = false })
+                }
+                DropdownMenuItem(text = { Text("No category") }, onClick = { onAssign(null); open = false })
+            }
+        }
+    }
 }

@@ -9,12 +9,12 @@ data class Config(
 
 fun isConfigured(config: Config): Boolean = config.setupDone
 
-fun settingsErrors(schedule: Schedule, fingerprintAvailable: Boolean): List<String> =
+fun settingsErrors(schedule: Schedule, authAvailable: Boolean): List<String> =
     buildList {
         if (!isValidTime(schedule.start)) add("Start time must be HH:MM.")
         if (!isValidTime(schedule.end)) add("End time must be HH:MM.")
         if (schedule.start == schedule.end) add("Start and end time must differ.")
-        if (!fingerprintAvailable) add("Add a fingerprint in Android settings first. Focus needs it to confirm changes.")
+        if (!authAvailable) add("Set up a screen lock or fingerprint in Android settings first. Focus uses it to confirm changes.")
     }
 
 fun needsApproval(before: Config, after: Config): Boolean = before.setupDone && before != after.copy(setupDone = true)

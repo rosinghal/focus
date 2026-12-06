@@ -65,13 +65,13 @@ class BlockActivity : ComponentActivity() {
                         label = label,
                         message = message,
                         onStart = { minutes ->
-                            if (!fingerprintAvailable(this)) {
-                                message = "Add a fingerprint in Android settings to start Entertainment mode."
+                            if (!authAvailable(this)) {
+                                message = "Set up a screen lock or fingerprint in Android settings to start Entertainment mode."
                             } else {
-                                confirmWithFingerprint(this, "Start Entertainment mode", "$label for $minutes min") { ok ->
+                                confirmWithPhoneLock(this, "Start Entertainment mode", "$label for $minutes min") { ok ->
                                     if (!ok) {
-                                        message = "Fingerprint not confirmed."
-                                        return@confirmWithFingerprint
+                                        message = "Not confirmed."
+                                        return@confirmWithPhoneLock
                                     }
                                     sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
                                     logEvent(this, "session started for $minutes min, returning to $pkg")

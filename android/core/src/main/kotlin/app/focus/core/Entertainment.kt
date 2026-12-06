@@ -19,7 +19,11 @@ data class Entertainment(
     val categories: Set<AppCategory> = emptySet(),
     val alwaysBlocked: Set<String> = emptySet(),
     val neverBlocked: Set<String> = emptySet(),
+    val categoryOverrides: Map<String, AppCategory> = emptyMap(),
 )
+
+fun categoryOf(app: InstalledApp, entertainment: Entertainment): AppCategory? =
+    entertainment.categoryOverrides[app.packageName] ?: app.category
 
 const val MIN_SESSION_MINUTES = 5
 const val MAX_SESSION_MINUTES = 240
@@ -27,7 +31,7 @@ const val DEFAULT_SESSION_MINUTES = 25
 val SESSION_PRESET_MINUTES = listOf(15, 25, 45, 60)
 
 fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allowed: Set<String> = emptySet()): Set<String> =
-    apps.filter { it.category in entertainment.categories }.map { it.packageName }.toSet()
+    apps.filter { categoryOf(it, entertainment) in entertainment.categories }.map { it.packageName }.toSet()
         .plus(entertainment.alwaysBlocked)
         .minus(entertainment.neverBlocked)
         .minus(allowed)

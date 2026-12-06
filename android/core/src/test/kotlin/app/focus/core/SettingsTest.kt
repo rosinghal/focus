@@ -13,15 +13,15 @@ class SettingsTest {
     )
 
     @Test
-    fun `needs a fingerprint to save`() {
-        assertTrue(settingsErrors(Schedule(), fingerprintAvailable = true).isEmpty())
-        assertEquals(1, settingsErrors(Schedule(), fingerprintAvailable = false).size)
+    fun `needs a phone lock to save`() {
+        assertTrue(settingsErrors(Schedule(), authAvailable = true).isEmpty())
+        assertEquals(1, settingsErrors(Schedule(), authAvailable = false).size)
     }
 
     @Test
     fun `validates the schedule`() {
-        assertEquals(3, settingsErrors(Schedule("25:00", "25:00"), fingerprintAvailable = true).size)
-        assertEquals(1, settingsErrors(Schedule("22:00", "22:00"), fingerprintAvailable = true).size)
+        assertEquals(3, settingsErrors(Schedule("25:00", "25:00"), authAvailable = true).size)
+        assertEquals(1, settingsErrors(Schedule("22:00", "22:00"), authAvailable = true).size)
     }
 
     @Test

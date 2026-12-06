@@ -100,11 +100,11 @@ class LockActivity : ComponentActivity() {
         fun scan() {
             if (scanning) return
             scanning = true
-            confirmWithFingerprint(this, "Unlock for 15 minutes", "Once a night") { ok ->
+            confirmWithPhoneLock(this, "Unlock for 15 minutes", "Once a night") { ok ->
                 scanning = false
                 if (!ok) {
-                    message = "Fingerprint not recognised."
-                    return@confirmWithFingerprint
+                    message = "Not confirmed."
+                    return@confirmWithPhoneLock
                 }
                 when (val result = grantUnlock(state, System.currentTimeMillis())) {
                     is UnlockResult.Granted -> {
@@ -165,7 +165,7 @@ class LockActivity : ComponentActivity() {
                 }
                 if (unlockAvailable(clock, zone, config.schedule, state)) {
                     Spacer(Modifier.height(8.dp))
-                    OutlineBigButton("Unlock with fingerprint", {
+                    OutlineBigButton("Unlock", {
                         update(requestUnlock(state, nowMs))
                         entering = true
                     })
@@ -174,12 +174,12 @@ class LockActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 if (delayMs > 0) {
                     Text(formatCountdown(delayMs), style = MaterialTheme.typography.displayMedium)
-                    Text("Take a breath. You can unlock with your fingerprint when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Text("Take a breath. You can unlock when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                 } else {
-                    Text("Touch the fingerprint sensor", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    Text("Confirm it is you", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
-                    BigButton("Scan fingerprint", { scan() })
+                    BigButton("Confirm", { scan() })
                 }
                 QuietButton("Cancel", { entering = false; message = "" })
                 if (message.isNotEmpty()) {

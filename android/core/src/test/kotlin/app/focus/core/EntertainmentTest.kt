@@ -37,6 +37,20 @@ class EntertainmentTest {
     }
 
     @Test
+    fun `an app with no category can be assigned one`() {
+        val chosen = Entertainment(categories = setOf(AppCategory.GAMES), categoryOverrides = mapOf("com.notes" to AppCategory.GAMES))
+        assertEquals(setOf("com.game", "com.notes"), blockedPackages(apps, chosen))
+    }
+
+    @Test
+    fun `an override beats the category the app reports`() {
+        val chosen = Entertainment(categories = setOf(AppCategory.GAMES), categoryOverrides = mapOf("com.game" to AppCategory.NEWS))
+        assertTrue(blockedPackages(apps, chosen).isEmpty())
+        assertEquals(AppCategory.NEWS, categoryOf(apps[0], chosen))
+        assertNull(categoryOf(apps[3], Entertainment()))
+    }
+
+    @Test
     fun `no categories blocks nothing`() {
         assertTrue(blockedPackages(apps, Entertainment()).isEmpty())
     }

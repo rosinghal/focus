@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.27.0] - 2026-12-07
+
+### Added
+
+- Android: **See apps by category** opens a list of every installed app under its category (with a "Blocked" tag on
+  categories that are switched on and "Blocked by hand" on apps added individually). Apps with no category sit under
+  "No category", and any app's category can be changed or assigned from its row; saved with the settings.
+
+### Changed
+
+- Android: confirmation uses whatever lock the phone supports (fingerprint, face or PIN) through Android's own
+  prompt, instead of requiring a fingerprint. The settings show "Phone lock ready" or offer to set one up.
+
 ## [1.26.0] - 2026-12-07
 
 ### Changed

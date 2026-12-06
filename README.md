@@ -188,7 +188,7 @@ Plain CommonJS, no build step. See [AGENTS.md](AGENTS.md) for the layout, conven
 ### Android
 
 `android/` holds an early Android companion (Entertainment mode by app category with a chosen duration, and a sleep-hours lock with One More Minute and a
-fingerprint unlock; Phone, Messages, Contacts and Clock always stay available). It needs JDK 17 and the Android SDK:
+phone-lock unlock; Phone, Messages, Contacts and Clock always stay available). It needs JDK 17 and the Android SDK:
 
 ```sh
 cd android
@@ -196,8 +196,8 @@ cd android
 ./gradlew :app:assembleDebug    # APK in app/build/outputs/apk/debug/
 ```
 
-Sideload it (Android 11+), enrol a fingerprint on the phone, then grant Usage access and Display over other apps
-when asked. Fingerprint confirms starting Entertainment mode and changing settings.
+Sideload it (Android 11+), have a screen lock or fingerprint set up, then grant Usage access and Display over other apps
+when asked. The phone's own lock (fingerprint, face or PIN) confirms starting Entertainment mode and changing settings.
 
 ## License
 
