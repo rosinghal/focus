@@ -151,49 +151,43 @@ class LockActivity : ComponentActivity() {
                 Text("$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
 
                 if (home) {
-                    Spacer(Modifier.height(28.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ShortcutTile("Phone", Modifier.weight(1f)) { openDefault(defaults.phone, Intent(Intent.ACTION_DIAL)) }
-                        ShortcutTile("Messages", Modifier.weight(1f)) { openDefault(defaults.messages, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
-                        if (defaults.camera != null) {
-                            ShortcutTile("Camera", Modifier.weight(1f)) { openDefault(defaults.camera, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
-                        }
-                    }
+                    Text("Tap the time for alarms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         items(allowedApps) { app ->
-                            Column(
-                                Modifier.clip(MaterialTheme.shapes.medium).clickable { launchApp(app.packageName) }.padding(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                val icon = remember(app.packageName) { appIcon(this@LockActivity, app.packageName) }
-                                if (icon != null) Image(icon, null, Modifier.size(52.dp))
-                                Text(
-                                    app.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
+                            AppTile(app.label, app.packageName) { launchApp(app.packageName) }
+                        }
+                    }
+                    val canGrace = graceAvailable(clock, zone, config.schedule, state)
+                    val canUnlock = unlockAvailable(clock, zone, config.schedule, state)
+                    if (canGrace || canUnlock) {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (canGrace) {
+                                BigButton("One More Minute", {
+                                    update(grantGrace(state, nowMs))
+                                    finish()
+                                }, Modifier.weight(1f))
+                            }
+                            if (canUnlock) {
+                                OutlineBigButton("Unlock", {
+                                    update(requestUnlock(state, nowMs))
+                                    entering = true
+                                }, Modifier.weight(if (canGrace) 0.6f else 1f))
                             }
                         }
                     }
-                    if (graceAvailable(clock, zone, config.schedule, state)) {
-                        BigButton("One More Minute", {
-                            update(grantGrace(state, nowMs))
-                            finish()
-                        })
-                    }
-                    if (unlockAvailable(clock, zone, config.schedule, state)) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlineBigButton("Unlock", {
-                            update(requestUnlock(state, nowMs))
-                            entering = true
-                        })
+                    Row(
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Color.White.copy(alpha = 0.07f)).padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        AppTile("Phone", defaults.phone, large = true) { openDefault(defaults.phone, Intent(Intent.ACTION_DIAL)) }
+                        AppTile("Messages", defaults.messages, large = true) { openDefault(defaults.messages, Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
+                        if (defaults.camera != null) {
+                            AppTile("Camera", defaults.camera, large = true) { openDefault(defaults.camera, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) }
+                        }
                     }
             } else {
                 Spacer(Modifier.weight(1f))
@@ -221,11 +215,24 @@ class LockActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ShortcutTile(label: String, modifier: Modifier, onClick: () -> Unit) {
-        Box(
-            modifier.height(64.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, fontWeight = FontWeight.SemiBold) }
+    private fun AppTile(label: String, packageName: String?, large: Boolean = false, onClick: () -> Unit) {
+        Column(
+            Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = if (large) 8.dp else 0.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val icon = remember(packageName) { packageName?.let { appIcon(this@LockActivity, it) } }
+            val size = if (large) 60.dp else 52.dp
+            if (icon != null) Image(icon, null, Modifier.size(size))
+            else Box(Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)))
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 
     private fun openClock() {

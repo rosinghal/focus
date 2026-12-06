@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.34.0] - 2026-12-07
+
+### Changed
+
+- Android: the sleep-hours home is laid out like a phone: time and date on top, allowed apps in the middle,
+  **One More Minute** and **Unlock** side by side above a dock with the default Phone, Messages and Camera apps (real
+  icons) at the bottom, within thumb reach. App names no longer get cut off.
+
 ## [1.33.0] - 2026-12-07
 
 ### Added
