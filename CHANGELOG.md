@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.32.2] - 2026-12-07
+
+### Changed
+
+- Android: removed the Alarms tile from the sleep-hours home; the clock still opens the alarms.
+
+### Fixed
+
+- Android: essential apps are now only the default dialer and messages app, contacts, the system clock and system
+  services. Before, every app that could handle a dial or SMS request (such as Truecaller) counted as essential and
+  stayed open during sleep hours and Entertainment sessions.
+- Android: tapping the clock falls back to the system clock app if the alarms request fails, and logs what happened.
+
 ## [1.32.1] - 2026-12-07
 
 ### Fixed

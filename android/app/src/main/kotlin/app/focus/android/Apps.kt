@@ -90,9 +90,12 @@ fun essentialApps(context: Context): Set<String> {
     val dial = Intent(Intent.ACTION_DIAL)
     val sms = Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))
     val clock = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
-    val resolved = listOf(dial, sms, clock)
-        .flatMap { pm.queryIntentActivities(it, PackageManager.MATCH_ALL) }
+    val defaults = listOf(dial, sms, clock)
+        .mapNotNull { pm.resolveActivity(it, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName }
+    val systemClocks = pm.queryIntentActivities(clock, PackageManager.MATCH_ALL)
+        .filter { it.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
         .map { it.activityInfo.packageName }
+    val resolved = defaults + systemClocks
     val roles = listOfNotNull(
         context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage,
         android.provider.Telephony.Sms.getDefaultSmsPackage(context),

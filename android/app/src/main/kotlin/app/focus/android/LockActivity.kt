@@ -142,7 +142,7 @@ class LockActivity : ComponentActivity() {
                     style = MaterialTheme.typography.displayLarge.copy(fontSize = 88.sp),
                     modifier = Modifier
                         .clip(MaterialTheme.shapes.large)
-                        .clickable(enabled = home) { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+                        .clickable(enabled = home) { openClock() }
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 Text(clock.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -153,7 +153,6 @@ class LockActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ShortcutTile("Phone", Modifier.weight(1f)) { open(Intent(Intent.ACTION_DIAL)) }
                         ShortcutTile("Messages", Modifier.weight(1f)) { open(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) }
-                        ShortcutTile("Alarms", Modifier.weight(1f)) { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
                     }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(4),
@@ -222,6 +221,15 @@ class LockActivity : ComponentActivity() {
             modifier.height(64.dp).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, fontWeight = FontWeight.SemiBold) }
+    }
+
+    private fun openClock() {
+        val viaIntent = runCatching { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+        if (viaIntent.isSuccess) return logEvent(this, "clock opened with the alarms intent")
+        val fallback = listOf("com.google.android.deskclock", "com.android.deskclock", "com.oneplus.deskclock", "com.coloros.alarmclock", "com.heytap.alarmclock")
+            .firstOrNull { packageManager.getLaunchIntentForPackage(it) != null }
+        logEvent(this, "ERROR alarms intent failed (${viaIntent.exceptionOrNull()}), fallback=$fallback")
+        fallback?.let { launchApp(it) }
     }
 
     private fun launchApp(packageName: String) {
