@@ -62,7 +62,8 @@ import app.focus.core.isConfigured
 import app.focus.core.requestUnlock
 import app.focus.core.unlockAvailable
 import app.focus.core.unlockDelayRemainingMs
-import app.focus.core.isLockRequired
+import app.focus.core.isLockShown
+import app.focus.core.isPreviewActive
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -105,7 +106,7 @@ class LockActivity : ComponentActivity() {
         val zone = ZoneId.systemDefault()
         val clock = LocalDateTime.now()
         LaunchedEffect(nowMs) {
-            if (!isLockRequired(clock, zone, config.schedule, loadLockState(this@LockActivity), isConfigured(config))) finish()
+            if (!isLockShown(clock, zone, config.schedule, loadLockState(this@LockActivity), isConfigured(config), loadPreviewUntil(this@LockActivity))) finish()
         }
 
         fun update(next: LockState) {
@@ -147,7 +148,7 @@ class LockActivity : ComponentActivity() {
         ) {
             Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(if (home) 20.dp else 8.dp))
-                StatusPill("Sleep hours", false)
+                StatusPill(if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) "Preview" else "Sleep hours", false)
                 Text(
                     clock.format(DateTimeFormatter.ofPattern("HH:mm")),
                     style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp),
@@ -189,7 +190,15 @@ class LockActivity : ComponentActivity() {
                     }
                     val canGrace = graceAvailable(clock, zone, config.schedule, state)
                     val canUnlock = unlockAvailable(clock, zone, config.schedule, state)
-                    if (canGrace || canUnlock) {
+                    if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
+                        TextButton(
+                            onClick = {
+                                savePreviewUntil(this@LockActivity, 0)
+                                finish()
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        ) { Text("End preview", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    } else if (canGrace || canUnlock) {
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
                             if (canGrace) {
                                 TextButton(onClick = {

@@ -10,7 +10,7 @@ import app.focus.core.addSiteTime
 import app.focus.core.siteKey
 import app.focus.core.hostOf
 import app.focus.core.isConfigured
-import app.focus.core.isLockRequired
+import app.focus.core.isLockShown
 import app.focus.core.siteVerdict
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -68,7 +68,7 @@ class SiteWatcherService : AccessibilityService() {
     private fun coverHome() {
         val config = loadConfig(this)
         val now = System.currentTimeMillis()
-        if (!isLockRequired(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))) return
+        if (!isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))) return
         if (now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
         logEvent(this, "home pressed, covering the launcher")
@@ -110,7 +110,7 @@ class SiteWatcherService : AccessibilityService() {
                 lastSampleAt = now
             }
             if (sites.isEmpty()) return
-            if (isLockRequired(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))) return
+            if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))) return
             val verdict = siteVerdict(url, sites, now, loadSessionUntil(this))
             val seen = "$pkg $url $verdict"
             if (seen != lastSeen) {

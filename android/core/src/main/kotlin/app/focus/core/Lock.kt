@@ -25,6 +25,16 @@ fun usedThisPeriod(usedAt: Long, now: LocalDateTime, schedule: Schedule, zone: Z
 fun isLockRequired(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState, configured: Boolean): Boolean =
     configured && shouldLock(now, epochMs(now, zone), schedule, state.bypassUntil)
 
+const val PREVIEW_MS = 5 * 60_000L
+
+fun canStartPreview(now: LocalDateTime, schedule: Schedule): Boolean = !isInBlockWindow(now, schedule)
+
+fun isPreviewActive(now: LocalDateTime, nowMs: Long, schedule: Schedule, previewUntil: Long): Boolean =
+    previewUntil > nowMs && canStartPreview(now, schedule)
+
+fun isLockShown(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState, configured: Boolean, previewUntil: Long): Boolean =
+    isLockRequired(now, zone, schedule, state, configured) || isPreviewActive(now, epochMs(now, zone), schedule, previewUntil)
+
 fun graceAvailable(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState): Boolean =
     isInBlockWindow(now, schedule) && !usedThisPeriod(state.graceUsedAt, now, schedule, zone)
 

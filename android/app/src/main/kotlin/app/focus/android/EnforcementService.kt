@@ -23,7 +23,7 @@ import app.focus.core.isInBlockWindow
 import app.focus.core.isBypassActive
 import app.focus.core.blockedPackages
 import app.focus.core.isConfigured
-import app.focus.core.isLockRequired
+import app.focus.core.isLockShown
 import app.focus.core.isSessionActive
 import app.focus.core.lockCovers
 import app.focus.core.Verdict
@@ -162,7 +162,7 @@ class EnforcementService : Service() {
         trackForeground(now)
         val latest = current ?: return
         val clock = LocalDateTime.now()
-        val lockNeeded = isLockRequired(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))
+        val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
         fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, allowed) else appVerdict(pkg, blocked, allowed, sessionExempt, now, sessionUntil) != Verdict.ALLOW
         val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = appVerdict(foreground, blocked, allowed, sessionExempt, now, sessionUntil)

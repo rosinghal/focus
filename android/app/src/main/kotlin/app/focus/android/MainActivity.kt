@@ -1,6 +1,7 @@
 package app.focus.android
 
 import android.Manifest
+import java.time.LocalDateTime
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +60,9 @@ import app.focus.core.AppCategory
 import app.focus.core.Config
 import app.focus.core.InstalledApp
 import app.focus.core.Schedule
+import app.focus.core.PREVIEW_MS
 import app.focus.core.Tri
+import app.focus.core.canStartPreview
 import app.focus.core.siteMatches
 import app.focus.core.siteUsage
 import app.focus.core.usageLabel
@@ -219,6 +222,15 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = { pickingAllowed = true }, shape = MaterialTheme.shapes.medium) {
                     Text("Also always allow (${extraAllowed.size})")
+                }
+                if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
+                    OutlinedButton(
+                        onClick = {
+                            savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
+                            context.startActivity(Intent(context, LockActivity::class.java))
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                    ) { Text("Preview sleep screen (5 min)") }
                 }
                 OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium) {
                     Text("Shown on sleep screen")

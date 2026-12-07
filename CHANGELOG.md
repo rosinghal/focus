@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.39.0] - 2026-12-07
+
+### Added
+
+- Android: **Preview sleep screen (5 min)** in settings shows the sleep-hours home so you can test it. It only
+  appears and only runs outside sleep hours, never uses up a night's One More Minute or unlock, ends by itself, and
+  **End preview** closes it at once.
+
 ## [1.38.2] - 2026-12-07
 
 ### Fixed

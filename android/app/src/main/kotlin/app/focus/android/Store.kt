@@ -72,6 +72,12 @@ fun saveLockState(context: Context, state: LockState) {
         .apply()
 }
 
+fun loadPreviewUntil(context: Context): Long = prefs(context).getLong("previewUntil", 0)
+
+fun savePreviewUntil(context: Context, until: Long) {
+    prefs(context).edit().putLong("previewUntil", until).apply()
+}
+
 fun loadSessionUntil(context: Context): Long = prefs(context).getLong("sessionUntil", 0)
 
 fun saveSessionUntil(context: Context, until: Long) {

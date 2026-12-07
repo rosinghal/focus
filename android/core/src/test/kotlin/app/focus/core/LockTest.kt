@@ -65,4 +65,26 @@ class LockTest {
         val chosen = Entertainment(categories = setOf(AppCategory.SOCIAL))
         assertEquals(setOf("com.game"), blockedPackages(apps, chosen, allowed = setOf("com.sms")))
     }
+
+    @Test
+    fun `preview only runs outside sleep hours and ends on time`() {
+        val schedule = Schedule("20:00", "08:00")
+        val day = LocalDateTime.parse("2026-03-10T12:00:00")
+        val night = LocalDateTime.parse("2026-03-10T22:00:00")
+        assertEquals(true, canStartPreview(day, schedule))
+        assertEquals(false, canStartPreview(night, schedule))
+        assertEquals(true, isPreviewActive(day, 1000, schedule, 2000))
+        assertEquals(false, isPreviewActive(day, 3000, schedule, 2000))
+        assertEquals(false, isPreviewActive(night, 1000, schedule, 2000))
+    }
+
+    @Test
+    fun `lock is shown during a preview but not once it is over`() {
+        val schedule = Schedule("20:00", "08:00")
+        val zone = ZoneId.of("UTC")
+        val day = LocalDateTime.parse("2026-03-10T12:00:00")
+        val until = epochMs(day, zone) + PREVIEW_MS
+        assertEquals(true, isLockShown(day, zone, schedule, LockState(), true, until))
+        assertEquals(false, isLockShown(day, zone, schedule, LockState(), true, 0))
+    }
 }
