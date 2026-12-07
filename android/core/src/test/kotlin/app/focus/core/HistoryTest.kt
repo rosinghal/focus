@@ -94,4 +94,16 @@ class HistoryTest {
         assertEquals(event, decodeEvent(encodeEvent(event)))
         assertNull(decodeEvent("nope"))
     }
+
+    @Test
+    fun `a break follows the last session, also when it ended early`() {
+        val minute = 60_000L
+        assertEquals(0L, breakUntilMs(emptyList()))
+        assertEquals(0L, breakUntilMs(listOf(HistoryEvent(EventKind.UNLOCK, 0, 10 * minute))))
+        val sessions = listOf(
+            HistoryEvent(EventKind.SESSION, 0, 25 * minute),
+            HistoryEvent(EventKind.SESSION, 40 * minute, 50 * minute),
+        )
+        assertEquals(55 * minute, breakUntilMs(sessions))
+    }
 }

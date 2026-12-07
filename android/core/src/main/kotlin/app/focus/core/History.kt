@@ -13,6 +13,7 @@ data class Night(val start: LocalDateTime, val unlockedMs: Long, val score: Int)
 data class Today(val sessions: Int, val sessionMs: Long, val unlockedMs: Long)
 
 const val HISTORY_DAYS = 90
+const val SESSION_BREAK_MS = 5 * 60_000L
 const val WIND_DOWN_LEAD_MINUTES = 30
 
 fun addEvent(events: List<HistoryEvent>, event: HistoryEvent, nowMs: Long): List<HistoryEvent> =
@@ -93,3 +94,6 @@ fun decodeEvent(text: String): HistoryEvent? {
     val end = parts[2].toLongOrNull() ?: return null
     return HistoryEvent(kind, start, end)
 }
+
+fun breakUntilMs(events: List<HistoryEvent>): Long =
+    events.filter { it.kind == EventKind.SESSION }.maxOfOrNull { it.endMs }?.plus(SESSION_BREAK_MS) ?: 0L

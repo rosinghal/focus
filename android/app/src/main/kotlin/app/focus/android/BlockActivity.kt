@@ -36,6 +36,7 @@ import app.focus.core.MIN_SESSION_MINUTES
 import app.focus.core.SESSION_PRESET_MINUTES
 import app.focus.core.formatCountdown
 import app.focus.core.EventKind
+import app.focus.core.breakUntilMs
 import app.focus.core.sessionUntil
 import kotlinx.coroutines.delay
 
@@ -71,9 +72,12 @@ class BlockActivity : ComponentActivity() {
                 } else {
                     OfferScreen(
                         label = label,
+                        breakUntil = breakUntilMs(loadHistory(this)),
                         message = message,
                         onStart = { minutes ->
-                            if (!authAvailable(this)) {
+                            if (breakUntilMs(loadHistory(this)) > System.currentTimeMillis()) {
+                                message = "Take your break first."
+                            } else if (!authAvailable(this)) {
                                 message = "Set up a screen lock or fingerprint in Android settings to start Entertainment mode."
                             } else {
                                 confirmWithPhoneLock(this, "Start Entertainment mode", "$label for $minutes min") { ok ->
@@ -146,8 +150,18 @@ fun NoticeScreen(label: String, sessionUntil: Long, onEnd: () -> Unit, onHome: (
 }
 
 @Composable
-fun OfferScreen(label: String, message: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
+fun OfferScreen(label: String, breakUntil: Long, message: String, onStart: (Int) -> Unit, onDecline: () -> Unit) {
     var minutes by remember { mutableIntStateOf(DEFAULT_SESSION_MINUTES) }
+    val nowMs by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(500)
+        }
+    }
+    if (breakUntil > nowMs) {
+        BreakScreen(label, breakUntil - nowMs, onDecline)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Text("ENTERTAINMENT MODE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -188,5 +202,27 @@ fun OfferScreen(label: String, message: String, onStart: (Int) -> Unit, onDeclin
         }
         BigButton("Start $minutes min", { onStart(minutes) })
         QuietButton("Not now", onDecline)
+    }
+}
+
+@Composable
+private fun BreakScreen(label: String, leftMs: Long, onHome: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.weight(1f))
+        Text("BREAK", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(24.dp))
+        Text(formatCountdown(leftMs), style = MaterialTheme.typography.displayLarge)
+        Text("until you can start again", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(32.dp))
+        Text("Take a short break before $label", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Entertainment mode can start again 5 minutes after the last one ended. Stretch, drink water, look away from the screen.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.weight(1f))
+        BigButton("Go home", onHome)
     }
 }

@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.41.0] - 2026-12-07
+
+### Added
+
+- Android: a 5-minute break after every Entertainment session, whether it ran out or you ended it early. Until it is
+  over, opening a blocked app or site shows a countdown instead of the duration offer.
+
 ## [1.40.0] - 2026-12-07
 
 ### Added
