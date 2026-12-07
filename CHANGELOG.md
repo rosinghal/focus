@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.42.1] - 2026-12-07
+
+### Changed
+
+- Android settings: Save is greyed out until something changes (still on during first-time setup), and the bar is
+  hidden on the Report and Help tabs, which have nothing to save.
+- Android: "Saved" shows as a short message above the Save bar instead of text inside it.
+
 ## [1.42.0] - 2026-12-07
 
 ### Added

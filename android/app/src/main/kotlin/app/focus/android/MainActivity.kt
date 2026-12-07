@@ -1,6 +1,10 @@
 package app.focus.android
 
 import android.Manifest
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -201,16 +205,22 @@ fun SettingsScreen(
     var siteError by remember { mutableStateOf("") }
     val apps = remember(installed) { installed.map { it.packageName to labels[it.packageName].orEmpty() }.sortedBy { it.second.lowercase() } }
     var errors by remember { mutableStateOf(emptyList<String>()) }
-    var status by remember { mutableStateOf("") }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.hiddenFromHome)) }
+    var setupDone by remember { mutableStateOf(saved.setupDone) }
+    val form = Form(Schedule(start, end), entertainment, extraAllowed, hiddenFromHome)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
     val blockingNow = blockedPackages(installed, entertainment, essential + extraAllowed).size
 
     var tab by rememberSaveable { mutableStateOf(0) }
+    val hasSettings = tab <= 1
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
@@ -381,18 +391,25 @@ fun SettingsScreen(
             }
         }
 
-        Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                BigButton("Save", {
-                    onSave(Form(Schedule(start, end), entertainment, extraAllowed, hiddenFromHome)) { result ->
-                        errors = result
-                        status = if (result.isEmpty()) "Saved" else ""
-                    }
-                })
+        if (hasSettings) {
+            Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                    BigButton("Save", {
+                        onSave(form) { result ->
+                            errors = result
+                            if (result.isEmpty()) {
+                                baseline = form
+                                setupDone = true
+                                scope.launch { snackbar.showSnackbar("Saved") }
+                            }
+                        }
+                    }, enabled = form != baseline || !setupDone)
+                }
             }
         }
+    }
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (hasSettings) 88.dp else 16.dp))
     }
 
     if (creatingCategory) {

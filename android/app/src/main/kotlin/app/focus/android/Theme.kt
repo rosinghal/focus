@@ -147,8 +147,8 @@ fun ToggleRow(label: String, detail: String?, checked: Boolean, onChange: (Boole
 }
 
 @Composable
-fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Button(onClick, modifier.fillMaxWidth().height(54.dp), shape = MaterialTheme.shapes.large) {
+fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier.fillMaxWidth().height(54.dp), enabled = enabled, shape = MaterialTheme.shapes.large) {
         Text(text, style = MaterialTheme.typography.titleMedium)
     }
 }
