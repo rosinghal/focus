@@ -150,6 +150,7 @@ class EnforcementService : Service() {
             },
         )
         windDown(config)
+        maybeAutoUpdate(this, now)
         val perms = "usage=${hasUsageAccess(this)} overlay=${hasOverlayAccess(this)}"
         if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }
         if (now - lastBeatAt > BEAT_MS) {
@@ -250,6 +251,6 @@ class EndSessionReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) EnforcementService.start(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) EnforcementService.start(context)
     }
 }

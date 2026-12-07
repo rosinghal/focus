@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.43.0] - 2026-12-07
+
+### Added
+
+- Android: automatic updates. Focus checks the GitHub releases every six hours and installs the newest version when it
+  is not sleep hours and no Entertainment session is running. The first time, allow "Install unknown apps" for Focus
+  (Help tab, Updates); Android may still ask you to confirm, through a notification. **Check for updates** in the Help
+  tab does it on demand, and enforcement restarts by itself after an update.
+- Releases now carry `focus-<version>.apk`, built and signed by the release workflow.
+
 ## [1.42.2] - 2026-12-07
 
 ### Changed

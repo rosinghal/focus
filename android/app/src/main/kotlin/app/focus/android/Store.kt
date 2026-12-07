@@ -82,6 +82,18 @@ fun savePreviewUntil(context: Context, until: Long) {
     prefs(context).edit().putLong("previewUntil", until).apply()
 }
 
+fun loadUpdateNextAt(context: Context): Long = prefs(context).getLong("updateNextAt", 0)
+
+fun saveUpdateNextAt(context: Context, at: Long) {
+    prefs(context).edit().putLong("updateNextAt", at).apply()
+}
+
+fun loadUpdateNotified(context: Context): String = prefs(context).getString("updateNotified", "").orEmpty()
+
+fun saveUpdateNotified(context: Context, version: String) {
+    prefs(context).edit().putString("updateNotified", version).apply()
+}
+
 fun loadSessionUntil(context: Context): Long = prefs(context).getLong("sessionUntil", 0)
 
 fun saveSessionUntil(context: Context, until: Long) {

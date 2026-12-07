@@ -7,6 +7,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -381,6 +385,7 @@ fun SettingsScreen(
 
                 }
                 else -> {
+                UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(onClick = onCopyLog, shape = MaterialTheme.shapes.medium) { Text("Copy log") }
@@ -640,5 +645,38 @@ private fun LinkRow(title: String, detail: String, onClick: () -> Unit) {
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun UpdateSection() {
+    val context = LocalContext.current
+    val (name, _) = remember { installedVersion(context) }
+    var installsAllowed by remember { mutableStateOf(canInstallUpdates(context)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) installsAllowed = canInstallUpdates(context) }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Section("Updates", "Focus checks GitHub every few hours and installs new versions when it is not sleep hours or an Entertainment session.") {
+        Text("Focus $name", style = MaterialTheme.typography.bodyLarge)
+        if (updateStatus.isNotEmpty()) {
+            Text(updateStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!installsAllowed) {
+            Text(
+                "Android needs your permission before Focus can install updates itself.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) },
+                shape = MaterialTheme.shapes.medium,
+            ) { Text("Allow installing updates") }
+        }
+        OutlinedButton(onClick = { runUpdate(context, manual = true) }, enabled = !updateBusy, shape = MaterialTheme.shapes.medium) {
+            Text("Check for updates")
+        }
     }
 }
