@@ -4,6 +4,12 @@ import android.content.Context
 import app.focus.core.AppCategory
 import app.focus.core.Config
 import app.focus.core.Entertainment
+import app.focus.core.EventKind
+import app.focus.core.HistoryEvent
+import app.focus.core.addEvent
+import app.focus.core.decodeEvent
+import app.focus.core.encodeEvent
+import app.focus.core.endActiveEvent
 import app.focus.core.LockState
 import app.focus.core.Schedule
 
@@ -78,4 +84,32 @@ fun loadSiteUsage(context: Context): Map<String, Long> =
 
 fun saveSiteUsage(context: Context, usage: Map<String, Long>) {
     prefs(context).edit().putStringSet("siteUsage", usage.map { "${it.key}=${it.value}" }.toSet()).apply()
+}
+
+fun loadHistory(context: Context): List<HistoryEvent> =
+    prefs(context).getStringSet("history", emptySet()).orEmpty().mapNotNull(::decodeEvent).sortedBy { it.startMs }
+
+private fun saveHistory(context: Context, events: List<HistoryEvent>) {
+    prefs(context).edit().putStringSet("history", events.map(::encodeEvent).toSet()).apply()
+}
+
+fun recordEvent(context: Context, kind: EventKind, startMs: Long, endMs: Long) {
+    saveHistory(context, addEvent(loadHistory(context), HistoryEvent(kind, startMs, endMs), startMs))
+}
+
+fun endEvent(context: Context, kinds: Set<EventKind>, nowMs: Long) {
+    saveHistory(context, endActiveEvent(loadHistory(context), kinds, nowMs))
+}
+
+fun trackingSince(context: Context): Long {
+    val p = prefs(context)
+    val saved = p.getLong("trackingSince", 0)
+    if (saved > 0) return saved
+    return System.currentTimeMillis().also { p.edit().putLong("trackingSince", it).apply() }
+}
+
+fun loadWindDownKey(context: Context): String = prefs(context).getString("windDownKey", "").orEmpty()
+
+fun saveWindDownKey(context: Context, key: String) {
+    prefs(context).edit().putString("windDownKey", key).apply()
 }

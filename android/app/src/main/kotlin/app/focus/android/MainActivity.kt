@@ -206,6 +206,8 @@ fun SettingsScreen(
                 }
             }
 
+            ReportCard(saved.schedule, appMs, siteMs, labels)
+
             Section("Sleep hours", "Everything is covered by a lock screen except essential apps like Phone and Messages.") {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TimeField("Starts", start, { start = it }, Modifier.weight(1f))

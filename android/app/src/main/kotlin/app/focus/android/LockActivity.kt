@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import app.focus.core.LockState
 import app.focus.core.formatCountdown
 import app.focus.core.graceAvailable
+import app.focus.core.EventKind
+import app.focus.core.GRACE_MS
 import app.focus.core.grantGrace
 import app.focus.core.UnlockResult
 import app.focus.core.grantUnlock
@@ -123,6 +125,7 @@ class LockActivity : ComponentActivity() {
                 when (val result = grantUnlock(state, System.currentTimeMillis())) {
                     is UnlockResult.Granted -> {
                         update(result.state)
+                        recordEvent(this, EventKind.UNLOCK, result.state.unlockUsedAt, result.state.bypassUntil)
                         finish()
                     }
                     is UnlockResult.TooSoon -> message = "Wait ${formatCountdown(result.waitMs)}"
@@ -191,6 +194,7 @@ class LockActivity : ComponentActivity() {
                             if (canGrace) {
                                 TextButton(onClick = {
                                     update(grantGrace(state, nowMs))
+                                    recordEvent(this@LockActivity, EventKind.GRACE, nowMs, nowMs + GRACE_MS)
                                     finish()
                                 }) { Text("One more minute", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }

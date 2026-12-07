@@ -16,6 +16,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import app.focus.core.Config
+import app.focus.core.EventKind
+import app.focus.core.windDownKey
+import app.focus.core.windDownMinutes
 import app.focus.core.isInBlockWindow
 import app.focus.core.isBypassActive
 import app.focus.core.blockedPackages
@@ -30,6 +33,8 @@ import java.time.ZoneId
 
 private const val CHANNEL = "enforcement"
 private const val NOTIFICATION_ID = 1
+private const val WIND_DOWN_ID = 2
+private const val WIND_DOWN_CHANNEL = "wind_down"
 private const val TICK_MS = 250L
 private const val RELAUNCH_GAP_MS = 1500L
 private const val CACHE_MS = 30_000L
@@ -67,7 +72,10 @@ class EnforcementService : Service() {
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Focus", NotificationManager.IMPORTANCE_LOW))
+            .apply {
+                createNotificationChannel(NotificationChannel(CHANNEL, "Focus", NotificationManager.IMPORTANCE_LOW))
+                createNotificationChannel(NotificationChannel(WIND_DOWN_CHANNEL, "Sleep hours reminder", NotificationManager.IMPORTANCE_DEFAULT))
+            }
         startForeground(NOTIFICATION_ID, notification(Banner(Banner.Kind.IDLE, 0L)))
         logEvent(this, "service created")
         handler.post(tick)
@@ -133,6 +141,7 @@ class EnforcementService : Service() {
                 else -> Banner(Banner.Kind.IDLE, 0L)
             },
         )
+        windDown(config)
         val perms = "usage=${hasUsageAccess(this)} overlay=${hasOverlayAccess(this)}"
         if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }
         if (now - lastBeatAt > BEAT_MS) {
@@ -163,6 +172,25 @@ class EnforcementService : Service() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
+    }
+
+    private fun windDown(config: Config) {
+        val clock = LocalDateTime.now()
+        val key = windDownKey(clock, config.schedule) ?: return
+        if (!isConfigured(config) || key == loadWindDownKey(this)) return
+        saveWindDownKey(this, key)
+        val minutes = windDownMinutes(clock, config.schedule)
+        getSystemService(NotificationManager::class.java).notify(
+            WIND_DOWN_ID,
+            Notification.Builder(this, WIND_DOWN_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setContentTitle("Sleep hours in $minutes min")
+                .setContentText("Wrap up what you are doing. Focus locks at ${config.schedule.start}.")
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                .build(),
+        )
+        logEvent(this, "wind-down reminder shown, $minutes min left")
     }
 
     private fun updateNotification(banner: Banner) {
@@ -201,9 +229,11 @@ class EndSessionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_LOCK) {
             saveLockState(context, loadLockState(context).copy(bypassUntil = 0))
+            endEvent(context, setOf(EventKind.UNLOCK, EventKind.GRACE), System.currentTimeMillis())
             logEvent(context, "unlock ended early from the notification")
         } else {
             saveSessionUntil(context, 0)
+            endEvent(context, setOf(EventKind.SESSION), System.currentTimeMillis())
         }
     }
 }

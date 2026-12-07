@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.38.0] - 2026-12-07
+
+### Added
+
+- Android: **Your nights** in settings: a score per sleep night for the last 7 (100 minus the share of sleep hours spent
+  unlocked, from One More Minute and the 15-minute unlock, trimmed when Lock now ends one early) and the streak of
+  perfect nights. Nights before this version are not scored.
+- Android: **Today** report with Entertainment sessions, time unlocked and the most used apps and sites of the last
+  24 hours.
+- Android: a reminder 30 minutes before sleep hours start.
+
 ## [1.37.2] - 2026-12-07
 
 ### Changed

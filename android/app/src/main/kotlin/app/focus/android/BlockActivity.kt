@@ -35,6 +35,7 @@ import app.focus.core.MAX_SESSION_MINUTES
 import app.focus.core.MIN_SESSION_MINUTES
 import app.focus.core.SESSION_PRESET_MINUTES
 import app.focus.core.formatCountdown
+import app.focus.core.EventKind
 import app.focus.core.sessionUntil
 import kotlinx.coroutines.delay
 
@@ -61,6 +62,7 @@ class BlockActivity : ComponentActivity() {
                         sessionUntil = loadSessionUntil(this),
                         onEnd = {
                             saveSessionUntil(this, 0)
+                            endEvent(this, setOf(EventKind.SESSION), System.currentTimeMillis())
                             logEvent(this, "session ended from notice")
                             goHome()
                         },
@@ -79,7 +81,11 @@ class BlockActivity : ComponentActivity() {
                                         message = "Not confirmed."
                                         return@confirmWithPhoneLock
                                     }
-                                    sessionUntil(System.currentTimeMillis(), minutes)?.let { saveSessionUntil(this, it) }
+                                    val startedAt = System.currentTimeMillis()
+                                    sessionUntil(startedAt, minutes)?.let {
+                                        saveSessionUntil(this, it)
+                                        recordEvent(this, EventKind.SESSION, startedAt, it)
+                                    }
                                     logEvent(this, "session started for $minutes min, returning to $pkg")
                                     packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                     finish()
