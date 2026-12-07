@@ -21,13 +21,15 @@ fun loadConfig(context: Context): Config {
         schedule = Schedule(p.getString("start", "20:00").orEmpty(), p.getString("end", "08:00").orEmpty()),
         entertainment = Entertainment(
             categories = p.getStringSet("categories", emptySet()).orEmpty()
-                .mapNotNull { runCatching { AppCategory.valueOf(it) }.getOrNull() }.toSet(),
+                .mapNotNull { AppCategory.fromId(it) }.toSet(),
             alwaysBlocked = p.getStringSet("alwaysBlocked", emptySet()).orEmpty(),
             neverBlocked = p.getStringSet("neverBlocked", emptySet()).orEmpty(),
             sites = p.getStringSet("sites", emptySet()).orEmpty(),
+            customCategories = p.getStringSet("customCategories", emptySet()).orEmpty(),
+            removedCategories = p.getStringSet("removedCategories", emptySet()).orEmpty(),
             categoryOverrides = p.getStringSet("categoryOverrides", emptySet()).orEmpty().mapNotNull { entry ->
                 val (pkg, name) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
-                runCatching { AppCategory.valueOf(name) }.getOrNull()?.let { pkg to it }
+                AppCategory.fromId(name)?.let { pkg to it }
             }.toMap(),
         ),
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
@@ -41,11 +43,13 @@ fun saveConfig(context: Context, config: Config) {
         .putString("start", config.schedule.start)
         .putString("end", config.schedule.end)
         .putBoolean("setupDone", config.setupDone)
-        .putStringSet("categories", config.entertainment.categories.map { it.name }.toSet())
+        .putStringSet("categories", config.entertainment.categories.map { it.id }.toSet())
+        .putStringSet("customCategories", config.entertainment.customCategories)
+        .putStringSet("removedCategories", config.entertainment.removedCategories)
         .putStringSet("alwaysBlocked", config.entertainment.alwaysBlocked)
         .putStringSet("neverBlocked", config.entertainment.neverBlocked)
         .putStringSet("sites", config.entertainment.sites)
-        .putStringSet("categoryOverrides", config.entertainment.categoryOverrides.map { (pkg, category) -> "$pkg=${category.name}" }.toSet())
+        .putStringSet("categoryOverrides", config.entertainment.categoryOverrides.map { (pkg, category) -> "$pkg=${category.id}" }.toSet())
         .putStringSet("extraAllowed", config.extraAllowed)
         .putStringSet("hiddenFromHome", config.hiddenFromHome)
         .remove("passcodeSalt")

@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.42.0] - 2026-12-07
+
+### Added
+
+- Android: create your own categories (**+ New category** in the Entertainment tab) and move apps into them with
+  Move or Assign. Your categories are listed first.
+- Android: delete any category with **Delete category** (after a confirmation). Its apps go back to their usual
+  category, or to No category when a built-in one is deleted; adding a deleted built-in back by name restores it.
+
 ## [1.41.0] - 2026-12-07
 
 ### Added

@@ -56,7 +56,7 @@ class EntertainmentTest {
         assertEquals(AppCategory.MAPS, AppCategory.fromAndroid(6))
         assertEquals(AppCategory.UTILITIES, AppCategory.fromAndroid(8))
         assertNull(AppCategory.fromAndroid(-1))
-        assertEquals(AppCategory.entries.size, AppCategory.entries.map { it.label }.toSet().size)
+        assertEquals(AppCategory.builtIn.size, AppCategory.builtIn.map { it.label }.toSet().size)
     }
 
     @Test
@@ -144,5 +144,56 @@ class EntertainmentTest {
     fun `the session ends exactly at its end time`() {
         assertEquals(Verdict.OFFER, appVerdict("com.game", blocked, allowed, exempt, nowMs = 20, sessionUntil = 20))
         assertEquals(Verdict.ALLOW, appVerdict("com.chrome", blocked, allowed, exempt, nowMs = 20, sessionUntil = 20))
+    }
+
+    @Test
+    fun `adds a custom category and rejects bad names`() {
+        val base = Entertainment()
+        assertEquals("Enter a name.", categoryNameError(base, "  "))
+        assertEquals("That category already exists.", categoryNameError(base, "games"))
+        assertEquals("Keep it under 25 letters.", categoryNameError(base, "x".repeat(25)))
+        assertNull(categoryNameError(base, "Doomscroll"))
+        val added = addCategory(base, " Doomscroll ")
+        assertEquals("That category already exists.", categoryNameError(added, "doomscroll"))
+        assertEquals("Doomscroll", categoriesOf(added).first().label)
+    }
+
+    @Test
+    fun `apps moved into a custom category are blocked with it`() {
+        val doom = AppCategory.custom("Doomscroll")
+        val apps = listOf(InstalledApp("com.notes", AppCategory.PRODUCTIVITY))
+        val e = Entertainment(customCategories = setOf("Doomscroll"), categoryOverrides = mapOf("com.notes" to doom))
+        assertEquals(doom, categoryOf(apps[0], e))
+        val on = setCategoryBlocked(e, doom, true, apps)
+        assertEquals(setOf("com.notes"), blockedPackages(apps, on))
+    }
+
+    @Test
+    fun `deleting a custom category sends its apps back`() {
+        val doom = AppCategory.custom("Doomscroll")
+        val app = InstalledApp("com.notes", AppCategory.PRODUCTIVITY)
+        val e = Entertainment(categories = setOf(doom), customCategories = setOf("Doomscroll"), categoryOverrides = mapOf("com.notes" to doom))
+        val gone = deleteCategory(e, doom)
+        assertTrue(gone.customCategories.isEmpty() && gone.categories.isEmpty() && gone.categoryOverrides.isEmpty())
+        assertEquals(AppCategory.PRODUCTIVITY, categoryOf(app, gone))
+    }
+
+    @Test
+    fun `deleting a built-in category leaves its apps uncategorised and it can be added back`() {
+        val app = InstalledApp("com.game", AppCategory.GAMES)
+        val gone = deleteCategory(Entertainment(categories = setOf(AppCategory.GAMES)), AppCategory.GAMES)
+        assertNull(categoryOf(app, gone))
+        assertTrue(AppCategory.GAMES !in categoriesOf(gone))
+        assertTrue(blockedPackages(listOf(app), gone).isEmpty())
+        val back = addCategory(gone, "games")
+        assertEquals(AppCategory.GAMES, categoryOf(app, back))
+        assertTrue(back.customCategories.isEmpty())
+    }
+
+    @Test
+    fun `ids resolve to categories`() {
+        assertEquals(AppCategory.VIDEO, AppCategory.fromId("VIDEO"))
+        assertEquals("Doom", AppCategory.fromId("custom:Doom")?.label)
+        assertNull(AppCategory.fromId("NOPE"))
     }
 }

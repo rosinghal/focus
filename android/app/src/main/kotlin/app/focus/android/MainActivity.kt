@@ -62,6 +62,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.focus.core.AppCategory
+import app.focus.core.addCategory
+import app.focus.core.categoriesOf
+import app.focus.core.categoryNameError
+import app.focus.core.deleteCategory
 import app.focus.core.Config
 import app.focus.core.InstalledApp
 import app.focus.core.Schedule
@@ -186,6 +190,9 @@ fun SettingsScreen(
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var hiddenFromHome by remember { mutableStateOf(saved.hiddenFromHome) }
     var pickingHome by remember { mutableStateOf(false) }
+    var creatingCategory by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<AppCategory?>(null) }
+    val categoryOptions = categoriesOf(entertainment)
     var query by remember { mutableStateOf("") }
     val appMs = remember(installed) { appUsage(context) }
     val siteMs = remember(installed) { siteUsage(loadSiteUsage(context), System.currentTimeMillis()) }
@@ -267,15 +274,16 @@ fun SettingsScreen(
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    TextButton(onClick = { creatingCategory = true }) { Text("+ New category") }
                     val searching = query.isNotBlank()
-                    (AppCategory.entries + null).forEach { category ->
+                    (categoriesOf(entertainment) + null).forEach { category ->
                         val inGroup = installed
                             .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
                             .sortedWith(compareByDescending<InstalledApp> { appMs[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
                         val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
                         else category.entertainment || inGroup.isNotEmpty() || category in entertainment.categories
                         if (visible) {
-                            val key = category?.name ?: "none"
+                            val key = category?.id ?: "none"
                             CategoryGroup(
                                 category = category,
                                 apps = inGroup,
@@ -287,6 +295,8 @@ fun SettingsScreen(
                                 onToggleOpen = { expanded = if (key in expanded) expanded - key else expanded + key },
                                 onCategoryBlocked = { on -> category?.let { entertainment = setCategoryBlocked(entertainment, it, on, installed) } },
                                 onAppsBlocked = { list, on -> entertainment = setAppsBlocked(entertainment, list, on) },
+                                options = categoryOptions,
+                                onDelete = category?.let { { deleting = it } },
                                 onAssign = { pkg, to -> entertainment = entertainment.copy(categoryOverrides = assignCategory(entertainment.categoryOverrides, listOf(pkg), to)) },
                             )
                         }
@@ -385,6 +395,60 @@ fun SettingsScreen(
         }
     }
 
+    if (creatingCategory) {
+        var name by remember { mutableStateOf("") }
+        var nameError by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creatingCategory = false },
+            title = { Text("New category") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; nameError = "" },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        isError = nameError.isNotEmpty(),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        nameError.ifEmpty { "Move apps into it with Move or Assign. It starts unticked." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (nameError.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val error = categoryNameError(entertainment, name)
+                    if (error != null) nameError = error
+                    else {
+                        val next = addCategory(entertainment, name)
+                        entertainment = next
+                        categoriesOf(next).firstOrNull { it.label.equals(name.trim(), ignoreCase = true) }?.let { expanded = expanded + it.id }
+                        creatingCategory = false
+                    }
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { creatingCategory = false }) { Text("Cancel") } },
+        )
+    }
+    deleting?.let { category ->
+        val count = installed.count { categoryOf(it, entertainment) == category }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${category.label}?") },
+            text = { Text(if (count == 0) "It has no apps." else (if (count == 1) "Its app goes" else "Its $count apps go") + " back to the usual category, or to No category.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    entertainment = deleteCategory(entertainment, category)
+                    deleting = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
     if (pickingHome) {
         val candidates = remember(installed, extraAllowed) { sleepHomeApps(context, extraAllowed).map { it.packageName to it.label } }
         val shown = candidates.map { it.first }.toSet() - hiddenFromHome
@@ -467,6 +531,8 @@ private fun CategoryGroup(
     onToggleOpen: () -> Unit,
     onCategoryBlocked: (Boolean) -> Unit,
     onAppsBlocked: (List<InstalledApp>, Boolean) -> Unit,
+    options: List<AppCategory>,
+    onDelete: (() -> Unit)?,
     onAssign: (String, AppCategory?) -> Unit,
 ) {
     val blockedCount = apps.count { isAppBlocked(it, entertainment) }
@@ -497,24 +563,28 @@ private fun CategoryGroup(
                     usageMs = usage[app.packageName] ?: 0L,
                     blocked = isAppBlocked(app, entertainment),
                     onBlocked = { on -> onAppsBlocked(listOf(app), on) },
+                    options = options,
                     onAssign = { onAssign(app.packageName, it) },
                 )
             }
             if (apps.isEmpty()) {
                 Text("No apps here.", Modifier.padding(start = 16.dp, bottom = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (onDelete != null) {
+                TextButton(onClick = onDelete, modifier = Modifier.padding(start = 4.dp)) { Text("Delete category", color = MaterialTheme.colorScheme.error) }
+            }
         }
     }
 }
 
 @Composable
-private fun CategoryMenu(buttonLabel: String, filled: Boolean = true, onChoose: (AppCategory?) -> Unit) {
+private fun CategoryMenu(buttonLabel: String, options: List<AppCategory>, filled: Boolean = true, onChoose: (AppCategory?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         if (filled) Button(onClick = { open = true }, shape = MaterialTheme.shapes.medium) { Text(buttonLabel) }
         else TextButton(onClick = { open = true }) { Text(buttonLabel) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            AppCategory.entries.forEach { option ->
+            options.forEach { option ->
                 DropdownMenuItem(text = { Text(option.label) }, onClick = { onChoose(option); open = false })
             }
             DropdownMenuItem(text = { Text("No category") }, onClick = { onChoose(null); open = false })
@@ -529,6 +599,7 @@ private fun AppCategoryRow(
     usageMs: Long,
     blocked: Boolean,
     onBlocked: (Boolean) -> Unit,
+    options: List<AppCategory>,
     onAssign: (AppCategory?) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -537,7 +608,7 @@ private fun AppCategoryRow(
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (usageMs >= 60_000) Text("${usageLabel(usageMs)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        CategoryMenu(if (category == null) "Assign" else "Move", filled = false, onChoose = onAssign)
+        CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)
     }
 }
 

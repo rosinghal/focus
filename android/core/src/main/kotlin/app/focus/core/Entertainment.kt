@@ -1,27 +1,44 @@
 package app.focus.core
 
-enum class AppCategory(val label: String, private val androidValue: Int? = null, val entertainment: Boolean = true) {
-    GAMES("Games", 0),
-    AUDIO("Music & audio", 1),
-    VIDEO("Video", 2),
-    IMAGE("Photo", 3),
-    SOCIAL("Social", 4),
-    NEWS("News & reading", 5),
-    SHOPPING("Shopping"),
-    BROWSERS("Browsers"),
-    MAPS("Maps & travel", 6, entertainment = false),
-    PRODUCTIVITY("Productivity", 7, entertainment = false),
-    FINANCE("Finance", entertainment = false),
-    FOOD("Food & delivery", entertainment = false),
-    HEALTH("Health & fitness", entertainment = false),
-    EDUCATION("Education", entertainment = false),
-    COMMUNICATION("Communication", entertainment = false),
-    UTILITIES("Utilities & system", 8, entertainment = false);
+class AppCategory(val id: String, val label: String, private val androidValue: Int? = null, val entertainment: Boolean = true) {
+    override fun equals(other: Any?): Boolean = other is AppCategory && other.id == id
+    override fun hashCode(): Int = id.hashCode()
+    override fun toString(): String = id
 
     companion object {
-        fun fromAndroid(value: Int): AppCategory? = entries.firstOrNull { it.androidValue == value }
+        val GAMES = AppCategory("GAMES", "Games", 0)
+        val AUDIO = AppCategory("AUDIO", "Music & audio", 1)
+        val VIDEO = AppCategory("VIDEO", "Video", 2)
+        val IMAGE = AppCategory("IMAGE", "Photo", 3)
+        val SOCIAL = AppCategory("SOCIAL", "Social", 4)
+        val NEWS = AppCategory("NEWS", "News & reading", 5)
+        val SHOPPING = AppCategory("SHOPPING", "Shopping")
+        val BROWSERS = AppCategory("BROWSERS", "Browsers")
+        val MAPS = AppCategory("MAPS", "Maps & travel", 6, entertainment = false)
+        val PRODUCTIVITY = AppCategory("PRODUCTIVITY", "Productivity", 7, entertainment = false)
+        val FINANCE = AppCategory("FINANCE", "Finance", entertainment = false)
+        val FOOD = AppCategory("FOOD", "Food & delivery", entertainment = false)
+        val HEALTH = AppCategory("HEALTH", "Health & fitness", entertainment = false)
+        val EDUCATION = AppCategory("EDUCATION", "Education", entertainment = false)
+        val COMMUNICATION = AppCategory("COMMUNICATION", "Communication", entertainment = false)
+        val UTILITIES = AppCategory("UTILITIES", "Utilities & system", 8, entertainment = false)
+
+        val builtIn = listOf(
+            GAMES, AUDIO, VIDEO, IMAGE, SOCIAL, NEWS, SHOPPING, BROWSERS,
+            MAPS, PRODUCTIVITY, FINANCE, FOOD, HEALTH, EDUCATION, COMMUNICATION, UTILITIES,
+        )
+
+        fun fromAndroid(value: Int): AppCategory? = builtIn.firstOrNull { it.androidValue == value }
+
+        fun custom(name: String): AppCategory = AppCategory(CUSTOM_PREFIX + name, name)
+
+        fun fromId(id: String): AppCategory? =
+            builtIn.firstOrNull { it.id == id } ?: id.takeIf { it.startsWith(CUSTOM_PREFIX) }?.let { custom(it.removePrefix(CUSTOM_PREFIX)) }
     }
 }
+
+private const val CUSTOM_PREFIX = "custom:"
+const val MAX_CATEGORY_NAME = 24
 
 data class InstalledApp(val packageName: String, val category: AppCategory?)
 
@@ -31,10 +48,43 @@ data class Entertainment(
     val neverBlocked: Set<String> = emptySet(),
     val categoryOverrides: Map<String, AppCategory> = emptyMap(),
     val sites: Set<String> = emptySet(),
+    val customCategories: Set<String> = emptySet(),
+    val removedCategories: Set<String> = emptySet(),
 )
 
 fun categoryOf(app: InstalledApp, entertainment: Entertainment): AppCategory? =
-    entertainment.categoryOverrides[app.packageName] ?: app.category
+    (entertainment.categoryOverrides[app.packageName] ?: app.category)?.takeIf { it.id !in entertainment.removedCategories }
+
+fun categoriesOf(entertainment: Entertainment): List<AppCategory> =
+    entertainment.customCategories.sortedBy { it.lowercase() }.map(AppCategory::custom) +
+        AppCategory.builtIn.filter { it.id !in entertainment.removedCategories }
+
+fun categoryNameError(entertainment: Entertainment, name: String): String? {
+    val trimmed = name.trim()
+    return when {
+        trimmed.isEmpty() -> "Enter a name."
+        trimmed.length > MAX_CATEGORY_NAME -> "Keep it under ${MAX_CATEGORY_NAME + 1} letters."
+        categoriesOf(entertainment).any { it.label.equals(trimmed, ignoreCase = true) } -> "That category already exists."
+        else -> null
+    }
+}
+
+fun addCategory(entertainment: Entertainment, name: String): Entertainment {
+    val trimmed = name.trim()
+    val removed = AppCategory.builtIn.firstOrNull { it.id in entertainment.removedCategories && it.label.equals(trimmed, ignoreCase = true) }
+    return if (removed != null) entertainment.copy(removedCategories = entertainment.removedCategories - removed.id)
+    else entertainment.copy(customCategories = entertainment.customCategories + trimmed)
+}
+
+fun deleteCategory(entertainment: Entertainment, category: AppCategory): Entertainment {
+    val custom = category.id.startsWith("custom:")
+    return entertainment.copy(
+        categories = entertainment.categories - category,
+        categoryOverrides = entertainment.categoryOverrides.filterValues { it != category },
+        customCategories = if (custom) entertainment.customCategories - category.label else entertainment.customCategories,
+        removedCategories = if (custom) entertainment.removedCategories else entertainment.removedCategories + category.id,
+    )
+}
 
 const val MIN_SESSION_MINUTES = 5
 const val MAX_SESSION_MINUTES = 240
