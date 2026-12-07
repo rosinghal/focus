@@ -155,7 +155,9 @@ class EntertainmentTest {
         assertNull(categoryNameError(base, "Doomscroll"))
         val added = addCategory(base, " Doomscroll ")
         assertEquals("That category already exists.", categoryNameError(added, "doomscroll"))
-        assertEquals("Doomscroll", categoriesOf(added).first().label)
+        val labels = categoriesOf(added).map { it.label }
+        assertEquals(labels.sortedBy { it.lowercase() }, labels)
+        assertTrue("Doomscroll" in labels)
     }
 
     @Test

@@ -56,8 +56,8 @@ fun categoryOf(app: InstalledApp, entertainment: Entertainment): AppCategory? =
     (entertainment.categoryOverrides[app.packageName] ?: app.category)?.takeIf { it.id !in entertainment.removedCategories }
 
 fun categoriesOf(entertainment: Entertainment): List<AppCategory> =
-    entertainment.customCategories.sortedBy { it.lowercase() }.map(AppCategory::custom) +
-        AppCategory.builtIn.filter { it.id !in entertainment.removedCategories }
+    (entertainment.customCategories.map(AppCategory::custom) + AppCategory.builtIn.filter { it.id !in entertainment.removedCategories })
+        .sortedBy { it.label.lowercase() }
 
 fun categoryNameError(entertainment: Entertainment, name: String): String? {
     val trimmed = name.trim()
