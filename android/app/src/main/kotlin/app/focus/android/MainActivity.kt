@@ -476,7 +476,7 @@ fun SettingsScreen(
         val shown = candidates.map { it.first }.toSet() - hiddenFromHome
         AppPicker("Shown on the sleep screen", candidates, shown, { hiddenFromHome = candidates.map { it.first }.toSet() - it }) { pickingHome = false }
     }
-    if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
+    if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { hiddenFromHome = hiddenFromHome + (it - extraAllowed); extraAllowed = it }) { pickingAllowed = false }
 }
 
 @Composable

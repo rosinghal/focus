@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.43.1] - 2026-12-07
+
+### Changed
+
+- Android: an app newly added to Always allowed apps stays off the sleep screen until you tick it under Apps on the
+  sleep screen.
+
 ## [1.43.0] - 2026-12-07
 
 ### Added
