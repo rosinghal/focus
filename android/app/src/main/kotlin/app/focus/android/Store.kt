@@ -31,6 +31,7 @@ fun loadConfig(context: Context): Config {
             }.toMap(),
         ),
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
+        hiddenFromHome = p.getStringSet("hiddenFromHome", emptySet()).orEmpty(),
         setupDone = p.getBoolean("setupDone", false) || p.getString("passcodeHash", null) != null,
     )
 }
@@ -46,6 +47,7 @@ fun saveConfig(context: Context, config: Config) {
         .putStringSet("sites", config.entertainment.sites)
         .putStringSet("categoryOverrides", config.entertainment.categoryOverrides.map { (pkg, category) -> "$pkg=${category.name}" }.toSet())
         .putStringSet("extraAllowed", config.extraAllowed)
+        .putStringSet("hiddenFromHome", config.hiddenFromHome)
         .remove("passcodeSalt")
         .remove("passcodeHash")
         .apply()

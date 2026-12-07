@@ -131,6 +131,7 @@ class MainActivity : ComponentActivity() {
             schedule = form.schedule,
             entertainment = form.entertainment,
             extraAllowed = form.extraAllowed,
+            hiddenFromHome = form.hiddenFromHome,
             setupDone = true,
         )
         fun persist() {
@@ -150,6 +151,7 @@ data class Form(
     val schedule: Schedule,
     val entertainment: Entertainment,
     val extraAllowed: Set<String>,
+    val hiddenFromHome: Set<String>,
 )
 
 @Composable
@@ -174,6 +176,8 @@ fun SettingsScreen(
     var end by remember { mutableStateOf(saved.schedule.end) }
     var entertainment by remember { mutableStateOf(saved.entertainment) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
+    var hiddenFromHome by remember { mutableStateOf(saved.hiddenFromHome) }
+    var pickingHome by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val appMs = remember(installed) { appUsage(context) }
     val siteMs = remember(installed) { siteUsage(loadSiteUsage(context), System.currentTimeMillis()) }
@@ -215,6 +219,9 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = { pickingAllowed = true }, shape = MaterialTheme.shapes.medium) {
                     Text("Also always allow (${extraAllowed.size})")
+                }
+                OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium) {
+                    Text("Shown on sleep screen")
                 }
             }
 
@@ -341,7 +348,7 @@ fun SettingsScreen(
                 errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (status.isNotEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                 BigButton("Save", {
-                    onSave(Form(Schedule(start, end), entertainment, extraAllowed)) { result ->
+                    onSave(Form(Schedule(start, end), entertainment, extraAllowed, hiddenFromHome)) { result ->
                         errors = result
                         status = if (result.isEmpty()) "Saved" else ""
                     }
@@ -350,6 +357,11 @@ fun SettingsScreen(
         }
     }
 
+    if (pickingHome) {
+        val candidates = remember(installed, extraAllowed) { sleepHomeApps(context, extraAllowed).map { it.packageName to it.label } }
+        val shown = candidates.map { it.first }.toSet() - hiddenFromHome
+        AppPicker("Shown on the sleep screen", candidates, shown, { hiddenFromHome = candidates.map { it.first }.toSet() - it }) { pickingHome = false }
+    }
     if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
 }
 

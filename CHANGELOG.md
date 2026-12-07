@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.38.1] - 2026-12-07
+
+### Added
+
+- Android: **Shown on sleep screen** in settings picks which always-allowed apps are listed on the sleep-hours home.
+  Hidden apps stay allowed; they just aren't listed.
+
 ## [1.38.0] - 2026-12-07
 
 ### Added

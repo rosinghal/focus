@@ -88,7 +88,7 @@ class LockActivity : ComponentActivity() {
     @Composable
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
-        val allowedApps = remember { sleepHomeApps(this, config.extraAllowed) }
+        val allowedApps = remember { sleepHomeApps(this, config.extraAllowed, config.hiddenFromHome) }
         val defaults = remember {
             defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }
         }

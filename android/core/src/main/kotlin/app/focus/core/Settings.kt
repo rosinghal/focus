@@ -4,6 +4,7 @@ data class Config(
     val schedule: Schedule = Schedule(),
     val entertainment: Entertainment = Entertainment(),
     val extraAllowed: Set<String> = emptySet(),
+    val hiddenFromHome: Set<String> = emptySet(),
     val setupDone: Boolean = false,
 )
 
