@@ -5,6 +5,9 @@ const val DAY_HOURS = 24
 
 data class UsageEvent(val packageName: String, val resumed: Boolean, val timeMs: Long)
 
+fun visibleAfter(visible: Set<String>, activity: String, resumed: Boolean): Set<String> =
+    if (resumed) visible + activity else visible - activity
+
 fun foregroundMs(events: List<UsageEvent>, nowMs: Long): Map<String, Long> {
     val openSince = mutableMapOf<String, Long>()
     val total = mutableMapOf<String, Long>()

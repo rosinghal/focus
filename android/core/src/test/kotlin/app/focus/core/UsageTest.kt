@@ -50,4 +50,11 @@ class UsageTest {
         assertEquals(mapOf("youtube.com" to 90_000L, "reddit.com" to 10_000L), siteUsage(buckets, now))
         assertEquals(3, buckets.size)
     }
+
+    @Test
+    fun `split screen keeps both apps visible until each pauses`() {
+        val both = visibleAfter(visibleAfter(emptySet(), "a/A", true), "b/B", true)
+        assertEquals(setOf("a/A", "b/B"), both)
+        assertEquals(setOf("b/B"), visibleAfter(both, "a/A", false))
+    }
 }

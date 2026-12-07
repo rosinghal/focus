@@ -39,7 +39,7 @@ private const val TICK_MS = 250L
 private const val RELAUNCH_GAP_MS = 1500L
 private const val CACHE_MS = 30_000L
 private const val BEAT_MS = 30_000L
-private const val INITIAL_LOOKBACK_MS = 60 * 60_000L
+private const val INITIAL_LOOKBACK_MS = 6 * 60 * 60_000L
 private const val ACTION_END = "app.focus.android.END_SESSION"
 private const val ACTION_LOCK = "app.focus.android.LOCK_NOW"
 
@@ -54,6 +54,7 @@ class EnforcementService : Service() {
     private var sessionExempt: Set<String> = emptySet()
     private var cachedAt = 0L
     private var current: String? = null
+    private var visible: Set<String> = emptySet()
     private var lastQueryAt = 0L
     private var lastLaunchAt = 0L
     private var shownBanner: Banner? = null
@@ -121,12 +122,19 @@ class EnforcementService : Service() {
     private fun trackForeground(now: Long) {
         val from = if (lastQueryAt == 0L) now - INITIAL_LOOKBACK_MS else lastQueryAt - TICK_MS
         lastQueryAt = now
-        val found = foregroundApp(this, from, now) ?: return
+        val scan = foregroundApp(this, from, now, visible)
+        visible = scan.visible
+        val found = scan.latest ?: return
         val isOwnSettings = found.packageName == packageName && !found.className.endsWith("LockActivity")
         val next = if (isOwnSettings) "$packageName/ui" else found.packageName
         if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
         current = next
     }
+
+    private fun visiblePackages(): List<String> = visible.map { activity ->
+        val pkg = activity.substringBefore('/')
+        if (pkg == packageName && !activity.endsWith("LockActivity")) "$pkg/ui" else pkg
+    }.distinct()
 
     private fun enforce() {
         val now = System.currentTimeMillis()
@@ -152,9 +160,11 @@ class EnforcementService : Service() {
         ensureAnchor()
         refreshCache(config, now)
         trackForeground(now)
-        val foreground = current ?: return
+        val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockRequired(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config))
+        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, allowed) else appVerdict(pkg, blocked, allowed, sessionExempt, now, sessionUntil) != Verdict.ALLOW
+        val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = appVerdict(foreground, blocked, allowed, sessionExempt, now, sessionUntil)
         val covered = if (lockNeeded) lockCovers(foreground, allowed) else verdict != Verdict.ALLOW
         val decision = "fg=$foreground lock=$lockNeeded inBlocked=${foreground in blocked} inAllowed=${foreground in allowed} session=${isSessionActive(now, sessionUntil)} covered=$covered verdict=$verdict"

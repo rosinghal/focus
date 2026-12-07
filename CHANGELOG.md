@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.38.2] - 2026-12-07
+
+### Fixed
+
+- Android: split screen and floating windows no longer get around the lock or Entertainment mode. The lock and offer
+  screens refuse multi-window, and Focus now covers any app still visible beside another, not only the last one
+  opened. Tested only on a small emulator, not on OnePlus floating windows.
+
 ## [1.38.1] - 2026-12-07
 
 ### Added

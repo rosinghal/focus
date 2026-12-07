@@ -51,16 +51,26 @@ fun hasOverlayAccess(context: Context): Boolean = Settings.canDrawOverlays(conte
 
 data class Foreground(val packageName: String, val className: String)
 
-fun foregroundApp(context: Context, fromMs: Long, nowMs: Long): Foreground? {
+data class ForegroundScan(val latest: Foreground?, val visible: Set<String>)
+
+fun foregroundApp(context: Context, fromMs: Long, nowMs: Long, visible: Set<String>): ForegroundScan {
     val usage = context.getSystemService(UsageStatsManager::class.java)
     val events = usage.queryEvents(fromMs, nowMs)
     val event = UsageEvents.Event()
     var latest: Foreground? = null
+    var seen = visible
     while (events.hasNextEvent()) {
         events.getNextEvent(event)
-        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) latest = Foreground(event.packageName, event.className.orEmpty())
+        val activity = "${event.packageName}/${event.className.orEmpty()}"
+        when (event.eventType) {
+            UsageEvents.Event.ACTIVITY_RESUMED -> {
+                latest = Foreground(event.packageName, event.className.orEmpty())
+                seen = app.focus.core.visibleAfter(seen, activity, true)
+            }
+            UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> seen = app.focus.core.visibleAfter(seen, activity, false)
+        }
     }
-    return latest
+    return ForegroundScan(latest, seen)
 }
 
 private val ESSENTIAL_PACKAGES = setOf(

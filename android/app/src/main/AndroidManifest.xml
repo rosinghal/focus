@@ -25,11 +25,13 @@
 
         <activity
             android:name=".BlockActivity"
+            android:resizeableActivity="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask" />
 
         <activity
             android:name=".LockActivity"
+            android:resizeableActivity="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:showWhenLocked="true" />
