@@ -213,27 +213,18 @@ fun SettingsScreen(
                 }
             }
 
-            ReportCard(saved.schedule, appMs, siteMs, labels)
-
             Section("Sleep hours", "Everything is covered by a lock screen except essential apps like Phone and Messages.") {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TimeField("Starts", start, { start = it }, Modifier.weight(1f))
                     TimeField("Ends", end, { end = it }, Modifier.weight(1f))
                 }
-                OutlinedButton(onClick = { pickingAllowed = true }, shape = MaterialTheme.shapes.medium) {
-                    Text("Also always allow (${extraAllowed.size})")
-                }
+                LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials") { pickingAllowed = true }
+                LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
                 if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
-                    OutlinedButton(
-                        onClick = {
-                            savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
-                            context.startActivity(Intent(context, LockActivity::class.java))
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                    ) { Text("Preview sleep screen (5 min)") }
-                }
-                OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium) {
-                    Text("Shown on sleep screen")
+                    LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
+                        savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
+                        context.startActivity(Intent(context, LockActivity::class.java))
+                    }
                 }
             }
 
@@ -334,6 +325,8 @@ fun SettingsScreen(
                     Button(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
                 }
             }
+
+            ReportCard(saved.schedule, appMs, siteMs, labels)
 
             Section(
                 "Phone lock",
@@ -507,5 +500,19 @@ private fun AppCategoryRow(
             if (usageMs >= 60_000) Text("${usageLabel(usageMs)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         CategoryMenu(if (category == null) "Assign" else "Move", filled = false, onChoose = onAssign)
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

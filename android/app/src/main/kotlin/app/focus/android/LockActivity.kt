@@ -158,7 +158,9 @@ class LockActivity : ComponentActivity() {
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 Text(clock.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                val previewLeft = loadPreviewUntil(this@LockActivity) - nowMs
+                val previewing = isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))
+                Text(if (previewing) "Preview ends in ${formatCountdown(previewLeft)}" else "$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
 
                 if (home) {
                     val total = (toMinutes(config.schedule.end) - toMinutes(config.schedule.start) + MINUTES_PER_DAY) % MINUTES_PER_DAY

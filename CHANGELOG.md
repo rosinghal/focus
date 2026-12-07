@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.39.1] - 2026-12-07
+
+### Changed
+
+- Android settings: the three buttons under Sleep hours are now tappable rows with a short description, and the
+  nights and today report moved below Websites so the core settings come first.
+- Android: the preview shows a countdown ("Preview ends in 4:59") instead of the time left until 08:00.
+
 ## [1.39.0] - 2026-12-07
 
 ### Added
