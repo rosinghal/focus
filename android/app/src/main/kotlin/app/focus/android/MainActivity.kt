@@ -1,6 +1,11 @@
 package app.focus.android
 
 import android.Manifest
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
 import java.time.LocalDateTime
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Box
@@ -195,17 +200,25 @@ fun SettingsScreen(
     val essential = remember(installed) { essentialApps(context) }
     val blockingNow = blockedPackages(installed, entertainment, essential + extraAllowed).size
 
+    var tab by rememberSaveable { mutableStateOf(0) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(tab) { scroll.scrollTo(0) }
+
     Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            val active = permissionsOk && saved.setupDone
+            StatusPill(if (active) "Protection on" else "Setup needed", active)
+        }
+        ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
+            listOf("Sleep", "Entertainment", "Report", "Help").forEachIndexed { index, title ->
+                Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
+            }
+        }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                val active = permissionsOk && saved.setupDone
-                StatusPill(if (active) "Protection on" else "Setup needed", active)
-            }
-
             if (!permissionsOk) {
                 Section("Finish setup", "Focus needs these two permissions to see and cover apps.") {
                     PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
@@ -213,137 +226,147 @@ fun SettingsScreen(
                 }
             }
 
-            Section("Sleep hours", "Everything is covered by a lock screen except essential apps like Phone and Messages.") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TimeField("Starts", start, { start = it }, Modifier.weight(1f))
-                    TimeField("Ends", end, { end = it }, Modifier.weight(1f))
-                }
-                LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials") { pickingAllowed = true }
-                LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
-                if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
-                    LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
-                        savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
-                        context.startActivity(Intent(context, LockActivity::class.java))
+            when (tab) {
+                0 -> {
+                Section("Sleep hours", "Everything is covered by a lock screen except essential apps like Phone and Messages.") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TimeField("Starts", start, { start = it }, Modifier.weight(1f))
+                        TimeField("Ends", end, { end = it }, Modifier.weight(1f))
+                    }
+                    LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials") { pickingAllowed = true }
+                    LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
+                    if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
+                        LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
+                            savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
+                            context.startActivity(Intent(context, LockActivity::class.java))
+                        }
                     }
                 }
-            }
 
-            Section("Entertainment mode", "Ticked apps ask how long you want before they open. While it is on, nothing else does. A category switch ticks all its apps.") {
-                Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search apps") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val searching = query.isNotBlank()
-                (AppCategory.entries + null).forEach { category ->
-                    val inGroup = installed
-                        .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
-                        .sortedWith(compareByDescending<InstalledApp> { appMs[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
-                    val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
-                    else category.entertainment || inGroup.isNotEmpty() || category in entertainment.categories
-                    if (visible) {
-                        val key = category?.name ?: "none"
-                        CategoryGroup(
-                            category = category,
-                            apps = inGroup,
-                            usage = appMs,
-                            installed = installed,
-                            labels = labels,
-                            entertainment = entertainment,
-                            open = searching || key in expanded,
-                            onToggleOpen = { expanded = if (key in expanded) expanded - key else expanded + key },
-                            onCategoryBlocked = { on -> category?.let { entertainment = setCategoryBlocked(entertainment, it, on, installed) } },
-                            onAppsBlocked = { list, on -> entertainment = setAppsBlocked(entertainment, list, on) },
-                            onAssign = { pkg, to -> entertainment = entertainment.copy(categoryOverrides = assignCategory(entertainment.categoryOverrides, listOf(pkg), to)) },
-                        )
+                Section(
+                    "Phone lock",
+                    "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting Entertainment mode, changing these settings and unlocking once a night.",
+                ) {
+                    if (authOk) {
+                        StatusPill("Phone lock ready", true)
+                    } else {
+                        Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
+                        Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                     }
                 }
-            }
 
-            Section("Websites", "Sites held back behind Entertainment mode, like youtube.com. Subdomains are included.") {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                }
+                1 -> {
+                Section("Entertainment mode", "Ticked apps ask how long you want before they open. While it is on, nothing else does. A category switch ticks all its apps.") {
+                    Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
-                        value = siteInput,
-                        onValueChange = { siteInput = it; siteError = "" },
-                        label = { Text("youtube.com") },
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Search apps") },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(onClick = {
-                        val site = normalizeSite(siteInput)
-                        if (site == null) siteError = "Enter a site like youtube.com"
-                        else {
-                            entertainment = entertainment.copy(sites = entertainment.sites + site)
-                            siteInput = ""
+                    val searching = query.isNotBlank()
+                    (AppCategory.entries + null).forEach { category ->
+                        val inGroup = installed
+                            .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
+                            .sortedWith(compareByDescending<InstalledApp> { appMs[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
+                        val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
+                        else category.entertainment || inGroup.isNotEmpty() || category in entertainment.categories
+                        if (visible) {
+                            val key = category?.name ?: "none"
+                            CategoryGroup(
+                                category = category,
+                                apps = inGroup,
+                                usage = appMs,
+                                installed = installed,
+                                labels = labels,
+                                entertainment = entertainment,
+                                open = searching || key in expanded,
+                                onToggleOpen = { expanded = if (key in expanded) expanded - key else expanded + key },
+                                onCategoryBlocked = { on -> category?.let { entertainment = setCategoryBlocked(entertainment, it, on, installed) } },
+                                onAppsBlocked = { list, on -> entertainment = setAppsBlocked(entertainment, list, on) },
+                                onAssign = { pkg, to -> entertainment = entertainment.copy(categoryOverrides = assignCategory(entertainment.categoryOverrides, listOf(pkg), to)) },
+                            )
                         }
-                    }, shape = MaterialTheme.shapes.medium) { Text("Add") }
-                }
-                if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                entertainment.sites.sortedByDescending { siteMs[it] ?: 0L }.forEach { site ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(site, style = MaterialTheme.typography.bodyLarge)
-                            siteMs[site]?.let { Text("${usageLabel(it)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                        TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites - site) }) { Text("Remove") }
                     }
                 }
-                val recent = siteMs.filterKeys { site -> entertainment.sites.none { siteMatches(site, setOf(it)) } }.entries.sortedByDescending { it.value }.take(8)
-                Text("Recently used (24h)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (recent.isEmpty()) {
-                    Text(
-                        if (watcherOn) "Nothing yet. Sites you open in Chrome will show up here."
-                        else "Turn on website blocking below, then sites you open in Chrome will show up here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    recent.forEach { (site, ms) ->
+
+                Section("Websites", "Sites held back behind Entertainment mode, like youtube.com. Subdomains are included.") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = siteInput,
+                            onValueChange = { siteInput = it; siteError = "" },
+                            label = { Text("youtube.com") },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(onClick = {
+                            val site = normalizeSite(siteInput)
+                            if (site == null) siteError = "Enter a site like youtube.com"
+                            else {
+                                entertainment = entertainment.copy(sites = entertainment.sites + site)
+                                siteInput = ""
+                            }
+                        }, shape = MaterialTheme.shapes.medium) { Text("Add") }
+                    }
+                    if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    entertainment.sites.sortedByDescending { siteMs[it] ?: 0L }.forEach { site ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(site, style = MaterialTheme.typography.bodyLarge)
-                                Text("${usageLabel(ms)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                siteMs[site]?.let { Text("${usageLabel(it)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
-                            TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites + site) }) { Text("Block") }
+                            TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites - site) }) { Text("Remove") }
                         }
                     }
+                    val recent = siteMs.filterKeys { site -> entertainment.sites.none { siteMatches(site, setOf(it)) } }.entries.sortedByDescending { it.value }.take(8)
+                    Text("Recently used (24h)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (recent.isEmpty()) {
+                        Text(
+                            if (watcherOn) "Nothing yet. Sites you open in Chrome will show up here."
+                            else "Turn on website blocking below, then sites you open in Chrome will show up here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        recent.forEach { (site, ms) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(site, style = MaterialTheme.typography.bodyLarge)
+                                    Text("${usageLabel(ms)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites + site) }) { Text("Block") }
+                            }
+                        }
+                    }
+                    if (watcherOn) {
+                        StatusPill("Website blocking on", true)
+                    } else if (entertainment.sites.isNotEmpty()) {
+                        Text(
+                            "Turn on Focus under Accessibility so it can see the address bar of your browser. It reads nothing else. " +
+                                "If Android says the setting is restricted, open Focus's App info, tap the three dots and choose Allow restricted settings.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
+                    }
                 }
-                if (watcherOn) {
-                    StatusPill("Website blocking on", true)
-                } else if (entertainment.sites.isNotEmpty()) {
-                    Text(
-                        "Turn on Focus under Accessibility so it can see the address bar of your browser. It reads nothing else. " +
-                            "If Android says the setting is restricted, open Focus's App info, tap the three dots and choose Allow restricted settings.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
+
                 }
-            }
+                2 -> {
+                ReportCard(saved.schedule, appMs, siteMs, labels)
 
-            ReportCard(saved.schedule, appMs, siteMs, labels)
-
-            Section(
-                "Phone lock",
-                "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting Entertainment mode, changing these settings and unlocking once a night.",
-            ) {
-                if (authOk) {
-                    StatusPill("Phone lock ready", true)
-                } else {
-                    Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
-                    Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                 }
-            }
-
-            Section("Troubleshooting") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onCopyLog, shape = MaterialTheme.shapes.medium) { Text("Copy log") }
-                    OutlinedButton(onClick = onClearLog, shape = MaterialTheme.shapes.medium) { Text("Clear log") }
+                else -> {
+                Section("Troubleshooting") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = onCopyLog, shape = MaterialTheme.shapes.medium) { Text("Copy log") }
+                        OutlinedButton(onClick = onClearLog, shape = MaterialTheme.shapes.medium) { Text("Clear log") }
+                    }
+                }
                 }
             }
         }
@@ -406,10 +429,25 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
         confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
         title = { Text(title) },
         text = {
+            var query by remember { mutableStateOf("") }
             val missing = (selected - apps.map { it.first }.toSet()).map { it to "$it (not installed)" }
-            LazyColumn {
-                items(apps + missing) { (pkg, label) ->
-                    ToggleRow(label, null, pkg in selected) { onChange(if (it) selected + pkg else selected - pkg) }
+            val shown = (apps + missing).filter { it.second.contains(query.trim(), ignoreCase = true) }
+            Column {
+                if (apps.size > 6) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Search apps") },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    )
+                }
+                LazyColumn {
+                    items(shown) { (pkg, label) ->
+                        ToggleRow(label, null, pkg in selected) { onChange(if (it) selected + pkg else selected - pkg) }
+                    }
+                    if (shown.isEmpty()) item { Text("No apps match.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
         },

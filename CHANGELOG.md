@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.40.0] - 2026-12-07
+
+### Added
+
+- Android: search in the app lists of **Always allowed apps** and **Apps on the sleep screen**.
+
+### Changed
+
+- Android settings are split into tabs: Sleep (hours, app lists, preview, phone lock), Entertainment (apps and
+  websites), Report (nights and today) and Help (log). The Save bar stays visible on every tab.
+
 ## [1.39.1] - 2026-12-07
 
 ### Changed
