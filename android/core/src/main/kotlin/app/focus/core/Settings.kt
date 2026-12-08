@@ -7,6 +7,7 @@ data class Config(
     val sleep: Entertainment = Entertainment(),
     val homeApps: Set<String> = emptySet(),
     val homeNames: Map<String, String> = emptyMap(),
+    val showMessages: Boolean = true,
     val setupDone: Boolean = false,
 )
 

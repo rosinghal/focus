@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
             sleep = form.sleep,
             homeApps = form.homeApps,
             homeNames = form.homeNames,
+            showMessages = form.showMessages,
             setupDone = true,
         )
         fun persist() {
@@ -185,6 +186,7 @@ data class Form(
     val sleep: Entertainment,
     val homeApps: Set<String>,
     val homeNames: Map<String, String>,
+    val showMessages: Boolean,
 )
 
 @Composable
@@ -213,6 +215,7 @@ fun SettingsScreen(
     var sleepExpanded by remember { mutableStateOf(emptySet<String>()) }
     var homeApps by remember { mutableStateOf(saved.homeApps) }
     var homeNames by remember { mutableStateOf(saved.homeNames) }
+    var showMessages by remember { mutableStateOf(saved.showMessages) }
     var pickingHome by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
@@ -226,9 +229,9 @@ fun SettingsScreen(
     var errors by remember { mutableStateOf(emptyList<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames)) }
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages)) }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
-    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames)
+    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames, showMessages)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
@@ -276,6 +279,7 @@ fun SettingsScreen(
                         TimeField("Starts", start, { start = it }, Modifier.weight(1f))
                         TimeField("Ends", end, { end = it }, Modifier.weight(1f))
                     }
+                    ToggleRow("Messages on the sleep screen", "Shortcut next to Phone and Camera", showMessages) { showMessages = it }
                     LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
                     if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
                         LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
@@ -527,7 +531,19 @@ private fun HomeAppsDialog(
         confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
         title = { Text("Shown on the sleep screen") },
         text = {
-            val rows = apps.map { (pkg, label) -> Triple(pkg, label, names[pkg] ?: label) }.sortedBy { it.third.lowercase() }
+            var query by remember { mutableStateOf("") }
+            val rows = apps.map { (pkg, label) -> Triple(pkg, label, names[pkg] ?: label) }
+                .filter { it.third.contains(query.trim(), ignoreCase = true) || it.second.contains(query.trim(), ignoreCase = true) }
+                .sortedBy { it.third.lowercase() }
+            Column {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search apps") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
             LazyColumn {
                 items(rows) { (pkg, label, name) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -537,7 +553,8 @@ private fun HomeAppsDialog(
                         TextButton(onClick = { renaming = pkg to name }) { Text("Rename") }
                     }
                 }
-                if (rows.isEmpty()) item { Text("No apps to show.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (rows.isEmpty()) item { Text("No apps match.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             }
         },
     )

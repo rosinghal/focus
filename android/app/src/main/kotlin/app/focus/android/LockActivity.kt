@@ -186,7 +186,9 @@ class LockActivity : ComponentActivity() {
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DockButton("Phone", DockIcon.PHONE, Modifier.weight(1f)) { openDefault(DefaultAction.PHONE, defaults.phone) }
-                        DockButton("Messages", DockIcon.MESSAGES, Modifier.weight(1f)) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
+                        if (config.showMessages) {
+                            DockButton("Messages", DockIcon.MESSAGES, Modifier.weight(1f)) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
+                        }
                         if (defaults.camera != null) {
                             DockButton("Camera", DockIcon.CAMERA, Modifier.weight(1f)) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }

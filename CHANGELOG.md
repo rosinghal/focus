@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.47.0] - 2026-12-08
+
+### Added
+
+- Android: the Messages shortcut on the sleep screen can be turned off in Sleep settings.
+- Android: search in the list of apps shown on the sleep screen.
+
 ## [1.46.2] - 2026-12-08
 
 ### Changed
