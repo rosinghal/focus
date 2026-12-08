@@ -42,6 +42,10 @@ class FocusVpnService : VpnService() {
     private var browsers = emptySet<String>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!loadConfig(this).websiteBlocking) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (tunnel == null) open()
         return START_STICKY
     }
