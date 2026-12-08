@@ -263,6 +263,12 @@ fun SettingsScreen(
                 }
             }
 
+            if (!authOk && tab != 3) {
+                Section("Phone lock needed", "Focus confirms changes with your phone's screen lock or fingerprint, and this phone has none.") {
+                    Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
+                }
+            }
+
             when (tab) {
                 0 -> {
                 Section("Sleep hours", "Blocked apps are covered by a lock screen. Essential apps like Phone and Messages are never blocked.") {
@@ -294,18 +300,6 @@ fun SettingsScreen(
                         onNewCategory = { creatingCategory = true },
                         onDelete = { deleting = it },
                     )
-                }
-
-                Section(
-                    "Phone lock",
-                    "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting Entertainment mode, changing these settings and unlocking once a night.",
-                ) {
-                    if (authOk) {
-                        StatusPill("Phone lock ready", true)
-                    } else {
-                        Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
-                        Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
-                    }
                 }
 
                 }
@@ -380,6 +374,18 @@ fun SettingsScreen(
 
                 }
                 else -> {
+                Section(
+                    "Phone lock",
+                    "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting Entertainment mode, changing settings and unlocking once a night.",
+                ) {
+                    if (authOk) {
+                        StatusPill("Phone lock ready", true)
+                    } else {
+                        Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
+                        Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
+                    }
+                }
+
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

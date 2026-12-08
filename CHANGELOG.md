@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.46.2] - 2026-12-08
+
+### Changed
+
+- Android: Phone lock moved from the Sleep tab to Help, since Entertainment mode uses it too. A notice with a setup
+  button shows on the other tabs while the phone has no screen lock.
+
 ## [1.46.1] - 2026-12-08
 
 ### Changed
