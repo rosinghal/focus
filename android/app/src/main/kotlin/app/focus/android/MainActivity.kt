@@ -97,9 +97,16 @@ class MainActivity : ComponentActivity() {
     private var installed by mutableStateOf(emptyList<InstalledApp>())
     private var authOk by mutableStateOf(false)
     private var siteBlockingOn by mutableStateOf(false)
+    private var blockingSwitch by mutableStateOf(true)
+
+    private fun turnOnBlocking() {
+        saveConfig(this, loadConfig(this).copy(websiteBlocking = true))
+        blockingSwitch = true
+        siteBlockingOn = true
+        FocusVpnService.start(this)
+    }
     private val vpnConsent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
-        siteBlockingOn = vpnPermitted(this)
-        if (siteBlockingOn) FocusVpnService.start(this)
+        if (vpnPermitted(this)) turnOnBlocking()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,8 +122,9 @@ class MainActivity : ComponentActivity() {
                     overlayGranted = overlayGranted,
                     authOk = authOk,
                     siteBlockingOn = siteBlockingOn,
+                    blockingSwitch = blockingSwitch,
                     onTurnOnBlocking = {
-                        VpnService.prepare(this)?.let { vpnConsent.launch(it) } ?: run { FocusVpnService.start(this); siteBlockingOn = true }
+                        VpnService.prepare(this)?.let { vpnConsent.launch(it) } ?: turnOnBlocking()
                     },
                     onSetupLock = {
                         startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, PHONE_LOCK))
@@ -142,6 +150,7 @@ class MainActivity : ComponentActivity() {
         installed = launchableApps(this)
         authOk = authAvailable(this)
         siteBlockingOn = vpnPermitted(this)
+        blockingSwitch = loadConfig(this).websiteBlocking
         EnforcementService.start(this)
     }
 
@@ -197,6 +206,7 @@ fun SettingsScreen(
     overlayGranted: Boolean,
     authOk: Boolean,
     siteBlockingOn: Boolean,
+    blockingSwitch: Boolean,
     onSetupLock: () -> Unit,
     onTurnOnBlocking: () -> Unit,
     onCopyLog: () -> Unit,
@@ -233,6 +243,10 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages, saved.websiteBlocking)) }
+    LaunchedEffect(blockingSwitch) {
+        websiteBlocking = blockingSwitch
+        baseline = baseline.copy(websiteBlocking = blockingSwitch)
+    }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
     val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking)
     var pickingAllowed by remember { mutableStateOf(false) }

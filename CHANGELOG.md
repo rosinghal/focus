@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.48.7] - 2026-12-08
+
+### Fixed
+
+- Android: the Website blocking switch follows the VPN when you disconnect it in Android settings, and turning it on
+  with the button works again after the VPN permission was removed.
+
 ## [1.48.6] - 2026-12-08
 
 ### Fixed
