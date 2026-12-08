@@ -126,14 +126,14 @@ fun launcherPackage(context: Context): String? {
 
 data class SleepApp(val packageName: String, val label: String)
 
-fun sleepHomeApps(context: Context, sleepBlocked: Set<String>, hidden: Set<String> = emptySet()): List<SleepApp> {
+fun sleepHomeApps(context: Context, sleepBlocked: Set<String>, shown: Set<String>, names: Map<String, String>): List<SleepApp> {
     val pm = context.packageManager
     val shortcuts = defaultApps(context).all()
     val essential = essentialApps(context)
     return launchableApps(context)
         .map { it.packageName }
-        .filter { (it !in sleepBlocked || it in essential) && it !in shortcuts && it !in hidden }
-        .map { SleepApp(it, appLabel(context, it)) }
+        .filter { (it !in sleepBlocked || it in essential) && it !in shortcuts && it in shown }
+        .map { SleepApp(it, names[it] ?: appLabel(context, it)) }
         .sortedBy { it.label.lowercase() }
 }
 

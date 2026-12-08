@@ -49,7 +49,10 @@ fun loadConfig(context: Context): Config {
             alwaysBlocked = p.getStringSet("sleepBlocked", emptySet()).orEmpty(),
             neverBlocked = p.getStringSet("sleepNever", emptySet()).orEmpty(),
         ),
-        hiddenFromHome = p.getStringSet("hiddenFromHome", emptySet()).orEmpty(),
+        homeApps = p.getStringSet("homeApps", emptySet()).orEmpty(),
+        homeNames = p.getStringSet("homeNames", emptySet()).orEmpty().mapNotNull { entry ->
+            entry.split("=", limit = 2).takeIf { it.size == 2 && it[1].isNotBlank() }?.let { it[0] to it[1] }
+        }.toMap(),
         setupDone = p.getBoolean("setupDone", false) || p.getString("passcodeHash", null) != null,
     )
 }
@@ -70,7 +73,9 @@ fun saveConfig(context: Context, config: Config) {
         .putStringSet("sleepCategories", config.sleep.categories.map { it.id }.toSet())
         .putStringSet("sleepBlocked", config.sleep.alwaysBlocked)
         .putStringSet("sleepNever", config.sleep.neverBlocked)
-        .putStringSet("hiddenFromHome", config.hiddenFromHome)
+        .putStringSet("homeApps", config.homeApps)
+        .putStringSet("homeNames", config.homeNames.map { (pkg, name) -> "$pkg=$name" }.toSet())
+        .remove("hiddenFromHome")
         .remove("passcodeSalt")
         .remove("passcodeHash")
         .apply()

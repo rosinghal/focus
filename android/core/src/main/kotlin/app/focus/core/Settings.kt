@@ -5,7 +5,8 @@ data class Config(
     val entertainment: Entertainment = Entertainment(),
     val extraAllowed: Set<String> = emptySet(),
     val sleep: Entertainment = Entertainment(),
-    val hiddenFromHome: Set<String> = emptySet(),
+    val homeApps: Set<String> = emptySet(),
+    val homeNames: Map<String, String> = emptyMap(),
     val setupDone: Boolean = false,
 )
 

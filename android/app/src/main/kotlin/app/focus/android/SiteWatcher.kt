@@ -96,6 +96,9 @@ class SiteWatcherService : AccessibilityService() {
         }
     }
 
+    private fun isIncognito(root: android.view.accessibility.AccessibilityNodeInfo): Boolean =
+        listOf("incognito", "private tab").any { root.findAccessibilityNodeInfosByText(it).isNotEmpty() }
+
     private fun check(count: Boolean) {
         runCatching {
             val root = rootInActiveWindow ?: return
@@ -106,7 +109,7 @@ class SiteWatcherService : AccessibilityService() {
             val url = ids.firstNotNullOfOrNull { root.findAccessibilityNodeInfosByViewId(it).firstOrNull()?.text?.toString() } ?: return
             val now = System.currentTimeMillis()
             if (count) {
-                record(url, now)
+                if (!isIncognito(root)) record(url, now)
                 lastSampleAt = now
             }
             if (sites.isEmpty()) return

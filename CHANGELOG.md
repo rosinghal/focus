@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.45.0] - 2026-12-08
+
+### Added
+
+- Android: apps on the sleep screen can be renamed, and are sorted by that name.
+
+### Changed
+
+- Android: no app is shown on the sleep screen until you turn it on (it used to show every allowed app).
+
+### Fixed
+
+- Android: sites opened in an incognito tab are no longer counted in the website usage list.
+
 ## [1.44.0] - 2026-12-08
 
 ### Changed

@@ -155,7 +155,8 @@ class MainActivity : ComponentActivity() {
             entertainment = form.entertainment,
             extraAllowed = form.extraAllowed,
             sleep = form.sleep,
-            hiddenFromHome = form.hiddenFromHome,
+            homeApps = form.homeApps,
+            homeNames = form.homeNames,
             setupDone = true,
         )
         fun persist() {
@@ -176,7 +177,8 @@ data class Form(
     val entertainment: Entertainment,
     val extraAllowed: Set<String>,
     val sleep: Entertainment,
-    val hiddenFromHome: Set<String>,
+    val homeApps: Set<String>,
+    val homeNames: Map<String, String>,
 )
 
 @Composable
@@ -203,7 +205,8 @@ fun SettingsScreen(
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var sleep by remember { mutableStateOf(saved.sleep) }
     var sleepExpanded by remember { mutableStateOf(emptySet<String>()) }
-    var hiddenFromHome by remember { mutableStateOf(saved.hiddenFromHome) }
+    var homeApps by remember { mutableStateOf(saved.homeApps) }
+    var homeNames by remember { mutableStateOf(saved.homeNames) }
     var pickingHome by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
@@ -218,9 +221,9 @@ fun SettingsScreen(
     var errors by remember { mutableStateOf(emptyList<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.hiddenFromHome)) }
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames)) }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
-    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, hiddenFromHome)
+    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
@@ -478,9 +481,12 @@ fun SettingsScreen(
         )
     }
     if (pickingHome) {
-        val candidates = remember(installed, sleep, entertainment) { sleepHomeApps(context, sleepBlockedPackages(installed, Config(entertainment = entertainment, sleep = sleep), essential)).map { it.packageName to it.label } }
-        val shown = candidates.map { it.first }.toSet() - hiddenFromHome
-        AppPicker("Shown on the sleep screen", candidates, shown, { hiddenFromHome = candidates.map { it.first }.toSet() - it }) { pickingHome = false }
+        val blocked = sleepBlockedPackages(installed, Config(entertainment = entertainment, sleep = sleep), essential)
+        val shortcuts = remember { defaultApps(context).all() }
+        val candidates = remember(installed, blocked) {
+            apps.filter { it.first !in blocked && it.first !in shortcuts && installed.any { app -> app.packageName == it.first } }
+        }
+        HomeAppsDialog(candidates, homeApps, homeNames, { homeApps = it }, { homeNames = it }) { pickingHome = false }
     }
     if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
 }
@@ -511,6 +517,53 @@ private fun TimeField(label: String, value: String, onPick: (String) -> Unit, mo
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.headlineMedium)
+    }
+}
+
+@Composable
+private fun HomeAppsDialog(
+    apps: List<Pair<String, String>>,
+    shown: Set<String>,
+    names: Map<String, String>,
+    onShown: (Set<String>) -> Unit,
+    onNames: (Map<String, String>) -> Unit,
+    onDone: () -> Unit,
+) {
+    var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
+        title = { Text("Shown on the sleep screen") },
+        text = {
+            val rows = apps.map { (pkg, label) -> Triple(pkg, label, names[pkg] ?: label) }.sortedBy { it.third.lowercase() }
+            LazyColumn {
+                items(rows) { (pkg, label, name) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            ToggleRow(name, if (name != label) label else null, pkg in shown) { onShown(if (it) shown + pkg else shown - pkg) }
+                        }
+                        TextButton(onClick = { renaming = pkg to name }) { Text("Rename") }
+                    }
+                }
+                if (rows.isEmpty()) item { Text("No apps to show.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        },
+    )
+    renaming?.let { (pkg, current) ->
+        var text by remember { mutableStateOf(current) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Name on the sleep screen") },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, shape = MaterialTheme.shapes.medium) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val label = apps.firstOrNull { it.first == pkg }?.second
+                    onNames(if (text.isBlank() || text.trim() == label) names - pkg else names + (pkg to text.trim()))
+                    renaming = null
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+        )
     }
 }
 
