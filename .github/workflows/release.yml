@@ -83,8 +83,13 @@ jobs:
           if [ -z "$KEYSTORE" ]; then echo "::warning::ANDROID_DEBUG_KEYSTORE is not set, skipping the Android APK"; exit 0; fi
           mkdir -p "$HOME/.android" dist
           echo "$KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
+          export FOCUS_KEYSTORE="$HOME/.android/debug.keystore"
           (cd android && ./gradlew :core:test :app:assembleDebug --console=plain --build-cache --parallel)
-          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/focus-$VERSION.apk"
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          want=$(keytool -list -v -keystore "$FOCUS_KEYSTORE" -storepass android -alias androiddebugkey | grep 'SHA256:' | head -1 | sed 's/.*SHA256: //' | tr -d ':' | tr 'A-F' 'a-f')
+          got=$("$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$apk" | grep 'SHA-256' | head -1 | sed 's/.*: //')
+          if [ "$want" != "$got" ]; then echo "::error::APK is signed with $got, not the phone's key $want"; exit 1; fi
+          cp "$apk" "dist/focus-$VERSION.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: apk

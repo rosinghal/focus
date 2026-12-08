@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.48.6] - 2026-12-08
+
+### Fixed
+
+- Android: release APKs are signed with the phone's key again (the Ubuntu build had signed with a fresh debug key,
+  so updates failed with a signature mismatch). CI now fails if the APK's key differs from the keystore's.
+
 ## [1.48.5] - 2026-12-08
 
 ### Changed
