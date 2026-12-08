@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
             homeApps = form.homeApps,
             homeNames = form.homeNames,
             showMessages = form.showMessages,
+            websiteBlocking = form.websiteBlocking,
             setupDone = true,
         )
         fun persist() {
@@ -187,6 +188,7 @@ data class Form(
     val homeApps: Set<String>,
     val homeNames: Map<String, String>,
     val showMessages: Boolean,
+    val websiteBlocking: Boolean,
 )
 
 @Composable
@@ -216,6 +218,7 @@ fun SettingsScreen(
     var homeApps by remember { mutableStateOf(saved.homeApps) }
     var homeNames by remember { mutableStateOf(saved.homeNames) }
     var showMessages by remember { mutableStateOf(saved.showMessages) }
+    var websiteBlocking by remember { mutableStateOf(saved.websiteBlocking) }
     var pickingHome by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
@@ -229,9 +232,9 @@ fun SettingsScreen(
     var errors by remember { mutableStateOf(emptyList<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages)) }
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages, saved.websiteBlocking)) }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
-    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames, showMessages)
+    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
@@ -356,7 +359,7 @@ fun SettingsScreen(
                         }
                     }
                     if (siteBlockingOn) {
-                        StatusPill("Website blocking on", true)
+                        ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking) { websiteBlocking = it }
                         Text(
                             "Blocks the sites by name for every app. Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
                             style = MaterialTheme.typography.bodyMedium,

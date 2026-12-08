@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.48.0] - 2026-12-08
+
+### Added
+
+- Android: a Website blocking switch in the Entertainment tab turns the VPN off and on. Saving the change needs the
+  phone lock, like any other setting.
+
 ## [1.47.1] - 2026-12-08
 
 ### Fixed

@@ -8,6 +8,7 @@ data class Config(
     val homeApps: Set<String> = emptySet(),
     val homeNames: Map<String, String> = emptyMap(),
     val showMessages: Boolean = true,
+    val websiteBlocking: Boolean = true,
     val setupDone: Boolean = false,
 )
 

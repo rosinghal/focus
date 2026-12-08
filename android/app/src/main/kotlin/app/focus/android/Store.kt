@@ -50,6 +50,7 @@ fun loadConfig(context: Context): Config {
             neverBlocked = p.getStringSet("sleepNever", emptySet()).orEmpty(),
         ),
         showMessages = p.getBoolean("showMessages", true),
+        websiteBlocking = p.getBoolean("websiteBlocking", true),
         homeApps = p.getStringSet("homeApps", emptySet()).orEmpty(),
         homeNames = p.getStringSet("homeNames", emptySet()).orEmpty().mapNotNull { entry ->
             entry.split("=", limit = 2).takeIf { it.size == 2 && it[1].isNotBlank() }?.let { it[0] to it[1] }
@@ -75,6 +76,7 @@ fun saveConfig(context: Context, config: Config) {
         .putStringSet("sleepBlocked", config.sleep.alwaysBlocked)
         .putStringSet("sleepNever", config.sleep.neverBlocked)
         .putBoolean("showMessages", config.showMessages)
+        .putBoolean("websiteBlocking", config.websiteBlocking)
         .putStringSet("homeApps", config.homeApps)
         .putStringSet("homeNames", config.homeNames.map { (pkg, name) -> "$pkg=$name" }.toSet())
         .remove("hiddenFromHome")

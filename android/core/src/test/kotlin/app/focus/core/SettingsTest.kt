@@ -53,5 +53,6 @@ class SettingsTest {
         assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = setOf(AppCategory.GAMES, AppCategory.VIDEO)))))
         assertTrue(needsApproval(base, base.copy(extraAllowed = base.extraAllowed + "com.game")))
         assertTrue(needsApproval(base, base.copy(sleep = Entertainment())))
+        assertTrue(needsApproval(base, base.copy(websiteBlocking = false)))
     }
 }

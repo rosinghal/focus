@@ -122,7 +122,7 @@ class EnforcementService : Service() {
         blocked = blockedPackages(launchableApps(this), config.entertainment, allowed)
         val launcher = launcherPackage(this)
         sleepBlocked += setOfNotNull(launcher)
-        val sites = config.entertainment.sites.isNotEmpty()
+        val sites = config.entertainment.sites.isNotEmpty() && config.websiteBlocking
         if (sites && vpnPermitted(this)) {
             if (!FocusVpnService.running) FocusVpnService.start(this)
         } else if (FocusVpnService.running) FocusVpnService.stop(this)
