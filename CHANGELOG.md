@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - CI: tests and the Android build run in parallel on Ubuntu with a Gradle cache, and the release with the APK is
-  created without waiting for macOS. DMGs are built only for minor and major versions.
+  created without waiting for macOS. DMGs are built only for minor and major versions. The package is macOS-only, so the Linux job installs with `--force`.
 
 ## [1.48.4] - 2026-12-08
 
