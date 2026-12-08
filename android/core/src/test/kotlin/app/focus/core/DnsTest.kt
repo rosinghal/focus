@@ -55,6 +55,12 @@ class DnsTest {
     }
 
     @Test
+    fun `server failure reply carries rcode 2`() {
+        val r = servfailFor(query("github.com"))!!
+        assertEquals(0x82, r[3].toInt() and 0xff)
+    }
+
+    @Test
     fun `reply swaps addresses and ports and has a valid header checksum`() {
         val raw = packet(query("a.com"))
         val parsed = parseDnsPacket(raw, raw.size)!!

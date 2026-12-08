@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.48.2] - 2026-12-08
+
+### Fixed
+
+- Android: the website-blocking VPN hands DNS lookups to Android's own resolver (retries, TCP fallback, IPv6-only
+  mobile networks), answers failures at once instead of leaving apps waiting, and no longer handles Focus's own
+  traffic, so updates always download.
+
 ## [1.48.1] - 2026-12-08
 
 ### Fixed

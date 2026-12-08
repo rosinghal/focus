@@ -3,10 +3,13 @@ package app.focus.android
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.DnsResolver
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import app.focus.core.DnsPacket
 import app.focus.core.dnsQuestionName
+import app.focus.core.servfailFor
 import app.focus.core.isConfigured
 import app.focus.core.isLockShown
 import app.focus.core.nxdomainFor
@@ -15,18 +18,13 @@ import app.focus.core.siteBlockedNow
 import app.focus.core.udpReply
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.Executors
 
 private const val DNS_ADDRESS = "10.111.111.1"
-private const val FALLBACK_DNS = "8.8.8.8"
 private const val CONFIG_TTL_MS = 3_000L
 private const val OFFER_GAP_MS = 3_000L
-private const val UPSTREAM_TIMEOUT_MS = 4_000
 
 @Volatile
 var foregroundPackage: String? = null
@@ -36,7 +34,8 @@ fun vpnPermitted(context: Context): Boolean = VpnService.prepare(context) == nul
 class FocusVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
     private var reader: Thread? = null
-    private val workers = Executors.newFixedThreadPool(4)
+    private val workers = Executors.newCachedThreadPool()
+    private val resolverExecutor = Executors.newCachedThreadPool()
     private var cachedAt = 0L
     private var sites = emptySet<String>()
     private var lastOfferAt = 0L
@@ -51,6 +50,7 @@ class FocusVpnService : VpnService() {
         val fd = runCatching {
             Builder()
                 .setSession("Focus")
+                .addDisallowedApplication(packageName)
                 .addAddress("10.111.111.2", 32)
                 .addDnsServer(DNS_ADDRESS)
                 .addRoute(DNS_ADDRESS, 32)
@@ -83,15 +83,14 @@ class FocusVpnService : VpnService() {
         }
     }
 
-    private fun answer(request: app.focus.core.DnsPacket, output: FileOutputStream) {
+    private fun answer(request: DnsPacket, output: FileOutputStream) {
         val name = dnsQuestionName(request.payload)
-        val reply = if (name != null && isBlocked(name)) {
+        if (name != null && isBlocked(name)) {
             offerSession(name)
-            nxdomainFor(request.payload)
+            nxdomainFor(request.payload)?.let { reply -> synchronized(output) { output.write(udpReply(request, reply)) } }
         } else {
-            forward(request.payload, name)
-        } ?: return
-        synchronized(output) { output.write(udpReply(request, reply)) }
+            forward(request, name, output)
+        }
     }
 
     private fun isBlocked(host: String): Boolean {
@@ -122,34 +121,26 @@ class FocusVpnService : VpnService() {
         }.onFailure { logEvent(this, "ERROR offer: $it") }
     }
 
-    private fun upstream(): Pair<android.net.Network, List<InetAddress>>? {
+    private fun upstream(): android.net.Network? {
         val cm = getSystemService(ConnectivityManager::class.java)
         val usable = cm.allNetworks.filter { network ->
             cm.getNetworkCapabilities(network)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
         }
-        val network = usable.firstOrNull { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true } ?: usable.firstOrNull() ?: return null
-        val servers = cm.getLinkProperties(network)?.dnsServers.orEmpty()
-        return network to servers.ifEmpty { listOf(InetAddress.getByName(FALLBACK_DNS)) }
+        return usable.firstOrNull { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true } ?: usable.firstOrNull()
     }
 
-    private fun forward(query: ByteArray, name: String?): ByteArray? {
-        val (network, servers) = upstream() ?: return null
-        for (server in servers) {
-            val reply = runCatching {
-                DatagramSocket().use { socket ->
-                    network.bindSocket(socket)
-                    socket.soTimeout = UPSTREAM_TIMEOUT_MS
-                    socket.send(DatagramPacket(query, query.size, server, 53))
-                    val buffer = ByteArray(4_096)
-                    val response = DatagramPacket(buffer, buffer.size)
-                    socket.receive(response)
-                    buffer.copyOf(response.length)
-                }
-            }.getOrNull()
-            if (reply != null) return reply
-            logEvent(this, "dns $name failed via ${server.hostAddress}")
+    private fun forward(request: DnsPacket, name: String?, output: FileOutputStream) {
+        fun send(reply: ByteArray?) {
+            if (reply != null) synchronized(output) { output.write(udpReply(request, reply)) }
         }
-        return null
+        val network = upstream() ?: return send(servfailFor(request.payload))
+        DnsResolver.getInstance().rawQuery(network, request.payload, DnsResolver.FLAG_EMPTY, resolverExecutor, null, object : DnsResolver.Callback<ByteArray> {
+            override fun onAnswer(answer: ByteArray, rcode: Int) = send(answer)
+            override fun onError(error: DnsResolver.DnsException) {
+                logEvent(this@FocusVpnService, "dns $name failed: $error")
+                send(servfailFor(request.payload))
+            }
+        })
     }
 
     override fun onDestroy() {
@@ -158,6 +149,7 @@ class FocusVpnService : VpnService() {
         runCatching { tunnel?.close() }
         tunnel = null
         workers.shutdownNow()
+        resolverExecutor.shutdownNow()
         logEvent(this, "vpn stopped")
         super.onDestroy()
     }

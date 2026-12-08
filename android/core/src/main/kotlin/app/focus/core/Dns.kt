@@ -51,11 +51,15 @@ fun dnsQuestionName(dns: ByteArray): String? {
     return labels.joinToString(".").lowercase().takeIf { it.isNotEmpty() && end > i }
 }
 
-fun nxdomainFor(query: ByteArray): ByteArray? {
+fun nxdomainFor(query: ByteArray): ByteArray? = errorReplyFor(query, 3)
+
+fun servfailFor(query: ByteArray): ByteArray? = errorReplyFor(query, 2)
+
+private fun errorReplyFor(query: ByteArray, rcode: Int): ByteArray? {
     val end = questionEnd(query) ?: return null
     val reply = query.copyOfRange(0, end)
     reply[2] = (0x80 or (query.u8(2) and 0x79)).toByte()
-    reply[3] = 0x83.toByte()
+    reply[3] = (0x80 or rcode).toByte()
     for (i in 6..11) reply[i] = 0
     reply[5] = 1
     return reply
