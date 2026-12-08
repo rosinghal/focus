@@ -41,6 +41,13 @@ import app.focus.core.sessionUntil
 import kotlinx.coroutines.delay
 
 class BlockActivity : ComponentActivity() {
+    private var confirming = false
+
+    override fun onStop() {
+        super.onStop()
+        if (!confirming && !isChangingConfigurations) finish()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -80,7 +87,9 @@ class BlockActivity : ComponentActivity() {
                             } else if (!authAvailable(this)) {
                                 message = "Set up a screen lock or fingerprint in Android settings to start Entertainment mode."
                             } else {
+                                confirming = true
                                 confirmWithPhoneLock(this, "Start Entertainment mode", "$label for $minutes min") { ok ->
+                                    confirming = false
                                     if (!ok) {
                                         message = "Not confirmed."
                                         return@confirmWithPhoneLock

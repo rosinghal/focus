@@ -27,6 +27,7 @@
 
         <activity
             android:name=".BlockActivity"
+            android:taskAffinity=""
             android:resizeableActivity="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask" />
