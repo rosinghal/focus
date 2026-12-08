@@ -124,15 +124,6 @@ fun saveSessionUntil(context: Context, until: Long) {
     prefs(context).edit().putLong("sessionUntil", until).apply()
 }
 
-fun loadSiteUsage(context: Context): Map<String, Long> =
-    prefs(context).getStringSet("siteUsage", emptySet()).orEmpty().mapNotNull {
-        val ms = it.substringAfterLast('=').toLongOrNull() ?: return@mapNotNull null
-        it.substringBeforeLast('=') to ms
-    }.toMap()
-
-fun saveSiteUsage(context: Context, usage: Map<String, Long>) {
-    prefs(context).edit().putStringSet("siteUsage", usage.map { "${it.key}=${it.value}" }.toSet()).apply()
-}
 
 fun loadHistory(context: Context): List<HistoryEvent> =
     prefs(context).getStringSet("history", emptySet()).orEmpty().mapNotNull(::decodeEvent).sortedBy { it.startMs }

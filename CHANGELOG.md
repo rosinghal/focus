@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.46.0] - 2026-12-08
+
+### Changed
+
+- Android: websites are blocked by a local DNS-filtering VPN instead of the accessibility service, so Google Pay and
+  other UPI apps work again. Turn it on once from the Entertainment tab. The lock covers the home screen within about a
+  second of pressing Home.
+
+### Removed
+
+- Android: the accessibility service, and the per-site usage list and "Most visited sites" report, which depended on it.
+- Android: sites outside the list are no longer held back during an Entertainment session.
+
+### Fixed
+
+- Android: sleep hours now cover the home screen again after the move to Blocked apps.
+
 ## [1.45.0] - 2026-12-08
 
 ### Added

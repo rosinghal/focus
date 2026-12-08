@@ -23,7 +23,7 @@ fun launchableApps(context: Context): List<InstalledApp> {
         .map { InstalledApp(it.packageName, categoryOf(it, browsers)) }
 }
 
-private fun browserPackages(context: Context): Set<String> {
+fun browserPackages(context: Context): Set<String> {
     val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE)
     return context.packageManager.queryIntentActivities(web, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
 }
@@ -135,12 +135,6 @@ fun sleepHomeApps(context: Context, sleepBlocked: Set<String>, shown: Set<String
         .filter { (it !in sleepBlocked || it in essential) && it !in shortcuts && it in shown }
         .map { SleepApp(it, names[it] ?: appLabel(context, it)) }
         .sortedBy { it.label.lowercase() }
-}
-
-fun siteWatcherEnabled(context: Context): Boolean {
-    val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-    val name = android.content.ComponentName(context, SiteWatcherService::class.java)
-    return enabled.split(':').any { it.equals(name.flattenToString(), true) || it.equals(name.flattenToShortString(), true) }
 }
 
 fun appUsage(context: Context, nowMs: Long = System.currentTimeMillis()): Map<String, Long> {

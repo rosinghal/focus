@@ -120,8 +120,13 @@ class EnforcementService : Service() {
         sleepBlocked = sleepBlockedPackages(launchableApps(this), config, essential)
         allowed = essential + config.extraAllowed
         blocked = blockedPackages(launchableApps(this), config.entertainment, allowed)
-        val watching = config.entertainment.sites.isNotEmpty() && siteWatcherEnabled(this)
-        sessionExempt = setOfNotNull(launcherPackage(this), "$packageName/ui") + if (watching) URL_BAR_IDS.keys else emptySet()
+        val launcher = launcherPackage(this)
+        sleepBlocked += setOfNotNull(launcher)
+        val sites = config.entertainment.sites.isNotEmpty()
+        if (sites && vpnPermitted(this)) {
+            if (!FocusVpnService.running) FocusVpnService.start(this)
+        } else if (FocusVpnService.running) FocusVpnService.stop(this)
+        sessionExempt = setOfNotNull(launcher, "$packageName/ui") + if (sites && FocusVpnService.running) browserPackages(this) else emptySet()
     }
 
     private fun trackForeground(now: Long) {
@@ -134,6 +139,7 @@ class EnforcementService : Service() {
         val next = if (isOwnSettings) "$packageName/ui" else found.packageName
         if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
         current = next
+        foregroundPackage = next
     }
 
     private fun visiblePackages(): List<String> = visible.map { activity ->

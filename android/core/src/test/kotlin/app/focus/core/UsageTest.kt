@@ -33,25 +33,6 @@ class UsageTest {
     }
 
     @Test
-    fun `folds www and m subdomains into one site`() {
-        assertEquals("youtube.com", siteKey("www.youtube.com"))
-        assertEquals("youtube.com", siteKey("m.youtube.com"))
-        assertEquals("music.youtube.com", siteKey("music.youtube.com"))
-        assertNull(siteKey("search words"))
-    }
-
-    @Test
-    fun `site time sums the last 24 hours and drops older buckets`() {
-        val now = 100 * HOUR_MS
-        var buckets = addSiteTime(emptyMap(), "youtube.com", now - 30 * HOUR_MS, 5_000)
-        buckets = addSiteTime(buckets, "youtube.com", now - 2 * HOUR_MS, 60_000)
-        buckets = addSiteTime(buckets, "youtube.com", now, 30_000)
-        buckets = addSiteTime(buckets, "reddit.com", now, 10_000)
-        assertEquals(mapOf("youtube.com" to 90_000L, "reddit.com" to 10_000L), siteUsage(buckets, now))
-        assertEquals(3, buckets.size)
-    }
-
-    @Test
     fun `split screen keeps both apps visible until each pauses`() {
         val both = visibleAfter(visibleAfter(emptySet(), "a/A", true), "b/B", true)
         assertEquals(setOf("a/A", "b/B"), both)

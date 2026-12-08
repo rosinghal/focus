@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
+import android.net.VpnService
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -84,7 +85,6 @@ import app.focus.core.PREVIEW_MS
 import app.focus.core.Tri
 import app.focus.core.canStartPreview
 import app.focus.core.siteMatches
-import app.focus.core.siteUsage
 import app.focus.core.usageLabel
 import app.focus.core.blockedPackages
 import app.focus.core.categoryState
@@ -96,7 +96,11 @@ class MainActivity : ComponentActivity() {
     private var overlayGranted by mutableStateOf(false)
     private var installed by mutableStateOf(emptyList<InstalledApp>())
     private var authOk by mutableStateOf(false)
-    private var watcherOn by mutableStateOf(false)
+    private var siteBlockingOn by mutableStateOf(false)
+    private val vpnConsent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        siteBlockingOn = vpnPermitted(this)
+        if (siteBlockingOn) FocusVpnService.start(this)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,8 +114,10 @@ class MainActivity : ComponentActivity() {
                     usageGranted = usageGranted,
                     overlayGranted = overlayGranted,
                     authOk = authOk,
-                    watcherOn = watcherOn,
-                    onOpenAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    siteBlockingOn = siteBlockingOn,
+                    onTurnOnBlocking = {
+                        VpnService.prepare(this)?.let { vpnConsent.launch(it) } ?: run { FocusVpnService.start(this); siteBlockingOn = true }
+                    },
                     onSetupLock = {
                         startActivity(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, PHONE_LOCK))
                     },
@@ -135,7 +141,7 @@ class MainActivity : ComponentActivity() {
         overlayGranted = hasOverlayAccess(this)
         installed = launchableApps(this)
         authOk = authAvailable(this)
-        watcherOn = siteWatcherEnabled(this)
+        siteBlockingOn = vpnPermitted(this)
         EnforcementService.start(this)
     }
 
@@ -186,9 +192,9 @@ fun SettingsScreen(
     usageGranted: Boolean,
     overlayGranted: Boolean,
     authOk: Boolean,
-    watcherOn: Boolean,
+    siteBlockingOn: Boolean,
     onSetupLock: () -> Unit,
-    onOpenAccessibility: () -> Unit,
+    onTurnOnBlocking: () -> Unit,
     onCopyLog: () -> Unit,
     onClearLog: () -> Unit,
     installed: List<InstalledApp>,
@@ -213,7 +219,6 @@ fun SettingsScreen(
     val categoryOptions = categoriesOf(entertainment)
     var query by remember { mutableStateOf("") }
     val appMs = remember(installed) { appUsage(context) }
-    val siteMs = remember(installed) { siteUsage(loadSiteUsage(context), System.currentTimeMillis()) }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     var siteInput by remember { mutableStateOf("") }
     var siteError by remember { mutableStateOf("") }
@@ -346,51 +351,32 @@ fun SettingsScreen(
                         }, shape = MaterialTheme.shapes.medium) { Text("Add") }
                     }
                     if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    entertainment.sites.sortedByDescending { siteMs[it] ?: 0L }.forEach { site ->
+                    entertainment.sites.sorted().forEach { site ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(site, style = MaterialTheme.typography.bodyLarge)
-                                siteMs[site]?.let { Text("${usageLabel(it)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            }
+                            Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites - site) }) { Text("Remove") }
                         }
                     }
-                    val recent = siteMs.filterKeys { site -> entertainment.sites.none { siteMatches(site, setOf(it)) } }.entries.sortedByDescending { it.value }.take(8)
-                    Text("Recently used (24h)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (recent.isEmpty()) {
+                    if (siteBlockingOn) {
+                        StatusPill("Website blocking on", true)
                         Text(
-                            if (watcherOn) "Nothing yet. Sites you open in Chrome will show up here."
-                            else "Turn on website blocking below, then sites you open in Chrome will show up here.",
+                            "Blocks the sites by name for every app. Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else {
-                        recent.forEach { (site, ms) ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(site, style = MaterialTheme.typography.bodyLarge)
-                                    Text("${usageLabel(ms)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites + site) }) { Text("Block") }
-                            }
-                        }
-                    }
-                    if (watcherOn) {
-                        StatusPill("Website blocking on", true)
                     } else if (entertainment.sites.isNotEmpty()) {
                         Text(
-                            "Turn on Focus under Accessibility so it can see the address bar of your browser. It reads nothing else. " +
-                                "If Android says the setting is restricted, open Focus's App info, tap the three dots and choose Allow restricted settings.",
+                            "Focus sets up a local VPN to block these sites by name. No traffic leaves your phone through it.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
+                        Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
                     }
                 }
 
                 }
                 2 -> {
-                ReportCard(saved.schedule, appMs, siteMs, labels)
+                ReportCard(saved.schedule, appMs, labels)
 
                 }
                 else -> {

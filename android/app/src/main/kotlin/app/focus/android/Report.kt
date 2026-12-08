@@ -35,7 +35,6 @@ private const val BAR_HEIGHT_DP = 56
 fun ReportCard(
     schedule: Schedule,
     appMs: Map<String, Long>,
-    siteMs: Map<String, Long>,
     labels: Map<String, String>,
 ) {
     val context = LocalContext.current
@@ -45,7 +44,6 @@ fun ReportCard(
     val day = remember { today(events, LocalDate.now(), zone) }
     val streak = perfectStreak(nights)
     val topApps = appMs.entries.filter { it.key != context.packageName }.sortedByDescending { it.value }.take(3).filter { it.value >= 60_000 }
-    val topSites = siteMs.entries.sortedByDescending { it.value }.take(3).filter { it.value >= 60_000 }
 
     Section("Your nights", "Each night scores 100 minus the share of sleep hours you spent unlocked.") {
         if (nights.isEmpty()) {
@@ -76,10 +74,6 @@ fun ReportCard(
         if (topApps.isNotEmpty()) {
             Text("Most used apps, last 24 h", style = MaterialTheme.typography.labelLarge)
             topApps.forEach { ReportLine(labels[it.key] ?: it.key, usageLabel(it.value)) }
-        }
-        if (topSites.isNotEmpty()) {
-            Text("Most visited sites, last 24 h", style = MaterialTheme.typography.labelLarge)
-            topSites.forEach { ReportLine(it.key, usageLabel(it.value)) }
         }
     }
 }
