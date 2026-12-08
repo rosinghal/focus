@@ -131,6 +131,7 @@ private fun install(context: Context, file: File) {
     val installer = context.packageManager.packageInstaller
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
     if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+    if (Build.VERSION.SDK_INT >= 34) params.setRequestUpdateOwnership(true)
     val id = installer.createSession(params)
     installer.openSession(id).use { session ->
         file.inputStream().use { input -> session.openWrite("focus.apk", 0, file.length()).use { out -> input.copyTo(out); session.fsync(out) } }
@@ -175,6 +176,8 @@ class InstallResultReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: return
                 updateStatus = "Confirm the update to finish."
+                runCatching { context.startActivity(Intent(confirm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { logEvent(context, "ERROR open install prompt: $it") }
                 postUpdateNotification(
                     context, "Focus update is ready", "Tap to install.",
                     PendingIntent.getActivity(context, 4, confirm, PendingIntent.FLAG_IMMUTABLE),

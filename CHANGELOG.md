@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.46.1] - 2026-12-08
+
+### Changed
+
+- Android: when the system needs a tap to install an update, its prompt opens at once instead of waiting in a
+  notification. Focus also asks to be the update owner so later updates can install without a prompt.
+
 ## [1.46.0] - 2026-12-08
 
 ### Changed
