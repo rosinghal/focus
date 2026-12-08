@@ -17,7 +17,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.Inet4Address
 import java.net.InetAddress
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -90,7 +89,7 @@ class FocusVpnService : VpnService() {
             offerSession(name)
             nxdomainFor(request.payload)
         } else {
-            forward(request.payload)
+            forward(request.payload, name)
         } ?: return
         synchronized(output) { output.write(udpReply(request, reply)) }
     }
@@ -123,24 +122,34 @@ class FocusVpnService : VpnService() {
         }.onFailure { logEvent(this, "ERROR offer: $it") }
     }
 
-    private fun upstream(): InetAddress {
+    private fun upstream(): Pair<android.net.Network, List<InetAddress>>? {
         val cm = getSystemService(ConnectivityManager::class.java)
-        val servers = cm.allNetworks
-            .filter { cm.getNetworkCapabilities(it)?.let { caps -> !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true }
-            .flatMap { cm.getLinkProperties(it)?.dnsServers.orEmpty() }
-        return servers.firstOrNull { it is Inet4Address } ?: InetAddress.getByName(FALLBACK_DNS)
+        val usable = cm.allNetworks.filter { network ->
+            cm.getNetworkCapabilities(network)?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
+        }
+        val network = usable.firstOrNull { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true } ?: usable.firstOrNull() ?: return null
+        val servers = cm.getLinkProperties(network)?.dnsServers.orEmpty()
+        return network to servers.ifEmpty { listOf(InetAddress.getByName(FALLBACK_DNS)) }
     }
 
-    private fun forward(query: ByteArray): ByteArray? {
-        DatagramSocket().use { socket ->
-            protect(socket)
-            socket.soTimeout = UPSTREAM_TIMEOUT_MS
-            socket.send(DatagramPacket(query, query.size, upstream(), 53))
-            val buffer = ByteArray(4_096)
-            val response = DatagramPacket(buffer, buffer.size)
-            socket.receive(response)
-            return buffer.copyOf(response.length)
+    private fun forward(query: ByteArray, name: String?): ByteArray? {
+        val (network, servers) = upstream() ?: return null
+        for (server in servers) {
+            val reply = runCatching {
+                DatagramSocket().use { socket ->
+                    network.bindSocket(socket)
+                    socket.soTimeout = UPSTREAM_TIMEOUT_MS
+                    socket.send(DatagramPacket(query, query.size, server, 53))
+                    val buffer = ByteArray(4_096)
+                    val response = DatagramPacket(buffer, buffer.size)
+                    socket.receive(response)
+                    buffer.copyOf(response.length)
+                }
+            }.getOrNull()
+            if (reply != null) return reply
+            logEvent(this, "dns $name failed via ${server.hostAddress}")
         }
+        return null
     }
 
     override fun onDestroy() {

@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.48.1] - 2026-12-08
+
+### Fixed
+
+- Android: website-blocking VPN sends DNS lookups through the connected network (Wi-Fi or mobile, including
+  IPv6-only mobile networks) and tries each of its DNS servers, so sites such as GitHub resolve while it is on. Failed
+  lookups are written to the log.
+
 ## [1.48.0] - 2026-12-08
 
 ### Added
