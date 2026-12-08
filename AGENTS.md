@@ -20,9 +20,10 @@ hours (default 8 PM – 8 AM), Screen Time style: One More Minute (once per nigh
    force-stops the running copy (Quit is blocked during sleep hours), replaces `/Applications/Focus.app` and
    relaunches it. User settings in `~/Library/Application Support/Focus` are kept. The user expects this to
    happen without asking.
-8. **Don't release by hand.** Pushing a new version to `main` runs `.github/workflows/release.yml`, which tests, builds
-   both DMGs and creates `v<version>` with that version's changelog section (pre-release for patch versions). To attach
-   DMGs to an existing release, run the workflow manually with its tag.
+8. **Don't release by hand.** Pushing a new version to `main` runs `.github/workflows/release.yml`: JS tests and the
+   Android build run in parallel on Ubuntu (Gradle cached), then `v<version>` is created with the APK and that version's
+   changelog section (pre-release for patch versions). The slow macOS job adds both DMGs only for minor and major
+   versions; to attach DMGs to a patch release, run the workflow manually with its tag.
 
 ## No bypass requests to agents
 

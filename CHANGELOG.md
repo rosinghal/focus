@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.48.5] - 2026-12-08
+
+### Changed
+
+- CI: tests and the Android build run in parallel on Ubuntu with a Gradle cache, and the release with the APK is
+  created without waiting for macOS. DMGs are built only for minor and major versions.
+
 ## [1.48.4] - 2026-12-08
 
 ### Fixed

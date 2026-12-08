@@ -16,16 +16,21 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
-  release:
-    runs-on: macos-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      exists: ${{ steps.version.outputs.exists }}
+      skip: ${{ steps.version.outputs.skip }}
+      dmg: ${{ steps.version.outputs.dmg }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag || github.sha }}
-
       - id: version
         run: |
           version=$(node -p "require('./package.json').version")
@@ -34,64 +39,86 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
             [ "${{ github.event_name }}" = push ] && echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
+          # Patch releases ship the Android APK only; DMGs take minutes on a macOS runner.
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ "${version##*.}" = 0 ]; then echo "dmg=true" >> "$GITHUB_OUTPUT"; fi
           true
 
-      - if: steps.version.outputs.skip != 'true'
-        uses: actions/setup-node@v5
+  test:
+    needs: prep
+    if: needs.prep.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
+      - run: npm ci
+      - run: npm test
 
-      - if: steps.version.outputs.skip != 'true'
-        run: npm ci
-
-      - if: steps.version.outputs.skip != 'true'
-        run: npm test
-
-      - if: steps.version.outputs.skip != 'true'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          npx electron-builder --mac dmg --arm64 --x64 --publish never
-          # electron-builder leaves the arch out of the x64 file name.
-          if [ -f "dist/Focus-$VERSION.dmg" ]; then mv "dist/Focus-$VERSION.dmg" "dist/Focus-$VERSION-x64.dmg"; fi
-          ls dist/*.dmg
-
-      - if: steps.version.outputs.skip != 'true'
-        uses: actions/setup-java@v5
+  android:
+    needs: prep
+    if: needs.prep.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
       # The app updates itself from this APK, so it must be signed with the key already on the phone.
-      - if: steps.version.outputs.skip != 'true'
-        env:
+      - env:
           KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.prep.outputs.version }}
         run: |
           if [ -z "$KEYSTORE" ]; then echo "::warning::ANDROID_DEBUG_KEYSTORE is not set, skipping the Android APK"; exit 0; fi
-          mkdir -p "$HOME/.android"
+          mkdir -p "$HOME/.android" dist
           echo "$KEYSTORE" | base64 --decode > "$HOME/.android/debug.keystore"
-          (cd android && ./gradlew :core:test :app:assembleDebug --console=plain)
+          (cd android && ./gradlew :core:test :app:assembleDebug --console=plain --build-cache --parallel)
           cp android/app/build/outputs/apk/debug/app-debug.apk "dist/focus-$VERSION.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: dist/*.apk
+          if-no-files-found: ignore
 
-      - if: steps.version.outputs.skip != 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          EXISTS: ${{ steps.version.outputs.exists }}
+  release:
+    needs: [prep, test, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: dist
+        continue-on-error: true
+      - env:
+          VERSION: ${{ needs.prep.outputs.version }}
+          EXISTS: ${{ needs.prep.outputs.exists }}
+          DMG: ${{ needs.prep.outputs.dmg }}
         run: |
-          files=("dist/Focus-$VERSION-arm64.dmg" "dist/Focus-$VERSION-x64.dmg")
+          files=()
           [ -f "dist/focus-$VERSION.apk" ] && files+=("dist/focus-$VERSION.apk")
           if [ "$EXISTS" = true ]; then
-            gh release upload "v$VERSION" "${files[@]}" --clobber
+            [ ${#files[@]} -gt 0 ] && gh release upload "v$VERSION" "${files[@]}" --clobber
             exit 0
           fi
           {
             awk -v head="## [$VERSION]" 'index($0, head) == 1 { found = 1; next } /^## \[/ { found = 0 } found' CHANGELOG.md
             echo
-            echo "Download **Focus-$VERSION-arm64.dmg** for Apple silicon or **Focus-$VERSION-x64.dmg** for Intel. The app is unsigned: after the first launch, use System Settings › Privacy & Security › **Open Anyway**, or run \`xattr -dr com.apple.quarantine /Applications/Focus.app\`."
-            echo
+            if [ "$DMG" = true ]; then
+              echo "Download **Focus-$VERSION-arm64.dmg** for Apple silicon or **Focus-$VERSION-x64.dmg** for Intel. The app is unsigned: after the first launch, use System Settings › Privacy & Security › **Open Anyway**, or run \`xattr -dr com.apple.quarantine /Applications/Focus.app\`."
+              echo
+            fi
             echo "Android: **focus-$VERSION.apk**. Installed copies update themselves from it."
             echo
             echo "Full changelog: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
@@ -99,3 +126,25 @@ jobs:
           prerelease=()
           [ "${VERSION##*.}" != 0 ] && prerelease=(--prerelease)
           gh release create "v$VERSION" "${files[@]}" --target "$GITHUB_SHA" --title "Focus $VERSION" --notes-file notes.md "${prerelease[@]}"
+
+  dmg:
+    needs: [prep, release]
+    if: needs.prep.outputs.dmg == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          VERSION: ${{ needs.prep.outputs.version }}
+        run: |
+          npx electron-builder --mac dmg --arm64 --x64 --publish never
+          # electron-builder leaves the arch out of the x64 file name.
+          if [ -f "dist/Focus-$VERSION.dmg" ]; then mv "dist/Focus-$VERSION.dmg" "dist/Focus-$VERSION-x64.dmg"; fi
+          gh release upload "v$VERSION" dist/*.dmg --clobber
