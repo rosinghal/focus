@@ -53,10 +53,12 @@ class LockTest {
     }
 
     @Test
-    fun `allowed apps are never covered`() {
-        val allowed = setOf("com.dialer", "com.sms")
-        assertFalse(lockCovers("com.dialer", allowed))
-        assertTrue(lockCovers("com.game", allowed))
+    fun `only blocked apps are covered and essentials never are`() {
+        val blocked = setOf("com.game", "com.dialer")
+        val essential = setOf("com.dialer")
+        assertFalse(lockCovers("com.dialer", blocked, essential))
+        assertFalse(lockCovers("com.notes", blocked, essential))
+        assertTrue(lockCovers("com.game", blocked, essential))
     }
 
     @Test

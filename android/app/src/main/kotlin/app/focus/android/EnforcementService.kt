@@ -26,6 +26,7 @@ import app.focus.core.isConfigured
 import app.focus.core.isLockShown
 import app.focus.core.isSessionActive
 import app.focus.core.lockCovers
+import app.focus.core.sleepBlockedPackages
 import app.focus.core.Verdict
 import app.focus.core.appVerdict
 import java.time.LocalDateTime
@@ -51,6 +52,8 @@ class EnforcementService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var blocked: Set<String> = emptySet()
     private var allowed: Set<String> = emptySet()
+    private var essential: Set<String> = emptySet()
+    private var sleepBlocked: Set<String> = emptySet()
     private var sessionExempt: Set<String> = emptySet()
     private var cachedAt = 0L
     private var current: String? = null
@@ -113,7 +116,9 @@ class EnforcementService : Service() {
     private fun refreshCache(config: Config, now: Long) {
         if (now - cachedAt < CACHE_MS) return
         cachedAt = now
-        allowed = essentialApps(this) + config.extraAllowed
+        essential = essentialApps(this)
+        sleepBlocked = sleepBlockedPackages(launchableApps(this), config, essential)
+        allowed = essential + config.extraAllowed
         blocked = blockedPackages(launchableApps(this), config.entertainment, allowed)
         val watching = config.entertainment.sites.isNotEmpty() && siteWatcherEnabled(this)
         sessionExempt = setOfNotNull(launcherPackage(this), "$packageName/ui") + if (watching) URL_BAR_IDS.keys else emptySet()
@@ -164,10 +169,10 @@ class EnforcementService : Service() {
         val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
-        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, allowed) else appVerdict(pkg, blocked, allowed, sessionExempt, now, sessionUntil) != Verdict.ALLOW
+        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, essential) else appVerdict(pkg, blocked, allowed, sessionExempt, now, sessionUntil) != Verdict.ALLOW
         val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = appVerdict(foreground, blocked, allowed, sessionExempt, now, sessionUntil)
-        val covered = if (lockNeeded) lockCovers(foreground, allowed) else verdict != Verdict.ALLOW
+        val covered = if (lockNeeded) lockCovers(foreground, sleepBlocked, essential) else verdict != Verdict.ALLOW
         val decision = "fg=$foreground lock=$lockNeeded inBlocked=${foreground in blocked} inAllowed=${foreground in allowed} session=${isSessionActive(now, sessionUntil)} covered=$covered verdict=$verdict"
         if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return

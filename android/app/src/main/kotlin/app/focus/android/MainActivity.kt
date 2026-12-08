@@ -26,6 +26,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.focus.core.Entertainment
 import app.focus.core.assignCategory
+import app.focus.core.selectionOf
+import app.focus.core.sleepBlockedPackages
+import app.focus.core.withDefinitions
 import app.focus.core.isAppBlocked
 import app.focus.core.normalizeSite
 import app.focus.core.setAppsBlocked
@@ -151,6 +154,7 @@ class MainActivity : ComponentActivity() {
             schedule = form.schedule,
             entertainment = form.entertainment,
             extraAllowed = form.extraAllowed,
+            sleep = form.sleep,
             hiddenFromHome = form.hiddenFromHome,
             setupDone = true,
         )
@@ -171,6 +175,7 @@ data class Form(
     val schedule: Schedule,
     val entertainment: Entertainment,
     val extraAllowed: Set<String>,
+    val sleep: Entertainment,
     val hiddenFromHome: Set<String>,
 )
 
@@ -196,6 +201,8 @@ fun SettingsScreen(
     var end by remember { mutableStateOf(saved.schedule.end) }
     var entertainment by remember { mutableStateOf(saved.entertainment) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
+    var sleep by remember { mutableStateOf(saved.sleep) }
+    var sleepExpanded by remember { mutableStateOf(emptySet<String>()) }
     var hiddenFromHome by remember { mutableStateOf(saved.hiddenFromHome) }
     var pickingHome by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
@@ -211,12 +218,13 @@ fun SettingsScreen(
     var errors by remember { mutableStateOf(emptyList<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.hiddenFromHome)) }
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.hiddenFromHome)) }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
-    val form = Form(Schedule(start, end), entertainment, extraAllowed, hiddenFromHome)
+    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, hiddenFromHome)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
+    val sleepBlockedNow = sleepBlockedPackages(installed, Config(entertainment = entertainment, sleep = sleep), essential).size
     val blockingNow = blockedPackages(installed, entertainment, essential + extraAllowed).size
 
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -249,12 +257,11 @@ fun SettingsScreen(
 
             when (tab) {
                 0 -> {
-                Section("Sleep hours", "Everything is covered by a lock screen except essential apps like Phone and Messages.") {
+                Section("Sleep hours", "Blocked apps are covered by a lock screen. Essential apps like Phone and Messages are never blocked.") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TimeField("Starts", start, { start = it }, Modifier.weight(1f))
                         TimeField("Ends", end, { end = it }, Modifier.weight(1f))
                     }
-                    LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials") { pickingAllowed = true }
                     LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
                     if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
                         LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
@@ -262,6 +269,23 @@ fun SettingsScreen(
                             context.startActivity(Intent(context, LockActivity::class.java))
                         }
                     }
+                }
+
+                Section("Blocked apps", "Covered by the lock during sleep hours. A category switch ticks all its apps.") {
+                    Text("Blocking $sleepBlockedNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                    CategoryList(
+                        mode = withDefinitions(sleep, entertainment),
+                        onMode = { sleep = selectionOf(it) },
+                        defs = entertainment,
+                        onDefs = { entertainment = entertainment.copy(categoryOverrides = it.categoryOverrides) },
+                        installed = installed,
+                        labels = labels,
+                        usage = appMs,
+                        expanded = sleepExpanded,
+                        onExpanded = { sleepExpanded = it },
+                        onNewCategory = { creatingCategory = true },
+                        onDelete = { deleting = it },
+                    )
                 }
 
                 Section(
@@ -280,41 +304,23 @@ fun SettingsScreen(
                 1 -> {
                 Section("Entertainment mode", "Ticked apps ask how long you want before they open. While it is on, nothing else does. A category switch ticks all its apps.") {
                     Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text("Search apps") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
+                    CategoryList(
+                        mode = entertainment,
+                        onMode = { entertainment = it },
+                        defs = entertainment,
+                        onDefs = { entertainment = entertainment.copy(categoryOverrides = it.categoryOverrides) },
+                        installed = installed,
+                        labels = labels,
+                        usage = appMs,
+                        expanded = expanded,
+                        onExpanded = { expanded = it },
+                        onNewCategory = { creatingCategory = true },
+                        onDelete = { deleting = it },
                     )
-                    TextButton(onClick = { creatingCategory = true }) { Text("+ New category") }
-                    val searching = query.isNotBlank()
-                    (categoriesOf(entertainment) + null).forEach { category ->
-                        val inGroup = installed
-                            .filter { categoryOf(it, entertainment) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
-                            .sortedWith(compareByDescending<InstalledApp> { appMs[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
-                        val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
-                        else category.entertainment || inGroup.isNotEmpty() || category in entertainment.categories
-                        if (visible) {
-                            val key = category?.id ?: "none"
-                            CategoryGroup(
-                                category = category,
-                                apps = inGroup,
-                                usage = appMs,
-                                installed = installed,
-                                labels = labels,
-                                entertainment = entertainment,
-                                open = searching || key in expanded,
-                                onToggleOpen = { expanded = if (key in expanded) expanded - key else expanded + key },
-                                onCategoryBlocked = { on -> category?.let { entertainment = setCategoryBlocked(entertainment, it, on, installed) } },
-                                onAppsBlocked = { list, on -> entertainment = setAppsBlocked(entertainment, list, on) },
-                                options = categoryOptions,
-                                onDelete = category?.let { { deleting = it } },
-                                onAssign = { pkg, to -> entertainment = entertainment.copy(categoryOverrides = assignCategory(entertainment.categoryOverrides, listOf(pkg), to)) },
-                            )
-                        }
-                    }
+                }
+
+                Section("Always allowed apps", "Never blocked by Entertainment mode, and the only apps open during a session.") {
+                    LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials") { pickingAllowed = true }
                 }
 
                 Section("Websites", "Sites held back behind Entertainment mode, like youtube.com. Subdomains are included.") {
@@ -472,11 +478,11 @@ fun SettingsScreen(
         )
     }
     if (pickingHome) {
-        val candidates = remember(installed, extraAllowed) { sleepHomeApps(context, extraAllowed).map { it.packageName to it.label } }
+        val candidates = remember(installed, sleep, entertainment) { sleepHomeApps(context, sleepBlockedPackages(installed, Config(entertainment = entertainment, sleep = sleep), essential)).map { it.packageName to it.label } }
         val shown = candidates.map { it.first }.toSet() - hiddenFromHome
         AppPicker("Shown on the sleep screen", candidates, shown, { hiddenFromHome = candidates.map { it.first }.toSet() - it }) { pickingHome = false }
     }
-    if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { hiddenFromHome = hiddenFromHome + (it - extraAllowed); extraAllowed = it }) { pickingAllowed = false }
+    if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
 }
 
 @Composable
@@ -540,6 +546,59 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
     )
 }
 
+
+@Composable
+private fun CategoryList(
+    mode: Entertainment,
+    onMode: (Entertainment) -> Unit,
+    defs: Entertainment,
+    onDefs: (Entertainment) -> Unit,
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    usage: Map<String, Long>,
+    expanded: Set<String>,
+    onExpanded: (Set<String>) -> Unit,
+    onNewCategory: () -> Unit,
+    onDelete: (AppCategory) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        label = { Text("Search apps") },
+        singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TextButton(onClick = onNewCategory) { Text("+ New category") }
+    val searching = query.isNotBlank()
+    val options = categoriesOf(mode)
+    (options + null).forEach { category ->
+        val inGroup = installed
+            .filter { categoryOf(it, mode) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
+            .sortedWith(compareByDescending<InstalledApp> { usage[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
+        val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
+        else category.entertainment || inGroup.isNotEmpty() || category in mode.categories
+        if (visible) {
+            val key = category?.id ?: "none"
+            CategoryGroup(
+                category = category,
+                apps = inGroup,
+                usage = usage,
+                installed = installed,
+                labels = labels,
+                entertainment = mode,
+                open = searching || key in expanded,
+                onToggleOpen = { onExpanded(if (key in expanded) expanded - key else expanded + key) },
+                onCategoryBlocked = { on -> category?.let { onMode(setCategoryBlocked(mode, it, on, installed)) } },
+                onAppsBlocked = { list, on -> onMode(setAppsBlocked(mode, list, on)) },
+                options = options,
+                onDelete = category?.let { { onDelete(it) } },
+                onAssign = { pkg, to -> onDefs(defs.copy(categoryOverrides = assignCategory(defs.categoryOverrides, listOf(pkg), to))) },
+            )
+        }
+    }
+}
 
 @Composable
 private fun CategoryGroup(

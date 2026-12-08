@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.44.0] - 2026-12-08
+
+### Changed
+
+- Android: sleep hours now use Blocked apps, picked with the same categories as Entertainment mode, instead of Always
+  allowed apps. Existing setups are migrated so the same apps stay covered. Always allowed apps moved to the Entertainment tab and applies only to Entertainment mode.
+
 ## [1.43.1] - 2026-12-07
 
 ### Changed

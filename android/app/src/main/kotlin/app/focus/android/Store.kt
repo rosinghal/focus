@@ -15,7 +15,18 @@ import app.focus.core.Schedule
 
 private fun prefs(context: Context) = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
+private fun migrateSleepBlocked(context: Context) {
+    val p = prefs(context)
+    if (p.contains("sleepBlocked") || p.contains("sleepCategories")) return
+    val setup = p.getBoolean("setupDone", false) || p.getString("passcodeHash", null) != null
+    if (!setup) return
+    val allowed = essentialApps(context) + p.getStringSet("extraAllowed", emptySet()).orEmpty()
+    val blocked = launchableApps(context).map { it.packageName }.filter { it !in allowed }.toSet()
+    p.edit().putStringSet("sleepBlocked", blocked).apply()
+}
+
 fun loadConfig(context: Context): Config {
+    migrateSleepBlocked(context)
     val p = prefs(context)
     return Config(
         schedule = Schedule(p.getString("start", "20:00").orEmpty(), p.getString("end", "08:00").orEmpty()),
@@ -33,6 +44,11 @@ fun loadConfig(context: Context): Config {
             }.toMap(),
         ),
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
+        sleep = Entertainment(
+            categories = p.getStringSet("sleepCategories", emptySet()).orEmpty().mapNotNull { AppCategory.fromId(it) }.toSet(),
+            alwaysBlocked = p.getStringSet("sleepBlocked", emptySet()).orEmpty(),
+            neverBlocked = p.getStringSet("sleepNever", emptySet()).orEmpty(),
+        ),
         hiddenFromHome = p.getStringSet("hiddenFromHome", emptySet()).orEmpty(),
         setupDone = p.getBoolean("setupDone", false) || p.getString("passcodeHash", null) != null,
     )
@@ -51,6 +67,9 @@ fun saveConfig(context: Context, config: Config) {
         .putStringSet("sites", config.entertainment.sites)
         .putStringSet("categoryOverrides", config.entertainment.categoryOverrides.map { (pkg, category) -> "$pkg=${category.id}" }.toSet())
         .putStringSet("extraAllowed", config.extraAllowed)
+        .putStringSet("sleepCategories", config.sleep.categories.map { it.id }.toSet())
+        .putStringSet("sleepBlocked", config.sleep.alwaysBlocked)
+        .putStringSet("sleepNever", config.sleep.neverBlocked)
         .putStringSet("hiddenFromHome", config.hiddenFromHome)
         .remove("passcodeSalt")
         .remove("passcodeHash")

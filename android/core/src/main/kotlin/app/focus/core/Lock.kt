@@ -52,4 +52,5 @@ fun grantUnlock(state: LockState, nowMs: Long): UnlockResult {
     return UnlockResult.Granted(state.copy(bypassUntil = nowMs + BYPASS_MS, unlockUsedAt = nowMs, unlockRequestedAt = null))
 }
 
-fun lockCovers(foreground: String, allowed: Set<String>): Boolean = foreground !in allowed
+fun lockCovers(foreground: String, sleepBlocked: Set<String>, essential: Set<String>): Boolean =
+    foreground in sleepBlocked && foreground !in essential

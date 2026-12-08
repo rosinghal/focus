@@ -58,6 +58,7 @@ import app.focus.core.GRACE_MS
 import app.focus.core.grantGrace
 import app.focus.core.UnlockResult
 import app.focus.core.grantUnlock
+import app.focus.core.sleepBlockedPackages
 import app.focus.core.isConfigured
 import app.focus.core.requestUnlock
 import app.focus.core.unlockAvailable
@@ -89,7 +90,7 @@ class LockActivity : ComponentActivity() {
     @Composable
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
-        val allowedApps = remember { sleepHomeApps(this, config.extraAllowed, config.hiddenFromHome) }
+        val allowedApps = remember { sleepHomeApps(this, sleepBlockedPackages(launchableApps(this), config, essentialApps(this)), config.hiddenFromHome) }
         val defaults = remember {
             defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }
         }

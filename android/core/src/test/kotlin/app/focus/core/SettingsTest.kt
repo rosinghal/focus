@@ -9,6 +9,7 @@ class SettingsTest {
     private val base = Config(
         entertainment = Entertainment(categories = setOf(AppCategory.GAMES), alwaysBlocked = setOf("com.x")),
         extraAllowed = setOf("com.notes"),
+        sleep = Entertainment(alwaysBlocked = setOf("com.social")),
         setupDone = true,
     )
 
@@ -30,6 +31,16 @@ class SettingsTest {
     }
 
     @Test
+    fun `sleep blocking follows categories and shared definitions`() {
+        val apps = listOf(InstalledApp("com.game", AppCategory.GAMES), InstalledApp("com.dialer", AppCategory.GAMES), InstalledApp("com.notes", null))
+        val config = Config(
+            entertainment = Entertainment(categoryOverrides = mapOf("com.notes" to AppCategory.GAMES)),
+            sleep = Entertainment(categories = setOf(AppCategory.GAMES), neverBlocked = setOf("com.game")),
+        )
+        assertEquals(setOf("com.notes"), sleepBlockedPackages(apps, config, setOf("com.dialer")))
+    }
+
+    @Test
     fun `saving without changes needs no approval`() {
         assertFalse(needsApproval(base, base))
     }
@@ -41,5 +52,6 @@ class SettingsTest {
         assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = emptySet()))))
         assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = setOf(AppCategory.GAMES, AppCategory.VIDEO)))))
         assertTrue(needsApproval(base, base.copy(extraAllowed = base.extraAllowed + "com.game")))
+        assertTrue(needsApproval(base, base.copy(sleep = Entertainment())))
     }
 }
