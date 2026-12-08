@@ -155,7 +155,8 @@ class FocusVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        logEvent(this, "vpn revoked")
+        logEvent(this, "vpn revoked, website blocking switched off")
+        saveConfig(this, loadConfig(this).copy(websiteBlocking = false))
         stopSelf()
     }
 
