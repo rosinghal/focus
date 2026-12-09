@@ -89,4 +89,40 @@ class LockTest {
         assertEquals(true, isLockShown(day, zone, schedule, LockState(), true, until))
         assertEquals(false, isLockShown(day, zone, schedule, LockState(), true, 0))
     }
+
+    @Test
+    fun `skip budget is four hours per night and resets next night`() {
+        val night1 = at(6, 22)
+        val full = skipRemainingMs(emptyList(), night1, this.night, zone)
+        assertEquals(SKIP_BUDGET_MS, full)
+        val used = listOf(HistoryEvent(EventKind.SKIP, ms(night1), ms(night1) + 90 * 60_000L))
+        assertEquals(SKIP_BUDGET_MS - 90 * 60_000L, skipRemainingMs(used, at(6, 23), this.night, zone))
+        assertEquals(SKIP_BUDGET_MS - 90 * 60_000L, skipRemainingMs(used, at(7, 3), this.night, zone))
+        assertEquals(SKIP_BUDGET_MS, skipRemainingMs(used, at(7, 21), this.night, zone))
+        assertEquals(0, skipRemainingMs(used, at(7, 12), this.night, zone))
+    }
+
+    @Test
+    fun `ending a skip early returns the unused time`() {
+        val start = ms(at(6, 22))
+        val running = listOf(HistoryEvent(EventKind.SKIP, start, start + 120 * 60_000L))
+        val ended = endActiveEvent(running, setOf(EventKind.SKIP), start + 30 * 60_000L)
+        assertEquals(SKIP_BUDGET_MS - 30 * 60_000L, skipRemainingMs(ended, at(6, 23), this.night, zone))
+    }
+
+    @Test
+    fun `a skip is capped by what is left and needs the wait`() {
+        val now = ms(at(6, 22))
+        val requested = requestUnlock(LockState(), now)
+        val remaining = 100 * 60_000L
+        assertIs<UnlockResult.TooSoon>(grantSkip(requested, now + 1_000, 30, remaining))
+        val later = now + UNLOCK_DELAY_MS
+        assertIs<UnlockResult.Invalid>(grantSkip(requested, later, 101, remaining))
+        assertIs<UnlockResult.Invalid>(grantSkip(requested, later, 5, remaining))
+        val granted = assertIs<UnlockResult.Granted>(grantSkip(requested, later, 100, remaining))
+        assertEquals(later + 100 * 60_000L, granted.state.bypassUntil)
+        assertEquals(null, granted.state.unlockUsedAt.takeIf { it > 0 })
+        assertTrue(skipAvailable(SKIP_MIN_MINUTES * 60_000L))
+        assertFalse(skipAvailable(SKIP_MIN_MINUTES * 60_000L - 1))
+    }
 }

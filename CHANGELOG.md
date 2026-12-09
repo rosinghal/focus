@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.53.0] - 2026-12-09
+
+### Added
+
+- Android: **Skip sleep mode** on the lock screen. Pick 15 minutes up to 4 hours; you get at most 4 hours of skipping
+  per night. It uses the same 30 second wait and phone-lock confirmation as unlocking, doesn't use up the nightly
+  15-minute unlock, counts against the night's score, and **Lock now** in the notification ends it early and gives
+  the unused time back.
+
 ## [1.52.2] - 2026-12-09
 
 ### Changed

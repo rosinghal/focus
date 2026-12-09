@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-enum class EventKind { GRACE, UNLOCK, SESSION }
+enum class EventKind { GRACE, UNLOCK, SESSION, SKIP }
 
 data class HistoryEvent(val kind: EventKind, val startMs: Long, val endMs: Long, val mode: String = "")
 

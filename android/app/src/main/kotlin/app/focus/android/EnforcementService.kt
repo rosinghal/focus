@@ -266,7 +266,7 @@ class EndSessionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_LOCK) {
             saveLockState(context, loadLockState(context).copy(bypassUntil = 0))
-            endEvent(context, setOf(EventKind.UNLOCK, EventKind.GRACE), System.currentTimeMillis())
+            endEvent(context, setOf(EventKind.UNLOCK, EventKind.GRACE, EventKind.SKIP), System.currentTimeMillis())
             logEvent(context, "unlock ended early from the notification")
         } else {
             endSession(context, "ended from the notification")

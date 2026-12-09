@@ -13,6 +13,7 @@ data class LockState(
 sealed interface UnlockResult {
     data class Granted(val state: LockState) : UnlockResult
     data class TooSoon(val waitMs: Long) : UnlockResult
+    data object Invalid : UnlockResult
 }
 
 fun epochMs(time: LocalDateTime, zone: ZoneId): Long = time.atZone(zone).toInstant().toEpochMilli()
@@ -54,3 +55,31 @@ fun grantUnlock(state: LockState, nowMs: Long): UnlockResult {
 
 fun lockCovers(foreground: String, sleepBlocked: Set<String>, essential: Set<String>): Boolean =
     foreground in sleepBlocked && foreground !in essential
+
+const val SKIP_BUDGET_MS = 4 * 60 * 60_000L
+const val SKIP_MIN_MINUTES = 15
+val SKIP_PRESET_MINUTES = listOf(30, 60, 120, 240)
+
+/** Skipped time already used in this night, counting a running skip in full until it is ended early. */
+fun skipUsedMs(events: List<HistoryEvent>, now: LocalDateTime, schedule: Schedule, zone: ZoneId): Long {
+    val start = blockPeriodStart(now, schedule) ?: return 0
+    val from = epochMs(start, zone)
+    val to = from + scheduleLengthMs(schedule)
+    return events.filter { it.kind == EventKind.SKIP }
+        .sumOf { (minOf(it.endMs, to) - maxOf(it.startMs, from)).coerceAtLeast(0) }
+}
+
+fun skipRemainingMs(events: List<HistoryEvent>, now: LocalDateTime, schedule: Schedule, zone: ZoneId): Long =
+    if (isInBlockWindow(now, schedule)) (SKIP_BUDGET_MS - skipUsedMs(events, now, schedule, zone)).coerceAtLeast(0) else 0
+
+fun skipAvailable(remainingMs: Long): Boolean = remainingMs >= SKIP_MIN_MINUTES * 60_000L
+
+/** Longest skip that fits what is left tonight, in whole minutes. */
+fun maxSkipMinutes(remainingMs: Long): Int = (remainingMs / 60_000L).toInt().coerceAtMost((SKIP_BUDGET_MS / 60_000L).toInt())
+
+fun grantSkip(state: LockState, nowMs: Long, minutes: Int, remainingMs: Long): UnlockResult {
+    val waitMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
+    if (waitMs > 0) return UnlockResult.TooSoon(waitMs)
+    if (minutes < SKIP_MIN_MINUTES || minutes > maxSkipMinutes(remainingMs)) return UnlockResult.Invalid
+    return UnlockResult.Granted(state.copy(bypassUntil = nowMs + minutes * 60_000L, unlockRequestedAt = null))
+}

@@ -63,6 +63,16 @@ import app.focus.core.isConfigured
 import app.focus.core.requestUnlock
 import app.focus.core.unlockAvailable
 import app.focus.core.unlockDelayRemainingMs
+import app.focus.core.SKIP_MIN_MINUTES
+import app.focus.core.SKIP_PRESET_MINUTES
+import app.focus.core.grantSkip
+import app.focus.core.maxSkipMinutes
+import app.focus.core.skipAvailable
+import app.focus.core.skipRemainingMs
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import app.focus.core.isLockShown
 import app.focus.core.isPreviewActive
 import kotlinx.coroutines.delay
@@ -97,6 +107,9 @@ class LockActivity : ComponentActivity() {
         var state by remember { mutableStateOf(loadLockState(this)) }
         var entering by remember { mutableStateOf(false) }
         var scanning by remember { mutableStateOf(false) }
+        var choosingSkip by remember { mutableStateOf(false) }
+        var skipMinutes by remember { mutableStateOf(0) }
+        var pendingSkip by remember { mutableStateOf(0) }
         var message by remember { mutableStateOf("") }
         val nowMs by produceState(System.currentTimeMillis()) {
             while (true) {
@@ -118,25 +131,40 @@ class LockActivity : ComponentActivity() {
         fun scan() {
             if (scanning) return
             scanning = true
-            confirmWithPhoneLock(this, "Unlock for 15 minutes", "Once a night") { ok ->
+            val skip = pendingSkip
+            val title = if (skip > 0) "Skip sleep mode for $skip minutes" else "Unlock for 15 minutes"
+            confirmWithPhoneLock(this, title, if (skip > 0) "Up to 4 hours a night" else "Once a night") { ok ->
                 scanning = false
                 if (!ok) {
                     message = "Not confirmed."
                     return@confirmWithPhoneLock
                 }
-                when (val result = grantUnlock(state, System.currentTimeMillis())) {
+                val now = System.currentTimeMillis()
+                val result = if (skip > 0) {
+                    grantSkip(state, now, skip, skipRemainingMs(loadHistory(this), LocalDateTime.now(), config.schedule, zone))
+                } else {
+                    grantUnlock(state, now)
+                }
+                when (result) {
                     is UnlockResult.Granted -> {
                         update(result.state)
-                        recordEvent(this, EventKind.UNLOCK, result.state.unlockUsedAt, result.state.bypassUntil)
+                        if (skip > 0) recordEvent(this, EventKind.SKIP, now, result.state.bypassUntil)
+                        else recordEvent(this, EventKind.UNLOCK, result.state.unlockUsedAt, result.state.bypassUntil)
                         finish()
                     }
                     is UnlockResult.TooSoon -> message = "Wait ${formatCountdown(result.waitMs)}"
+                    is UnlockResult.Invalid -> {
+                        message = "That is more than tonight's skip time."
+                        entering = false
+                        pendingSkip = 0
+                    }
                 }
             }
         }
 
         val delayMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
-        val home = !entering
+        val home = !entering && !choosingSkip
+        val skipLeftMs = skipRemainingMs(loadHistory(this), clock, config.schedule, zone)
         LaunchedEffect(entering, delayMs <= 0) {
             if (entering && delayMs <= 0) scan()
         }
@@ -214,24 +242,75 @@ class LockActivity : ComponentActivity() {
                             }
                             if (canUnlock) {
                                 TextButton(onClick = {
+                                    pendingSkip = 0
                                     update(requestUnlock(state, nowMs))
                                     entering = true
                                 }) { Text("Unlock for 15 min", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                         }
                     }
+                    if (skipAvailable(skipLeftMs) && !isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
+                        TextButton(
+                            onClick = {
+                                skipMinutes = minOf(60, maxSkipMinutes(skipLeftMs))
+                                choosingSkip = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Skip sleep mode", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+            } else if (choosingSkip) {
+                val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)
+                Spacer(Modifier.weight(1f))
+                Text("Skip sleep mode", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(
+                    "Up to 4 hours a night. ${maxMinutes} minutes left tonight. You will wait 30 seconds, then confirm with your phone lock.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                Text("$skipMinutes min", style = MaterialTheme.typography.displayMedium)
+                Slider(
+                    value = skipMinutes.toFloat(),
+                    onValueChange = { skipMinutes = it.toInt().coerceIn(SKIP_MIN_MINUTES, maxMinutes) },
+                    valueRange = SKIP_MIN_MINUTES.toFloat()..maxMinutes.toFloat().coerceAtLeast(SKIP_MIN_MINUTES + 1f),
+                    colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
+                )
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SKIP_PRESET_MINUTES.filter { it <= maxMinutes }.forEach { preset ->
+                        FilterChip(
+                            selected = skipMinutes == preset,
+                            onClick = { skipMinutes = preset },
+                            label = { Text(if (preset >= 60) "${preset / 60}h" else "${preset}m", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                BigButton("Continue", {
+                    pendingSkip = skipMinutes
+                    update(requestUnlock(state, nowMs))
+                    choosingSkip = false
+                    entering = true
+                })
+                QuietButton("Cancel", { choosingSkip = false })
+                Spacer(Modifier.weight(1f))
             } else {
                 Spacer(Modifier.weight(1f))
                 if (delayMs > 0) {
                     Text(formatCountdown(delayMs), style = MaterialTheme.typography.displayMedium)
-                    Text("Take a breath. You can unlock when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Text(if (pendingSkip > 0) "Take a breath. You can skip when this ends." else "Take a breath. You can unlock when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                 } else {
                     Text("Confirm it is you", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     BigButton("Confirm", { scan() })
                 }
-                QuietButton("Cancel", { entering = false; message = "" })
+                QuietButton("Cancel", { entering = false; pendingSkip = 0; message = "" })
                 if (message.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
