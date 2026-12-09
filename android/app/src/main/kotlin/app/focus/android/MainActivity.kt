@@ -355,6 +355,7 @@ fun SettingsScreen(
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
                     websiteStatus = websiteStatus(modes, definitions, siteBlockingOn, websiteBlocking),
+                    setupDone = setupDone,
                     sleepSummary = "${modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0)} · $start to $end",
                     onPreviewSleep = if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
                         {
@@ -372,7 +373,7 @@ fun SettingsScreen(
                             LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
                         }
 
-                        Section("Apps", "Covered by the lock during sleep hours. A category switch ticks all its apps.") {
+                        Section("Apps", "Covered by the lock during sleep hours.") {
                             Text(modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             CategoryList(
                                 mode = withDefinitions(sleep, definitions),
@@ -417,6 +418,9 @@ fun SettingsScreen(
             Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                    if (form != baseline && setupDone) {
+                        Text("Unsaved changes. Saving asks for your phone lock.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     BigButton("Save", {
                         onSave(form) { result ->
                             errors = result
@@ -651,6 +655,11 @@ internal fun CategoryList(
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
     )
+    Text(
+        "A category switch covers the whole category, including apps added later. Ticking apps one by one covers only those apps.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     TextButton(onClick = onNewCategory) { Text("+ New category") }
     val searching = query.isNotBlank()
     val options = categoriesOf(mode)
@@ -716,6 +725,7 @@ private fun CategoryGroup(
 ) {
     val blockedCount = apps.count { isAppBlocked(it, entertainment) } + sites.count { isSiteBlocked(it, entertainment) }
     val usageMs = apps.sumOf { usage[it.packageName] ?: 0L }
+    var removing by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -736,6 +746,15 @@ private fun CategoryGroup(
                 val allBlocked = blockedCount == apps.size + sites.size
                 TextButton(onClick = { onAllBlocked(apps, sites, !allBlocked) }) { Text(if (allBlocked) "Unblock all" else "Block all") }
             }
+        }
+        removing?.let { site ->
+            AlertDialog(
+                onDismissRequest = { removing = null },
+                title = { Text("Remove $site?") },
+                text = { Text("It disappears from every mode, not just this one.") },
+                confirmButton = { TextButton(onClick = { onSiteRemove(site); removing = null }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+                dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+            )
         }
         if (open) {
             apps.forEach { app ->
@@ -758,7 +777,7 @@ private fun CategoryGroup(
                     onBlocked = { on -> onSitesBlocked(listOf(site), on) },
                     options = options,
                     onAssign = { onSiteAssign(site, it) },
-                    onRemove = { onSiteRemove(site) },
+                    onRemove = { removing = site },
                     note = siteNote(site),
                 )
             }

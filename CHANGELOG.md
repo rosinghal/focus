@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.52.1] - 2026-12-09
+
+### Changed
+
+- Android: clearer settings. Mode kinds are described in plain words ("Blocked while it runs", "Locked until you
+  start it"), the app list explains the category switch versus ticking apps one by one, a first-run welcome points
+  to Save, unsaved changes are flagged above Save, empty modes say they do nothing (and can't be started), starting
+  a mode says what will happen, and removing a website asks first because it leaves every mode.
+
 ## [1.52.0] - 2026-12-09
 
 ### Added

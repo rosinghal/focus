@@ -138,6 +138,7 @@ fun ModesTab(
     onNewCategory: () -> Unit,
     onDeleteCategory: (AppCategory) -> Unit,
     websiteStatus: String,
+    setupDone: Boolean,
     sleepSummary: String,
     onPreviewSleep: (() -> Unit)?,
     sleepContent: @Composable () -> Unit,
@@ -189,6 +190,9 @@ fun ModesTab(
             onDelete = { deleting = editing },
         )
     } else {
+        if (!setupDone) {
+            Section("Welcome", "Look over Sleep and your modes, then press Save to turn protection on. Sleep locks your nights. Modes are for the day, and you start them yourself.") {}
+        }
         if (running != null) {
             Section("Running now", "${running.name} ends in ${formatCountdown(loadSessionUntil(context) - nowMs)}.") {
                 OutlinedButton(onClick = { onEnd(running) }, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
@@ -212,12 +216,13 @@ fun ModesTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = { starting = mode },
-                        enabled = running == null && saved && !blockedByBreak,
+                        enabled = running == null && saved && !blockedByBreak && apps + sites > 0,
                         shape = MaterialTheme.shapes.medium,
                     ) { Text("Start") }
                     OutlinedButton(onClick = { onEditing(mode.id) }, shape = MaterialTheme.shapes.medium) { Text("Edit") }
                 }
                 when {
+                    apps + sites == 0 -> Text("Nothing is ticked yet, so it does nothing. Tap Edit to pick apps and sites.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     !saved -> Text("Save your changes to start it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     blockedByBreak -> Text("Break: ${formatCountdown(breakLeft)} until the next one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -280,6 +285,13 @@ fun ModesTab(
             title = { Text("Start ${mode.name}") },
             text = {
                 Column {
+                    Text(
+                        if (mode.kind == ModeKind.BLOCK) "Its apps and sites are blocked until the timer ends. Ending early needs your phone lock."
+                        else "Only its apps and sites, and essentials like Phone, open until the timer ends.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
                     DurationPicker(minutes) { minutes = it }
                     if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                 }
@@ -315,8 +327,8 @@ fun ModesTab(
 @Composable
 private fun KindChoice(kind: ModeKind, onKind: (ModeKind) -> Unit) {
     listOf(
-        ModeKind.BLOCK to ("Block these" to "Everything opens as usual. While it runs, its apps and sites are blocked. Good for Work or Study."),
-        ModeKind.ALLOW_ONLY to ("Allow only these" to "Its apps and sites are held back until you start it. While it runs only they open. Good for Entertainment."),
+        ModeKind.BLOCK to ("Blocked while it runs" to "Everything works as usual. Start the mode to block its apps and sites for a set time. Good for Work or Study."),
+        ModeKind.ALLOW_ONLY to ("Locked until you start it" to "Its apps and sites are blocked normally. Start the mode to use only them, and essentials, for a set time. Good for Entertainment."),
     ).forEach { (option, text) ->
         Row(Modifier.fillMaxWidth().clickable { onKind(option) }, verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = kind == option, onClick = { onKind(option) })
@@ -371,10 +383,13 @@ private fun ModeEditor(
     }
     Section(
         "Apps",
-        if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs. A category switch ticks all its apps."
-        else "Ticked apps ask how long you want before they open. While it runs, nothing else does. A category switch ticks all its apps.",
+        if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs."
+        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.",
     ) {
         Text(modeSummary(mode.kind, blockingNow, modeSites(mode, definitions).size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        if (blockingNow == 0 && modeSites(mode, definitions).isEmpty()) {
+            Text("Nothing is ticked yet, so this mode does nothing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
         CategoryList(
             mode = withDefinitions(mode.selection, definitions),
             onMode = { onMode(mode.copy(selection = selectionOf(it))) },
