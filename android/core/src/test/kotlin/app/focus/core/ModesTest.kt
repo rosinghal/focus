@@ -35,6 +35,7 @@ class ModesTest {
         assertEquals("Enter a name.", modeNameError(modes, "  "))
         assertEquals("A mode with that name exists.", modeNameError(modes, "work"))
         assertNull(modeNameError(modes, "work", exceptId = "work"))
+        assertNotEquals(null, modeNameError(modes, " sleep "))
         assertNotEquals(null, modeNameError(modes, "x".repeat(MAX_MODE_NAME + 1)))
     }
 

@@ -292,7 +292,7 @@ fun SettingsScreen(
     val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
 
     var tab by rememberSaveable { mutableStateOf(0) }
-    val hasSettings = tab <= 2
+    val hasSettings = tab <= 1
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
@@ -301,25 +301,25 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             val active = permissionsOk && saved.setupDone
-            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 2 }
+            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 1 }
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            listOf("Sleep", "Modes", "Setup", "Report", "Help").forEachIndexed { index, title ->
-                Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
+            listOf("Modes", "Setup", "Report", "Help").forEachIndexed { index, title ->
+                Tab(selected = tab == index, onClick = { if (tab == index) editingMode = null; tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
             }
         }
         Column(
             Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!permissionsOk && tab != 2) {
+            if (!permissionsOk && tab != 1) {
                 Section("Finish setup", "Focus needs these two permissions to see and cover apps.") {
                     PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
                     PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
                 }
             }
 
-            if (!authOk && tab != 2) {
+            if (!authOk && tab != 1) {
                 Section("Phone lock needed", "Focus confirms changes with your phone's screen lock or fingerprint, and this phone has none.") {
                     Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                 }
@@ -327,40 +327,6 @@ fun SettingsScreen(
 
             when (tab) {
                 0 -> {
-                Section("Sleep hours", "Blocked apps are covered by a lock screen. Essential apps like Phone and Messages are never blocked.") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TimeField("Starts", start, { start = it }, Modifier.weight(1f))
-                        TimeField("Ends", end, { end = it }, Modifier.weight(1f))
-                    }
-                    ToggleRow("Messages on the sleep screen", "Shortcut next to Phone and Camera", showMessages) { showMessages = it }
-                    LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
-                    if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
-                        LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
-                            savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
-                            context.startActivity(Intent(context, LockActivity::class.java))
-                        }
-                    }
-                }
-
-                Section("Blocked apps", "Covered by the lock during sleep hours. A category switch ticks all its apps.") {
-                    Text("Blocking $sleepBlockedNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    CategoryList(
-                        mode = withDefinitions(sleep, definitions),
-                        onMode = { sleep = selectionOf(it) },
-                        defs = definitions,
-                        onDefs = { definitions = definitions.copy(categoryOverrides = it.categoryOverrides) },
-                        installed = installed,
-                        labels = labels,
-                        usage = appMs,
-                        expanded = sleepExpanded,
-                        onExpanded = { sleepExpanded = it },
-                        onNewCategory = { creatingCategory = true },
-                        onDelete = { deleting = it },
-                    )
-                }
-
-                }
-                1 -> {
                 ModesTab(
                     modes = modes,
                     onModes = { modes = it },
@@ -378,16 +344,50 @@ fun SettingsScreen(
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
                     websiteStatus = websiteStatus(modes, siteBlockingOn, websiteBlocking),
+                    sleepSummary = "$start to $end · $sleepBlockedNow apps blocked",
+                    sleepContent = {
+                        Section("Sleep hours", "Blocked apps are covered by a lock screen. Essential apps like Phone and Messages are never blocked.") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TimeField("Starts", start, { start = it }, Modifier.weight(1f))
+                                TimeField("Ends", end, { end = it }, Modifier.weight(1f))
+                            }
+                            ToggleRow("Messages on the sleep screen", "Shortcut next to Phone and Camera", showMessages) { showMessages = it }
+                            LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
+                            if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
+                                LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
+                                    savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
+                                    context.startActivity(Intent(context, LockActivity::class.java))
+                                }
+                            }
+                        }
+
+                        Section("Apps", "Covered by the lock during sleep hours. A category switch ticks all its apps.") {
+                            Text("Blocking $sleepBlockedNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            CategoryList(
+                                mode = withDefinitions(sleep, definitions),
+                                onMode = { sleep = selectionOf(it) },
+                                defs = definitions,
+                                onDefs = { definitions = definitions.copy(categoryOverrides = it.categoryOverrides) },
+                                installed = installed,
+                                labels = labels,
+                                usage = appMs,
+                                expanded = sleepExpanded,
+                                onExpanded = { sleepExpanded = it },
+                                onNewCategory = { creatingCategory = true },
+                                onDelete = { deleting = it },
+                            )
+                        }
+                    },
                     onStart = onStartMode,
                     onEnd = onEndMode,
                 )
 
                 }
-                2 -> {
+                1 -> {
                 SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, extraAllowed, { pickingAllowed = true }, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
 
                 }
-                3 -> {
+                2 -> {
                 ReportCard(saved.schedule, appMs, labels)
 
                 }
@@ -492,13 +492,13 @@ fun SettingsScreen(
 }
 
 @Composable
-internal fun PermissionRow(title: String, detail: String, granted: Boolean, onGrant: () -> Unit) {
+internal fun PermissionRow(title: String, detail: String, granted: Boolean, onGrant: () -> Unit, grantedText: String = "Granted", actionText: String = "Allow") {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (granted) StatusPill("Granted", true) else Button(onClick = onGrant, shape = MaterialTheme.shapes.medium) { Text("Allow") }
+        if (granted) StatusPill(grantedText, true) else Button(onClick = onGrant, shape = MaterialTheme.shapes.medium) { Text(actionText) }
     }
 }
 

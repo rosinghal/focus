@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.50.1] - 2026-12-09
+
+### Changed
+
+- Android: Sleep moved from its own tab into Modes as a built-in card that can be edited but not deleted or started
+  (the name "Sleep" is reserved). Tabs are now Modes, Setup, Report and Help. The Protection pill opens Setup.
+- Android: Back leaves a mode editor, tapping the Modes tab returns to the list, and Setup lists Phone lock once
+  instead of twice.
+
 ## [1.50.0] - 2026-12-09
 
 ### Changed

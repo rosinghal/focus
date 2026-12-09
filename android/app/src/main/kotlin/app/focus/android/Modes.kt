@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.focus.core.EventKind
 import app.focus.core.Schedule
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -56,6 +57,8 @@ import app.focus.core.MIN_SESSION_MINUTES
 import app.focus.core.Mode
 import app.focus.core.SESSION_PRESET_MINUTES
 import app.focus.core.sessionUntil
+
+const val SLEEP_EDITOR_ID = "sleep"
 
 fun beginSession(context: Context, mode: Mode, minutes: Int): Boolean {
     val startedAt = System.currentTimeMillis()
@@ -120,6 +123,8 @@ fun ModesTab(
     onNewCategory: () -> Unit,
     onDeleteCategory: (AppCategory) -> Unit,
     websiteStatus: String,
+    sleepSummary: String,
+    sleepContent: @Composable () -> Unit,
     onStart: (Mode, Int, (String) -> Unit) -> Unit,
     onEnd: (Mode) -> Unit,
 ) {
@@ -137,8 +142,12 @@ fun ModesTab(
     var starting by remember { mutableStateOf<Mode?>(null) }
     var deleting by remember { mutableStateOf<Mode?>(null) }
     val editing = modes.firstOrNull { it.id == editingId }
+    BackHandler(enabled = editingId != null) { onEditing(null) }
 
-    if (editing != null) {
+    if (editingId == SLEEP_EDITOR_ID) {
+        TextButton(onClick = { onEditing(null) }) { Text("← All modes") }
+        sleepContent()
+    } else if (editing != null) {
         ModeEditor(
             mode = editing,
             modes = modes,
@@ -161,6 +170,10 @@ fun ModesTab(
             Section("Running now", "${running.name} ends in ${formatCountdown(loadSessionUntil(context) - nowMs)}.") {
                 OutlinedButton(onClick = { onEnd(running) }, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
             }
+        }
+        Section("Sleep", "Locks the phone every night. Built in, so it can't be deleted or started by hand.") {
+            Text(sleepSummary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(onClick = { onEditing(SLEEP_EDITOR_ID) }, shape = MaterialTheme.shapes.medium) { Text("Edit") }
         }
         modes.forEach { mode ->
             val apps = remember(installed, mode, definitions, never) { modePackages(installed, mode, definitions, never).size }
@@ -397,7 +410,7 @@ fun SetupTab(
         PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
         PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
         DoneRow("Settings saved", "Sleep hours ${schedule.start} to ${schedule.end}", setupDone)
-        DoneRow("Phone lock", if (authOk) "Confirms starting modes and changing settings" else "Set one up below", authOk)
+        PermissionRow("Phone lock", "Confirms starting modes, changing settings and unlocking once a night", authOk, onSetupLock, grantedText = "Ready", actionText = "Set up")
         DoneRow("Modes", if (modes.isEmpty()) "None yet. Create one in Modes." else modes.joinToString { it.name }, modes.isNotEmpty())
         DoneRow(
             "Website blocking",
@@ -406,16 +419,10 @@ fun SetupTab(
                 siteBlockingOn && websiteBlocking -> "On"
                 else -> "Off, listed websites are not blocked"
             },
-            siteBlockingOn && websiteBlocking,
+            done = siteBlockingOn && websiteBlocking || modes.none { it.selection.sites.isNotEmpty() },
+            doneText = if (modes.none { it.selection.sites.isNotEmpty() }) "Optional" else "On",
+            todoText = "Off",
         )
-    }
-    Section("Phone lock", "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting a mode, changing settings and unlocking once a night.") {
-        if (authOk) {
-            StatusPill("Phone lock ready", true)
-        } else {
-            Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
-            Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
-        }
     }
     Section("Always allowed apps", "Never blocked by any mode, and open during every session.") {
         LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
@@ -444,19 +451,19 @@ fun SetupTab(
 fun websiteStatus(modes: List<Mode>, siteBlockingOn: Boolean, websiteBlocking: Boolean): String {
     val sites = modes.sumOf { it.selection.sites.size }
     return when {
-        sites == 0 -> "No websites in any mode. Turn blocking on in Setup."
+        sites == 0 -> "No websites in any mode yet. Add them in a mode, switch blocking in Setup."
         siteBlockingOn && websiteBlocking -> "On for $sites sites. Change it in Setup."
         else -> "Off, so the $sites sites are not blocked. Turn it on in Setup."
     }
 }
 
 @Composable
-private fun DoneRow(title: String, detail: String, done: Boolean) {
+private fun DoneRow(title: String, detail: String, done: Boolean, doneText: String = "Done", todoText: String = "Not yet") {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        StatusPill(if (done) "Done" else "Not yet", done)
+        StatusPill(if (done) doneText else todoText, done)
     }
 }

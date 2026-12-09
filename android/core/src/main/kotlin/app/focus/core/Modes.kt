@@ -11,6 +11,7 @@ enum class ModeKind {
 const val DEFAULT_MODE_ID = "entertainment"
 const val MAX_MODE_NAME = 24
 const val MAX_MODES = 12
+const val SLEEP_NAME = "Sleep"
 
 data class Mode(
     val id: String,
@@ -27,6 +28,7 @@ fun modeNameError(modes: List<Mode>, name: String, exceptId: String? = null): St
     val trimmed = name.trim()
     return when {
         trimmed.isEmpty() -> "Enter a name."
+        trimmed.equals(SLEEP_NAME, ignoreCase = true) -> "Sleep is built in and can't be recreated."
         trimmed.length > MAX_MODE_NAME -> "Keep it under ${MAX_MODE_NAME + 1} letters."
         modes.any { it.id != exceptId && it.name.equals(trimmed, ignoreCase = true) } -> "A mode with that name exists."
         else -> null
