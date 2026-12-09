@@ -3,6 +3,7 @@ package app.focus.android
 import android.content.Context
 import android.os.Build
 import app.focus.core.modePackages
+import app.focus.core.modeSites
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,7 +39,7 @@ fun logReport(context: Context): String {
         appendLine("extraAllowed=${config.extraAllowed} sleep=${config.sleep}")
         config.modes.forEach { mode ->
             val packages = modePackages(installed, mode, config.definitions, allowed)
-            appendLine("mode ${mode.id} \"${mode.name}\" ${mode.kind} categories=${mode.selection.categories} sites=${mode.selection.sites} apps(${packages.size})=${packages.sorted()}")
+            appendLine("mode ${mode.id} \"${mode.name}\" ${mode.kind} categories=${mode.selection.categories} sites=${modeSites(mode, config.definitions)} apps(${packages.size})=${packages.sorted()}")
         }
         appendLine("allowed(${allowed.size})=${allowed.sorted()}")
         appendLine("sessionUntil=${loadSessionUntil(context)} sessionMode=${loadSessionMode(context)} now=${System.currentTimeMillis()}")

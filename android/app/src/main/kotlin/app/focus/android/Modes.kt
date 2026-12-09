@@ -40,6 +40,14 @@ import app.focus.core.DEFAULT_SESSION_MINUTES
 import app.focus.core.Entertainment
 import app.focus.core.InstalledApp
 import app.focus.core.MAX_MODES
+import app.focus.core.assignSiteCategory
+import app.focus.core.categoriesOf
+import app.focus.core.modeSites
+import app.focus.core.removeSite
+import app.focus.core.siteCategoryOf
+import app.focus.core.siteNotes
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import app.focus.core.SLEEP_ID
 import app.focus.core.appNotes
 import app.focus.core.modeSummary
@@ -173,6 +181,10 @@ fun ModesTab(
             onExpanded = onExpanded,
             onNewCategory = onNewCategory,
             onDeleteCategory = onDeleteCategory,
+            onRemoveSite = { site ->
+                onDefinitions(removeSite(definitions, site))
+                onModes(modes.map { it.copy(selection = it.selection.copy(sites = it.selection.sites - site, neverSites = it.selection.neverSites - site)) })
+            },
             onBack = { onEditing(null) },
             onDelete = { deleting = editing },
         )
@@ -192,7 +204,7 @@ fun ModesTab(
         }
         modes.forEach { mode ->
             val apps = remember(installed, mode, definitions, never) { modePackages(installed, mode, definitions, never).size }
-            val sites = mode.selection.sites.size
+            val sites = modeSites(mode, definitions).size
             val saved = savedModes.any { it == mode }
             val blockedByBreak = mode.kind == ModeKind.ALLOW_ONLY && breakLeft > 0
             Section(mode.name, if (mode.kind == ModeKind.BLOCK) "Blocks its apps and sites while it runs." else "Held back until you start it. While it runs only its apps open.") {
@@ -334,9 +346,11 @@ private fun ModeEditor(
     onExpanded: (Set<String>) -> Unit,
     onNewCategory: () -> Unit,
     onDeleteCategory: (AppCategory) -> Unit,
+    onRemoveSite: (String) -> Unit,
     onBack: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    var pendingSite by remember { mutableStateOf<String?>(null) }
     var siteInput by remember { mutableStateOf("") }
     var siteError by remember { mutableStateOf("") }
     val nameError = modeNameError(modes, mode.name, mode.id)
@@ -360,7 +374,7 @@ private fun ModeEditor(
         if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs. A category switch ticks all its apps."
         else "Ticked apps ask how long you want before they open. While it runs, nothing else does. A category switch ticks all its apps.",
     ) {
-        Text(modeSummary(mode.kind, blockingNow, mode.selection.sites.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text(modeSummary(mode.kind, blockingNow, modeSites(mode, definitions).size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         CategoryList(
             mode = withDefinitions(mode.selection, definitions),
             onMode = { onMode(mode.copy(selection = selectionOf(it))) },
@@ -374,9 +388,13 @@ private fun ModeEditor(
             onNewCategory = onNewCategory,
             onDelete = onDeleteCategory,
             note = { app -> appNotes(app, modes, sleep, definitions, mode.id, extraAllowed, essential).joinToString(" · ") },
+            sites = definitions.knownSites.sorted(),
+            siteNote = { site -> siteNotes(site, modes, definitions, mode.id).joinToString(" · ") },
+            onSiteAssign = { site, to -> onDefinitions(assignSiteCategory(definitions, site, to)) },
+            onSiteRemove = onRemoveSite,
         )
     }
-    Section("Websites", "Sites like youtube.com, subdomains included. They follow the same rule as the apps.") {
+    Section("Websites", "Add a site, then file it under a category. It sits in that category above, follows its switch in every mode, and the website list is shared by all modes. Subdomains are included.") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = siteInput,
@@ -390,18 +408,42 @@ private fun ModeEditor(
                 val site = normalizeSite(siteInput)
                 if (site == null) siteError = "Enter a site like youtube.com"
                 else {
-                    onMode(mode.copy(selection = mode.selection.copy(sites = mode.selection.sites + site)))
+                    pendingSite = site
                     siteInput = ""
                 }
             }, shape = MaterialTheme.shapes.medium) { Text("Add") }
         }
         if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        mode.selection.sites.sorted().forEach { site ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { onMode(mode.copy(selection = mode.selection.copy(sites = mode.selection.sites - site))) }) { Text("Remove") }
-            }
-        }
+    }
+    pendingSite?.let { site ->
+        val options = categoriesOf(withDefinitions(mode.selection, definitions))
+        var choice by remember(site) { mutableStateOf(siteCategoryOf(site, definitions)) }
+        AlertDialog(
+            onDismissRequest = { pendingSite = null },
+            title = { Text("Category for $site") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    (options + null).forEach { option ->
+                        Row(Modifier.fillMaxWidth().clickable { choice = option }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = choice == option, onClick = { choice = option })
+                            Text(option?.label ?: "No category", style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDefinitions(assignSiteCategory(definitions, site, choice))
+                    val covered = choice?.let { it in mode.selection.categories } == true
+                    onMode(mode.copy(selection = mode.selection.copy(
+                        sites = if (covered) mode.selection.sites else mode.selection.sites + site,
+                        neverSites = mode.selection.neverSites - site,
+                    )))
+                    pendingSite = null
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { pendingSite = null }) { Text("Cancel") } },
+        )
     }
     TextButton(onClick = onDelete) { Text("Delete ${mode.name.ifBlank { "mode" }}", color = MaterialTheme.colorScheme.error) }
 }
@@ -415,6 +457,7 @@ fun SetupTab(
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
     modes: List<Mode>,
+    definitions: Entertainment,
     authOk: Boolean,
     onSetupLock: () -> Unit,
     siteBlockingOn: Boolean,
@@ -435,12 +478,12 @@ fun SetupTab(
         DoneRow(
             "Website blocking",
             when {
-                modes.none { it.selection.sites.isNotEmpty() } -> "Optional, no websites listed"
+                modes.none { modeSites(it, definitions).isNotEmpty() } -> "Optional, no websites listed"
                 siteBlockingOn && websiteBlocking -> "On"
                 else -> "Off, listed websites are not blocked"
             },
-            done = siteBlockingOn && websiteBlocking || modes.none { it.selection.sites.isNotEmpty() },
-            doneText = if (modes.none { it.selection.sites.isNotEmpty() }) "Optional" else "On",
+            done = siteBlockingOn && websiteBlocking || modes.none { modeSites(it, definitions).isNotEmpty() },
+            doneText = if (modes.none { modeSites(it, definitions).isNotEmpty() }) "Optional" else "On",
             todoText = "Off",
         )
     }
@@ -460,13 +503,13 @@ fun SetupTab(
             )
             Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
         }
-        val sites = modes.sumOf { it.selection.sites.size }
-        Text("$sites sites across ${modes.count { it.selection.sites.isNotEmpty() }} modes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        val sites = modes.sumOf { modeSites(it, definitions).size }
+        Text("$sites sites across ${modes.count { modeSites(it, definitions).isNotEmpty() }} modes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
 
-fun websiteStatus(modes: List<Mode>, siteBlockingOn: Boolean, websiteBlocking: Boolean): String {
-    val sites = modes.sumOf { it.selection.sites.size }
+fun websiteStatus(modes: List<Mode>, definitions: Entertainment, siteBlockingOn: Boolean, websiteBlocking: Boolean): String {
+    val sites = modes.sumOf { modeSites(it, definitions).size }
     return when {
         sites == 0 -> "No websites in any mode yet. Add them in a mode, switch blocking in Setup."
         siteBlockingOn && websiteBlocking -> "On for $sites sites. Change it in Setup."

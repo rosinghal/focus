@@ -14,7 +14,9 @@ import app.focus.core.isConfigured
 import app.focus.core.isLockShown
 import app.focus.core.nxdomainFor
 import app.focus.core.parseDnsPacket
+import app.focus.core.Entertainment
 import app.focus.core.Mode
+import app.focus.core.modeSites
 import app.focus.core.activeMode
 import app.focus.core.siteBlockedHere
 import app.focus.core.siteOfferMode
@@ -41,6 +43,8 @@ class FocusVpnService : VpnService() {
     private val resolverExecutor = Executors.newCachedThreadPool()
     private var cachedAt = 0L
     private var modes = emptyList<Mode>()
+    private var definitions = Entertainment()
+    private var anySites = false
     private var lastOfferAt = 0L
     private var browsers = emptySet<String>()
 
@@ -104,9 +108,12 @@ class FocusVpnService : VpnService() {
         val now = System.currentTimeMillis()
         if (now - cachedAt > CONFIG_TTL_MS) {
             cachedAt = now
-            modes = loadConfig(this).modes
+            val config = loadConfig(this)
+            modes = config.modes
+            definitions = config.definitions
+            anySites = modes.any { modeSites(it, definitions).isNotEmpty() }
         }
-        return modes.any { it.selection.sites.isNotEmpty() } && siteBlockedHere(host, modes, activeMode(modes, loadSessionMode(this), now, loadSessionUntil(this)))
+        return anySites && siteBlockedHere(host, modes, definitions, activeMode(modes, loadSessionMode(this), now, loadSessionUntil(this)))
     }
 
     private fun offerSession(host: String) {
@@ -117,7 +124,7 @@ class FocusVpnService : VpnService() {
         if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))) return
         lastOfferAt = now
         val active = activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this))
-        val offer = if (active == null) siteOfferMode(host, config.modes) else null
+        val offer = if (active == null) siteOfferMode(host, config.modes, config.definitions) else null
         logEvent(this, "blocked $host in $browser")
         runCatching {
             startActivity(

@@ -25,6 +25,7 @@ import app.focus.core.InstalledApp
 import app.focus.core.ModeKind
 import app.focus.core.ModePlan
 import app.focus.core.activeMode
+import app.focus.core.modeSites
 import app.focus.core.buildPlan
 import app.focus.core.planVerdict
 import app.focus.core.isConfigured
@@ -128,7 +129,7 @@ class EnforcementService : Service() {
         allowed = essential + config.extraAllowed
         val launcher = launcherPackage(this)
         sleepBlocked += setOfNotNull(launcher)
-        val sites = config.modes.any { it.selection.sites.isNotEmpty() } && config.websiteBlocking
+        val sites = config.modes.any { modeSites(it, config.definitions).isNotEmpty() } && config.websiteBlocking
         if (sites && vpnPermitted(this)) {
             if (!FocusVpnService.running) FocusVpnService.start(this)
         } else if (FocusVpnService.running) FocusVpnService.stop(this)

@@ -19,6 +19,7 @@ class ModesTest {
     private val work = Mode("work", "Work", ModeKind.BLOCK, Entertainment(categories = setOf(AppCategory.SOCIAL), sites = setOf("reddit.com")))
     private val modes = listOf(fun1, work)
     private val never = setOf("com.launcher")
+    private val none = Entertainment()
 
     private fun plan(active: Mode?) = buildPlan(apps, modes, Entertainment(), active, never, never + "com.browser")
 
@@ -113,25 +114,25 @@ class ModesTest {
 
     @Test
     fun `sites follow the same rules as apps`() {
-        assertEquals(setOf("youtube.com"), blockedSites(modes, null))
-        assertEquals(emptySet(), blockedSites(modes, fun1))
-        assertEquals(setOf("youtube.com", "reddit.com"), blockedSites(modes, work))
-        assertTrue(siteBlockedHere("m.reddit.com", modes, work))
-        assertFalse(siteBlockedHere("m.reddit.com", modes, null))
-        assertFalse(siteBlockedHere("notyoutube.com", modes, null))
-        assertTrue(siteBlockedHere("youtube.com.", modes, null))
+        assertEquals(setOf("youtube.com"), blockedSites(modes, none, null))
+        assertEquals(emptySet(), blockedSites(modes, none, fun1))
+        assertEquals(setOf("youtube.com", "reddit.com"), blockedSites(modes, none, work))
+        assertTrue(siteBlockedHere("m.reddit.com", modes, none, work))
+        assertFalse(siteBlockedHere("m.reddit.com", modes, none, null))
+        assertFalse(siteBlockedHere("notyoutube.com", modes, none, null))
+        assertTrue(siteBlockedHere("youtube.com.", modes, none, null))
     }
 
     @Test
     fun `another allow-only mode keeps its sites closed during a session`() {
         val other = Mode("games", "Games", ModeKind.ALLOW_ONLY, Entertainment(sites = setOf("chess.com")))
-        assertEquals(setOf("chess.com"), blockedSites(listOf(fun1, other), fun1))
+        assertEquals(setOf("chess.com"), blockedSites(listOf(fun1, other), none, fun1))
     }
 
     @Test
     fun `only allow-only modes offer a site`() {
-        assertEquals(fun1, siteOfferMode("www.youtube.com", modes))
-        assertNull(siteOfferMode("reddit.com", modes))
+        assertEquals(fun1, siteOfferMode("www.youtube.com", modes, none))
+        assertNull(siteOfferMode("reddit.com", modes, none))
     }
 
     @Test
@@ -156,5 +157,25 @@ class ModesTest {
         val video = InstalledApp("com.video", AppCategory.VIDEO)
         assertEquals(listOf("Allowed in Fun"), appNotes(video, modes, Entertainment(), Entertainment(), "work", emptySet(), emptySet()))
         assertEquals(emptyList(), appNotes(video, modes, Entertainment(), Entertainment(), "fun", emptySet(), emptySet()))
+    }
+
+    @Test
+    fun `a category switch blocks every website filed under it, in every mode that ticks it`() {
+        val defs = Entertainment(
+            knownSites = setOf("youtube.com", "netflix.com", "docs.google.com"),
+            siteCategories = mapOf("youtube.com" to AppCategory.VIDEO, "netflix.com" to AppCategory.VIDEO),
+        )
+        assertEquals(setOf("youtube.com", "netflix.com"), modeSites(fun1.copy(selection = Entertainment(categories = setOf(AppCategory.VIDEO))), defs))
+        val withException = fun1.copy(selection = Entertainment(categories = setOf(AppCategory.VIDEO), neverSites = setOf("netflix.com"), sites = setOf("docs.google.com")))
+        assertEquals(setOf("youtube.com", "docs.google.com"), modeSites(withException, defs))
+        assertEquals(setOf("youtube.com", "netflix.com"), blockedSites(listOf(fun1.copy(selection = Entertainment(categories = setOf(AppCategory.VIDEO)))), defs, null))
+    }
+
+    @Test
+    fun `a website says where else it is blocked or allowed`() {
+        val defs = Entertainment(knownSites = setOf("youtube.com", "reddit.com"))
+        assertEquals(listOf("Allowed in Fun"), siteNotes("youtube.com", modes, defs, "work"))
+        assertEquals(listOf("Blocked in Work"), siteNotes("reddit.com", modes, defs, "fun"))
+        assertEquals(emptyList(), siteNotes("reddit.com", modes, defs, "work"))
     }
 }

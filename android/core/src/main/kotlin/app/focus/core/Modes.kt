@@ -94,22 +94,28 @@ fun planVerdict(packageName: String, plan: ModePlan): Verdict {
     }
 }
 
+/** Sites a mode blocks: its category switches plus sites ticked by hand, minus its exceptions. */
+fun modeSites(mode: Mode, definitions: Entertainment): Set<String> {
+    val view = withDefinitions(mode.selection, definitions)
+    return (definitions.knownSites + mode.selection.sites).filter { isSiteBlocked(it, view) }.toSet()
+}
+
 /** Sites the DNS blocker answers with NXDOMAIN right now. */
-fun blockedSites(modes: List<Mode>, active: Mode?): Set<String> {
-    val gated = modes.filter { it.kind == ModeKind.ALLOW_ONLY && it.id != active?.id }.flatMap { it.selection.sites }.toSet()
+fun blockedSites(modes: List<Mode>, definitions: Entertainment, active: Mode?): Set<String> {
+    val gated = modes.filter { it.kind == ModeKind.ALLOW_ONLY && it.id != active?.id }.flatMap { modeSites(it, definitions) }.toSet()
     return when (active?.kind) {
-        ModeKind.BLOCK -> gated + active.selection.sites
-        ModeKind.ALLOW_ONLY -> gated - active.selection.sites
+        ModeKind.BLOCK -> gated + modeSites(active, definitions)
+        ModeKind.ALLOW_ONLY -> gated - modeSites(active, definitions)
         null -> gated
     }
 }
 
 /** The ALLOW_ONLY mode that holds this host back, to offer it. */
-fun siteOfferMode(host: String, modes: List<Mode>): Mode? =
-    modes.firstOrNull { it.kind == ModeKind.ALLOW_ONLY && siteMatches(host.removeSuffix(".").lowercase(), it.selection.sites) }
+fun siteOfferMode(host: String, modes: List<Mode>, definitions: Entertainment): Mode? =
+    modes.firstOrNull { it.kind == ModeKind.ALLOW_ONLY && siteMatches(host.removeSuffix(".").lowercase(), modeSites(it, definitions)) }
 
-fun siteBlockedHere(host: String, modes: List<Mode>, active: Mode?): Boolean =
-    siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, active))
+fun siteBlockedHere(host: String, modes: List<Mode>, definitions: Entertainment, active: Mode?): Boolean =
+    siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, definitions, active))
 
 private fun plural(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 
@@ -138,3 +144,8 @@ fun appNotes(
         }
     }
 }
+
+/** Where else this website is blocked or allowed, like [appNotes]. Sleep never covers websites. */
+fun siteNotes(site: String, modes: List<Mode>, definitions: Entertainment, exceptId: String?): List<String> =
+    modes.filter { it.id != exceptId && isSiteBlocked(site, withDefinitions(it.selection, definitions)) }
+        .map { if (it.kind == ModeKind.BLOCK) "Blocked in ${it.name}" else "Allowed in ${it.name}" }

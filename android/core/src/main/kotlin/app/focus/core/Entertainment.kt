@@ -48,6 +48,9 @@ data class Entertainment(
     val neverBlocked: Set<String> = emptySet(),
     val categoryOverrides: Map<String, AppCategory> = emptyMap(),
     val sites: Set<String> = emptySet(),
+    val neverSites: Set<String> = emptySet(),
+    val knownSites: Set<String> = emptySet(),
+    val siteCategories: Map<String, AppCategory> = emptyMap(),
     val customCategories: Set<String> = emptySet(),
     val removedCategories: Set<String> = emptySet(),
 )
@@ -81,6 +84,7 @@ fun deleteCategory(entertainment: Entertainment, category: AppCategory): Enterta
     return entertainment.copy(
         categories = entertainment.categories - category,
         categoryOverrides = entertainment.categoryOverrides.filterValues { it != category },
+        siteCategories = entertainment.siteCategories.filterValues { it != category },
         customCategories = if (custom) entertainment.customCategories - category.label else entertainment.customCategories,
         removedCategories = if (custom) entertainment.removedCategories else entertainment.removedCategories + category.id,
     )
@@ -98,10 +102,16 @@ fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allo
         .minus(allowed)
 
 fun withDefinitions(mode: Entertainment, defs: Entertainment): Entertainment =
-    mode.copy(customCategories = defs.customCategories, removedCategories = defs.removedCategories, categoryOverrides = defs.categoryOverrides)
+    mode.copy(
+        customCategories = defs.customCategories,
+        removedCategories = defs.removedCategories,
+        categoryOverrides = defs.categoryOverrides,
+        knownSites = defs.knownSites,
+        siteCategories = defs.siteCategories,
+    )
 
 fun selectionOf(mode: Entertainment): Entertainment =
-    Entertainment(categories = mode.categories, alwaysBlocked = mode.alwaysBlocked, neverBlocked = mode.neverBlocked, sites = mode.sites)
+    Entertainment(categories = mode.categories, alwaysBlocked = mode.alwaysBlocked, neverBlocked = mode.neverBlocked, sites = mode.sites, neverSites = mode.neverSites)
 
 fun sleepBlockedPackages(apps: List<InstalledApp>, config: Config, essential: Set<String>): Set<String> =
     blockedPackages(apps, withDefinitions(config.sleep, config.definitions), essential)
@@ -121,12 +131,19 @@ fun setAppsBlocked(entertainment: Entertainment, apps: List<InstalledApp>, block
         }
     }
 
-fun setCategoryBlocked(entertainment: Entertainment, category: AppCategory, blocked: Boolean, apps: List<InstalledApp>): Entertainment {
+fun setCategoryBlocked(
+    entertainment: Entertainment,
+    category: AppCategory,
+    blocked: Boolean,
+    apps: List<InstalledApp>,
+    sites: List<String> = emptyList(),
+): Entertainment {
     val packages = apps.filter { categoryOf(it, entertainment) == category }.map { it.packageName }.toSet()
+    val inCategory = sites.filter { siteCategoryOf(it, entertainment) == category }.toSet()
     return if (blocked) {
-        entertainment.copy(categories = entertainment.categories + category, neverBlocked = entertainment.neverBlocked - packages)
+        entertainment.copy(categories = entertainment.categories + category, neverBlocked = entertainment.neverBlocked - packages, neverSites = entertainment.neverSites - inCategory)
     } else {
-        entertainment.copy(categories = entertainment.categories - category, alwaysBlocked = entertainment.alwaysBlocked - packages)
+        entertainment.copy(categories = entertainment.categories - category, alwaysBlocked = entertainment.alwaysBlocked - packages, sites = entertainment.sites - inCategory)
     }
 }
 
@@ -163,13 +180,39 @@ fun appVerdict(
 
 enum class Tri { OFF, PARTIAL, ON }
 
-fun categoryState(category: AppCategory, apps: List<InstalledApp>, entertainment: Entertainment): Tri {
+/** ON only when the whole category is selected, which also covers anything added later; ticking items one by one stays PARTIAL. */
+fun categoryState(category: AppCategory, apps: List<InstalledApp>, entertainment: Entertainment, sites: List<String> = emptyList()): Tri {
     val inCategory = apps.filter { categoryOf(it, entertainment) == category }
-    if (inCategory.isEmpty()) return if (category in entertainment.categories) Tri.ON else Tri.OFF
-    val blocked = inCategory.count { isAppBlocked(it, entertainment) }
-    return when (blocked) {
-        0 -> Tri.OFF
-        inCategory.size -> Tri.ON
+    val siteList = sites.filter { siteCategoryOf(it, entertainment) == category }
+    val selected = category in entertainment.categories
+    if (inCategory.isEmpty() && siteList.isEmpty()) return if (selected) Tri.ON else Tri.OFF
+    val blocked = inCategory.count { isAppBlocked(it, entertainment) } + siteList.count { isSiteBlocked(it, entertainment) }
+    return when {
+        selected && blocked == inCategory.size + siteList.size -> Tri.ON
+        blocked == 0 && !selected -> Tri.OFF
         else -> Tri.PARTIAL
     }
 }
+
+fun siteCategoryOf(site: String, entertainment: Entertainment): AppCategory? =
+    entertainment.siteCategories[site]?.takeIf { it.id !in entertainment.removedCategories }
+
+fun isSiteBlocked(site: String, entertainment: Entertainment): Boolean =
+    site !in entertainment.neverSites &&
+        (site in entertainment.sites || siteCategoryOf(site, entertainment)?.let { it in entertainment.categories } == true)
+
+fun setSitesBlocked(entertainment: Entertainment, sites: List<String>, blocked: Boolean): Entertainment =
+    sites.fold(entertainment) { current, site ->
+        val inCategory = siteCategoryOf(site, current)?.let { it in current.categories } == true
+        if (blocked) current.copy(neverSites = current.neverSites - site, sites = if (inCategory) current.sites else current.sites + site)
+        else current.copy(sites = current.sites - site, neverSites = if (inCategory) current.neverSites + site else current.neverSites)
+    }
+
+fun assignSiteCategory(definitions: Entertainment, site: String, category: AppCategory?): Entertainment =
+    definitions.copy(
+        knownSites = definitions.knownSites + site,
+        siteCategories = if (category == null) definitions.siteCategories - site else definitions.siteCategories + (site to category),
+    )
+
+fun removeSite(definitions: Entertainment, site: String): Entertainment =
+    definitions.copy(knownSites = definitions.knownSites - site, siteCategories = definitions.siteCategories - site)

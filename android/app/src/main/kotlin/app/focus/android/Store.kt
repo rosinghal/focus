@@ -34,6 +34,7 @@ private fun selectionAt(p: android.content.SharedPreferences, prefix: String, le
     alwaysBlocked = p.getStringSet(if (legacy) "alwaysBlocked" else "${prefix}always", emptySet()).orEmpty(),
     neverBlocked = p.getStringSet(if (legacy) "neverBlocked" else "${prefix}never", emptySet()).orEmpty(),
     sites = p.getStringSet("${prefix}sites", emptySet()).orEmpty(),
+    neverSites = p.getStringSet("${prefix}neverSites", emptySet()).orEmpty(),
 )
 
 private fun loadModes(p: android.content.SharedPreferences): List<Mode> {
@@ -49,9 +50,15 @@ private fun loadModes(p: android.content.SharedPreferences): List<Mode> {
 fun loadConfig(context: Context): Config {
     migrateSleepBlocked(context)
     val p = prefs(context)
+    val modes = loadModes(p)
     return Config(
         schedule = Schedule(p.getString("start", "20:00").orEmpty(), p.getString("end", "08:00").orEmpty()),
         definitions = Entertainment(
+            knownSites = if (p.contains("knownSites")) p.getStringSet("knownSites", emptySet()).orEmpty() else modes.flatMap { it.selection.sites }.toSet(),
+            siteCategories = p.getStringSet("siteCategories", emptySet()).orEmpty().mapNotNull { entry ->
+                val (site, id) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+                AppCategory.fromId(id)?.let { site to it }
+            }.toMap(),
             customCategories = p.getStringSet("customCategories", emptySet()).orEmpty(),
             removedCategories = p.getStringSet("removedCategories", emptySet()).orEmpty(),
             categoryOverrides = p.getStringSet("categoryOverrides", emptySet()).orEmpty().mapNotNull { entry ->
@@ -59,7 +66,7 @@ fun loadConfig(context: Context): Config {
                 AppCategory.fromId(name)?.let { pkg to it }
             }.toMap(),
         ),
-        modes = loadModes(p),
+        modes = modes,
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
         sleep = Entertainment(
             categories = p.getStringSet("sleepCategories", emptySet()).orEmpty().mapNotNull { AppCategory.fromId(it) }.toSet(),
@@ -79,7 +86,7 @@ fun loadConfig(context: Context): Config {
 private fun saveModes(p: android.content.SharedPreferences, editor: android.content.SharedPreferences.Editor, modes: List<Mode>) {
     val before = p.getString("modeIds", null)?.split(",").orEmpty().filter { it.isNotEmpty() }
     before.filter { id -> modes.none { it.id == id } }.forEach { id ->
-        listOf("name", "kind", "categories", "always", "never", "sites").forEach { editor.remove("mode.$id.$it") }
+        listOf("name", "kind", "categories", "always", "never", "sites", "neverSites").forEach { editor.remove("mode.$id.$it") }
     }
     editor.putString("modeIds", modes.joinToString(",") { it.id })
     modes.forEach { mode ->
@@ -90,6 +97,7 @@ private fun saveModes(p: android.content.SharedPreferences, editor: android.cont
             .putStringSet(key + "always", mode.selection.alwaysBlocked)
             .putStringSet(key + "never", mode.selection.neverBlocked)
             .putStringSet(key + "sites", mode.selection.sites)
+            .putStringSet(key + "neverSites", mode.selection.neverSites)
     }
     listOf("categories", "alwaysBlocked", "neverBlocked", "sites").forEach { editor.remove(it) }
 }
@@ -102,6 +110,8 @@ fun saveConfig(context: Context, config: Config) {
         .putString("start", config.schedule.start)
         .putString("end", config.schedule.end)
         .putBoolean("setupDone", config.setupDone)
+        .putStringSet("knownSites", config.definitions.knownSites)
+        .putStringSet("siteCategories", config.definitions.siteCategories.map { (site, category) -> "$site=${category.id}" }.toSet())
         .putStringSet("customCategories", config.definitions.customCategories)
         .putStringSet("removedCategories", config.definitions.removedCategories)
         .putStringSet("categoryOverrides", config.definitions.categoryOverrides.map { (pkg, category) -> "$pkg=${category.id}" }.toSet())

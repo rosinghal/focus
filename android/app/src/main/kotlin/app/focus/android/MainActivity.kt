@@ -26,6 +26,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.focus.core.Entertainment
 import app.focus.core.Mode
+import app.focus.core.modeSites
+import app.focus.core.setSitesBlocked
+import app.focus.core.isSiteBlocked
+import app.focus.core.siteCategoryOf
 import app.focus.core.SLEEP_ID
 import app.focus.core.appNotes
 import app.focus.core.modeSummary
@@ -214,7 +218,7 @@ class MainActivity : ComponentActivity() {
         )
         fun persist() {
             saveConfig(this, after)
-            logEvent(this, "settings saved: modes=${after.modes.joinToString { "${it.name}(${it.kind}) apps=${it.selection.categories.size}+${it.selection.alwaysBlocked.size} sites=${it.selection.sites.size}" }}")
+            logEvent(this, "settings saved: modes=${after.modes.joinToString { "${it.name}(${it.kind}) apps=${it.selection.categories.size}+${it.selection.alwaysBlocked.size} sites=${modeSites(it, after.definitions).size}" }}")
             if (isSessionActive(System.currentTimeMillis(), loadSessionUntil(this)) && after.modes.none { it.id == loadSessionMode(this) }) {
                 endSession(this, "its mode was deleted")
             }
@@ -350,7 +354,7 @@ fun SettingsScreen(
                     onExpanded = { expanded = it },
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
-                    websiteStatus = websiteStatus(modes, siteBlockingOn, websiteBlocking),
+                    websiteStatus = websiteStatus(modes, definitions, siteBlockingOn, websiteBlocking),
                     sleepSummary = "${modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0)} · $start to $end",
                     onPreviewSleep = if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
                         {
@@ -392,7 +396,7 @@ fun SettingsScreen(
 
                 }
                 1 -> {
-                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
+                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -633,12 +637,16 @@ internal fun CategoryList(
     onNewCategory: () -> Unit,
     onDelete: (AppCategory) -> Unit,
     note: (InstalledApp) -> String = { "" },
+    sites: List<String> = emptyList(),
+    siteNote: (String) -> String = { "" },
+    onSiteAssign: (String, AppCategory?) -> Unit = { _, _ -> },
+    onSiteRemove: (String) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(
         value = query,
         onValueChange = { query = it },
-        label = { Text("Search apps") },
+        label = { Text(if (sites.isEmpty()) "Search apps" else "Search apps and websites") },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),
@@ -650,20 +658,28 @@ internal fun CategoryList(
         val inGroup = installed
             .filter { categoryOf(it, mode) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
             .sortedWith(compareByDescending<InstalledApp> { usage[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
-        val visible = if (searching) inGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty()
-        else category.entertainment || inGroup.isNotEmpty() || category in mode.categories
+        val siteGroup = sites.filter { siteCategoryOf(it, mode) == category && it.contains(query.trim(), ignoreCase = true) }
+        val visible = if (searching) inGroup.isNotEmpty() || siteGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty() || siteGroup.isNotEmpty()
+        else category.entertainment || inGroup.isNotEmpty() || siteGroup.isNotEmpty() || category in mode.categories
         if (visible) {
             val key = category?.id ?: "none"
             CategoryGroup(
                 category = category,
                 apps = inGroup,
+                sites = siteGroup,
+                allSites = sites,
+                siteNote = siteNote,
+                onSitesBlocked = { list, on -> onMode(setSitesBlocked(mode, list, on)) },
+                onAllBlocked = { list, siteList, on -> onMode(setSitesBlocked(setAppsBlocked(mode, list, on), siteList, on)) },
+                onSiteAssign = onSiteAssign,
+                onSiteRemove = onSiteRemove,
                 usage = usage,
                 installed = installed,
                 labels = labels,
                 entertainment = mode,
                 open = searching || key in expanded,
                 onToggleOpen = { onExpanded(if (key in expanded) expanded - key else expanded + key) },
-                onCategoryBlocked = { on -> category?.let { onMode(setCategoryBlocked(mode, it, on, installed)) } },
+                onCategoryBlocked = { on -> category?.let { onMode(setCategoryBlocked(mode, it, on, installed, sites)) } },
                 onAppsBlocked = { list, on -> onMode(setAppsBlocked(mode, list, on)) },
                 options = options,
                 onDelete = category?.let { { onDelete(it) } },
@@ -678,6 +694,13 @@ internal fun CategoryList(
 private fun CategoryGroup(
     category: AppCategory?,
     apps: List<InstalledApp>,
+    sites: List<String>,
+    allSites: List<String>,
+    siteNote: (String) -> String,
+    onSitesBlocked: (List<String>, Boolean) -> Unit,
+    onAllBlocked: (List<InstalledApp>, List<String>, Boolean) -> Unit,
+    onSiteAssign: (String, AppCategory?) -> Unit,
+    onSiteRemove: (String) -> Unit,
     installed: List<InstalledApp>,
     usage: Map<String, Long>,
     labels: Map<String, String>,
@@ -691,7 +714,7 @@ private fun CategoryGroup(
     onAssign: (String, AppCategory?) -> Unit,
     note: (InstalledApp) -> String,
 ) {
-    val blockedCount = apps.count { isAppBlocked(it, entertainment) }
+    val blockedCount = apps.count { isAppBlocked(it, entertainment) } + sites.count { isSiteBlocked(it, entertainment) }
     val usageMs = apps.sumOf { usage[it.packageName] ?: 0L }
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
         Row(
@@ -701,14 +724,17 @@ private fun CategoryGroup(
             Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f)) {
                 Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text("${apps.size} apps · $blockedCount blocked" + usageMs.takeIf { it >= 60_000 }?.let { " · ${usageLabel(it)}" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${apps.size} apps" + (if (sites.isEmpty()) "" else " · ${sites.size} sites") + " · $blockedCount blocked" +
+                        (if (category != null && category in entertainment.categories) " · includes new ones" else "") +
+                        usageMs.takeIf { it >= 60_000 }?.let { " · ${usageLabel(it)}" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (category != null) {
-                val state = categoryState(category, installed, entertainment)
+                val state = categoryState(category, installed, entertainment, allSites)
                 TriStateSwitch(state) { onCategoryBlocked(state != Tri.ON) }
-            } else if (apps.isNotEmpty()) {
-                val allBlocked = blockedCount == apps.size
-                TextButton(onClick = { onAppsBlocked(apps, !allBlocked) }) { Text(if (allBlocked) "Unblock all" else "Block all") }
+            } else if (apps.isNotEmpty() || sites.isNotEmpty()) {
+                val allBlocked = blockedCount == apps.size + sites.size
+                TextButton(onClick = { onAllBlocked(apps, sites, !allBlocked) }) { Text(if (allBlocked) "Unblock all" else "Block all") }
             }
         }
         if (open) {
@@ -724,7 +750,19 @@ private fun CategoryGroup(
                     note = note(app),
                 )
             }
-            if (apps.isEmpty()) {
+            sites.forEach { site ->
+                SiteRow(
+                    site = site,
+                    category = category,
+                    blocked = isSiteBlocked(site, entertainment),
+                    onBlocked = { on -> onSitesBlocked(listOf(site), on) },
+                    options = options,
+                    onAssign = { onSiteAssign(site, it) },
+                    onRemove = { onSiteRemove(site) },
+                    note = siteNote(site),
+                )
+            }
+            if (apps.isEmpty() && sites.isEmpty()) {
                 Text("No apps here.", Modifier.padding(start = 16.dp, bottom = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (onDelete != null) {
@@ -746,6 +784,28 @@ private fun CategoryMenu(buttonLabel: String, options: List<AppCategory>, filled
             }
             DropdownMenuItem(text = { Text("No category") }, onClick = { onChoose(null); open = false })
         }
+    }
+}
+
+@Composable
+private fun SiteRow(
+    site: String,
+    category: AppCategory?,
+    blocked: Boolean,
+    onBlocked: (Boolean) -> Unit,
+    options: List<AppCategory>,
+    onAssign: (AppCategory?) -> Unit,
+    onRemove: () -> Unit,
+    note: String,
+) {
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = blocked, onCheckedChange = onBlocked)
+        Column(Modifier.weight(1f)) {
+            Text(site, style = MaterialTheme.typography.bodyLarge)
+            Text(if (note.isEmpty()) "Website" else "Website · $note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)
+        TextButton(onClick = onRemove) { Text("✕", color = MaterialTheme.colorScheme.error) }
     }
 }
 

@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.52.0] - 2026-12-09
+
+### Added
+
+- Android: websites are filed under the same categories as apps. Adding a website asks for its category; it then
+  sits inside that category's group (with a move and remove button) and follows the category switch. The website
+  list and categories are shared by every mode, only the ticks are per mode.
+
+### Changed
+
+- Android: a category's switch is ON only when you turn it on yourself, which also covers apps and sites added
+  later ("includes new ones"). Ticking its apps one by one leaves it partial and does not cover new ones.
+
 ## [1.51.0] - 2026-12-09
 
 ### Added

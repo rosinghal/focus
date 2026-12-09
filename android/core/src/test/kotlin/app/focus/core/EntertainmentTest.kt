@@ -198,4 +198,36 @@ class EntertainmentTest {
         assertEquals("Doom", AppCategory.fromId("custom:Doom")?.label)
         assertNull(AppCategory.fromId("NOPE"))
     }
+
+    @Test
+    fun `ticking every app one by one does not select the whole category`() {
+        val games = listOf(InstalledApp("a", AppCategory.GAMES), InstalledApp("b", AppCategory.GAMES))
+        val ticked = setAppsBlocked(Entertainment(), games, true)
+        assertEquals(Tri.PARTIAL, categoryState(AppCategory.GAMES, games, ticked))
+        assertFalse(AppCategory.GAMES in ticked.categories)
+        val all = setCategoryBlocked(ticked, AppCategory.GAMES, true, games)
+        assertEquals(Tri.ON, categoryState(AppCategory.GAMES, games, all))
+        val withNew = games + InstalledApp("c", AppCategory.GAMES)
+        assertTrue(isAppBlocked(withNew[2], all))
+        assertFalse(isAppBlocked(withNew[2], ticked))
+        assertEquals(Tri.PARTIAL, categoryState(AppCategory.GAMES, withNew, ticked))
+        assertEquals(Tri.ON, categoryState(AppCategory.GAMES, withNew, all))
+    }
+
+    @Test
+    fun `websites file under categories like apps`() {
+        val defs = assignSiteCategory(Entertainment(), "youtube.com", AppCategory.VIDEO)
+        assertEquals(setOf("youtube.com"), defs.knownSites)
+        assertEquals(AppCategory.VIDEO, siteCategoryOf("youtube.com", defs))
+        val mode = Entertainment(categories = setOf(AppCategory.VIDEO), knownSites = defs.knownSites, siteCategories = defs.siteCategories)
+        assertTrue(isSiteBlocked("youtube.com", mode))
+        assertFalse(isSiteBlocked("youtube.com", setSitesBlocked(mode, listOf("youtube.com"), false)))
+        val ticked = setSitesBlocked(Entertainment(knownSites = defs.knownSites, siteCategories = defs.siteCategories), listOf("youtube.com"), true)
+        assertTrue(isSiteBlocked("youtube.com", ticked))
+        assertEquals(Tri.PARTIAL, categoryState(AppCategory.VIDEO, emptyList(), ticked, listOf("youtube.com")))
+        assertEquals(Tri.ON, categoryState(AppCategory.VIDEO, emptyList(), setCategoryBlocked(ticked, AppCategory.VIDEO, true, emptyList(), listOf("youtube.com")), listOf("youtube.com")))
+        assertNull(siteCategoryOf("youtube.com", defs.copy(removedCategories = setOf(AppCategory.VIDEO.id))))
+        assertTrue(deleteCategory(defs, AppCategory.VIDEO).siteCategories.isEmpty())
+        assertFalse(removeSite(defs, "youtube.com").knownSites.contains("youtube.com"))
+    }
 }
