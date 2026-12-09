@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.focus.core.EventKind
+import app.focus.core.Schedule
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
@@ -372,6 +373,12 @@ private fun ModeEditor(
 
 @Composable
 fun SetupTab(
+    schedule: Schedule,
+    setupDone: Boolean,
+    usageGranted: Boolean,
+    overlayGranted: Boolean,
+    onGrantUsage: () -> Unit,
+    onGrantOverlay: () -> Unit,
     modes: List<Mode>,
     extraAllowed: Set<String>,
     onPickAllowed: () -> Unit,
@@ -382,6 +389,26 @@ fun SetupTab(
     onWebsiteBlocking: (Boolean) -> Unit,
     onTurnOnBlocking: () -> Unit,
 ) {
+    val on = usageGranted && overlayGranted && setupDone
+    Section(
+        if (on) "Protection is on" else "Setup needed",
+        "Protection is on once Focus can see which app is open and cover it, and your settings have been saved once. Then it covers blocked apps in sleep hours and while a mode runs.",
+    ) {
+        PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
+        PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
+        DoneRow("Settings saved", "Sleep hours ${schedule.start} to ${schedule.end}", setupDone)
+        DoneRow("Phone lock", if (authOk) "Confirms starting modes and changing settings" else "Set one up below", authOk)
+        DoneRow("Modes", if (modes.isEmpty()) "None yet. Create one in Modes." else modes.joinToString { it.name }, modes.isNotEmpty())
+        DoneRow(
+            "Website blocking",
+            when {
+                modes.none { it.selection.sites.isNotEmpty() } -> "Optional, no websites listed"
+                siteBlockingOn && websiteBlocking -> "On"
+                else -> "Off, listed websites are not blocked"
+            },
+            siteBlockingOn && websiteBlocking,
+        )
+    }
     Section("Phone lock", "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting a mode, changing settings and unlocking once a night.") {
         if (authOk) {
             StatusPill("Phone lock ready", true)
@@ -420,5 +447,16 @@ fun websiteStatus(modes: List<Mode>, siteBlockingOn: Boolean, websiteBlocking: B
         sites == 0 -> "No websites in any mode. Turn blocking on in Setup."
         siteBlockingOn && websiteBlocking -> "On for $sites sites. Change it in Setup."
         else -> "Off, so the $sites sites are not blocked. Turn it on in Setup."
+    }
+}
+
+@Composable
+private fun DoneRow(title: String, detail: String, done: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        StatusPill(if (done) "Done" else "Not yet", done)
     }
 }

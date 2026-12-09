@@ -168,10 +168,10 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-fun StatusPill(text: String, good: Boolean) {
+fun StatusPill(text: String, good: Boolean, onClick: (() -> Unit)? = null) {
     val tint = if (good) Color(0xFF16A34A) else Color(0xFFD97706)
     Row(
-        Modifier.clip(CircleShape).background(tint.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.clip(CircleShape).background(tint.copy(alpha = 0.14f)).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

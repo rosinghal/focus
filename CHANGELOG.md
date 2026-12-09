@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.49.3] - 2026-12-09
+
+### Changed
+
+- Android: tapping the Protection on / Setup needed pill opens the Setup tab, which lists what protection needs
+  (permissions, saved settings, phone lock, modes, website blocking) and what is done.
+
 ## [1.49.2] - 2026-12-09
 
 ### Changed

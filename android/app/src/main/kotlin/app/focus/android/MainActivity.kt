@@ -301,7 +301,7 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             val active = permissionsOk && saved.setupDone
-            StatusPill(if (active) "Protection on" else "Setup needed", active)
+            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 2 }
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
             listOf("Sleep", "Modes", "Setup", "Report", "Help").forEachIndexed { index, title ->
@@ -312,7 +312,7 @@ fun SettingsScreen(
             Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!permissionsOk) {
+            if (!permissionsOk && tab != 2) {
                 Section("Finish setup", "Focus needs these two permissions to see and cover apps.") {
                     PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
                     PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
@@ -384,7 +384,7 @@ fun SettingsScreen(
 
                 }
                 2 -> {
-                SetupTab(modes, extraAllowed, { pickingAllowed = true }, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
+                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, extraAllowed, { pickingAllowed = true }, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
 
                 }
                 3 -> {
@@ -492,7 +492,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun PermissionRow(title: String, detail: String, granted: Boolean, onGrant: () -> Unit) {
+internal fun PermissionRow(title: String, detail: String, granted: Boolean, onGrant: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
