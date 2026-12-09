@@ -12,6 +12,7 @@ const val DEFAULT_MODE_ID = "entertainment"
 const val MAX_MODE_NAME = 24
 const val MAX_MODES = 12
 const val SLEEP_NAME = "Sleep"
+const val SLEEP_ID = "sleep"
 
 data class Mode(
     val id: String,
@@ -109,3 +110,31 @@ fun siteOfferMode(host: String, modes: List<Mode>): Mode? =
 
 fun siteBlockedHere(host: String, modes: List<Mode>, active: Mode?): Boolean =
     siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, active))
+
+private fun plural(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
+
+/** "12 apps blocked · 2 sites blocked", or "allowed" for a mode that only lets its own through. */
+fun modeSummary(kind: ModeKind, apps: Int, sites: Int): String {
+    val verb = if (kind == ModeKind.BLOCK) "blocked" else "allowed"
+    return listOfNotNull("${plural(apps, "app")} $verb", if (sites > 0) "${plural(sites, "site")} $verb" else null).joinToString(" · ")
+}
+
+/** Where else this app is ticked, so one mode's list shows what the others do with it. */
+fun appNotes(
+    app: InstalledApp,
+    modes: List<Mode>,
+    sleep: Entertainment,
+    definitions: Entertainment,
+    exceptId: String?,
+    extraAllowed: Set<String>,
+    essential: Set<String>,
+): List<String> {
+    if (app.packageName in essential) return listOf("Essential, always allowed")
+    if (app.packageName in extraAllowed) return listOf("Always allowed")
+    return buildList {
+        if (exceptId != SLEEP_ID && isAppBlocked(app, withDefinitions(sleep, definitions))) add("Blocked in $SLEEP_NAME")
+        modes.filter { it.id != exceptId && isAppBlocked(app, withDefinitions(it.selection, definitions)) }.forEach {
+            add(if (it.kind == ModeKind.BLOCK) "Blocked in ${it.name}" else "Allowed in ${it.name}")
+        }
+    }
+}

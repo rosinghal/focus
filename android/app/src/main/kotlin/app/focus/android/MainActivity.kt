@@ -26,6 +26,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.focus.core.Entertainment
 import app.focus.core.Mode
+import app.focus.core.SLEEP_ID
+import app.focus.core.appNotes
+import app.focus.core.modeSummary
 import app.focus.core.ModeKind
 import app.focus.core.activeMode
 import app.focus.core.breakUntilMs
@@ -337,6 +340,10 @@ fun SettingsScreen(
                     labels = labels,
                     usage = appMs,
                     never = essential + extraAllowed,
+                    sleep = sleep,
+                    essential = essential,
+                    extraAllowed = extraAllowed,
+                    onPickAllowed = { pickingAllowed = true },
                     editingId = editingMode,
                     onEditing = { editingMode = it },
                     expanded = expanded,
@@ -344,7 +351,13 @@ fun SettingsScreen(
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
                     websiteStatus = websiteStatus(modes, siteBlockingOn, websiteBlocking),
-                    sleepSummary = "$start to $end · $sleepBlockedNow apps blocked",
+                    sleepSummary = "${modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0)} · $start to $end",
+                    onPreviewSleep = if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
+                        {
+                            savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
+                            context.startActivity(Intent(context, LockActivity::class.java))
+                        }
+                    } else null,
                     sleepContent = {
                         Section("Sleep hours", "Blocked apps are covered by a lock screen. Essential apps like Phone and Messages are never blocked.") {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -353,16 +366,10 @@ fun SettingsScreen(
                             }
                             ToggleRow("Messages on the sleep screen", "Shortcut next to Phone and Camera", showMessages) { showMessages = it }
                             LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
-                            if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
-                                LinkRow("Preview sleep screen", "5 minutes, outside sleep hours only") {
-                                    savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
-                                    context.startActivity(Intent(context, LockActivity::class.java))
-                                }
-                            }
                         }
 
                         Section("Apps", "Covered by the lock during sleep hours. A category switch ticks all its apps.") {
-                            Text("Blocking $sleepBlockedNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             CategoryList(
                                 mode = withDefinitions(sleep, definitions),
                                 onMode = { sleep = selectionOf(it) },
@@ -375,6 +382,7 @@ fun SettingsScreen(
                                 onExpanded = { sleepExpanded = it },
                                 onNewCategory = { creatingCategory = true },
                                 onDelete = { deleting = it },
+                                note = { app -> appNotes(app, modes, sleep, definitions, SLEEP_ID, extraAllowed, essential).joinToString(" · ") },
                             )
                         }
                     },
@@ -384,7 +392,7 @@ fun SettingsScreen(
 
                 }
                 1 -> {
-                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, extraAllowed, { pickingAllowed = true }, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
+                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -624,6 +632,7 @@ internal fun CategoryList(
     onExpanded: (Set<String>) -> Unit,
     onNewCategory: () -> Unit,
     onDelete: (AppCategory) -> Unit,
+    note: (InstalledApp) -> String = { "" },
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(
@@ -658,6 +667,7 @@ internal fun CategoryList(
                 onAppsBlocked = { list, on -> onMode(setAppsBlocked(mode, list, on)) },
                 options = options,
                 onDelete = category?.let { { onDelete(it) } },
+                note = note,
                 onAssign = { pkg, to -> onDefs(defs.copy(categoryOverrides = assignCategory(defs.categoryOverrides, listOf(pkg), to))) },
             )
         }
@@ -679,6 +689,7 @@ private fun CategoryGroup(
     options: List<AppCategory>,
     onDelete: (() -> Unit)?,
     onAssign: (String, AppCategory?) -> Unit,
+    note: (InstalledApp) -> String,
 ) {
     val blockedCount = apps.count { isAppBlocked(it, entertainment) }
     val usageMs = apps.sumOf { usage[it.packageName] ?: 0L }
@@ -710,6 +721,7 @@ private fun CategoryGroup(
                     onBlocked = { on -> onAppsBlocked(listOf(app), on) },
                     options = options,
                     onAssign = { onAssign(app.packageName, it) },
+                    note = note(app),
                 )
             }
             if (apps.isEmpty()) {
@@ -746,11 +758,13 @@ private fun AppCategoryRow(
     onBlocked: (Boolean) -> Unit,
     options: List<AppCategory>,
     onAssign: (AppCategory?) -> Unit,
+    note: String,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = blocked, onCheckedChange = onBlocked)
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             if (usageMs >= 60_000) Text("${usageLabel(usageMs)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)

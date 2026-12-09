@@ -40,6 +40,9 @@ import app.focus.core.DEFAULT_SESSION_MINUTES
 import app.focus.core.Entertainment
 import app.focus.core.InstalledApp
 import app.focus.core.MAX_MODES
+import app.focus.core.SLEEP_ID
+import app.focus.core.appNotes
+import app.focus.core.modeSummary
 import app.focus.core.ModeKind
 import app.focus.core.activeMode
 import app.focus.core.addMode
@@ -58,7 +61,7 @@ import app.focus.core.Mode
 import app.focus.core.SESSION_PRESET_MINUTES
 import app.focus.core.sessionUntil
 
-const val SLEEP_EDITOR_ID = "sleep"
+const val SLEEP_EDITOR_ID = SLEEP_ID
 
 fun beginSession(context: Context, mode: Mode, minutes: Int): Boolean {
     val startedAt = System.currentTimeMillis()
@@ -116,6 +119,10 @@ fun ModesTab(
     labels: Map<String, String>,
     usage: Map<String, Long>,
     never: Set<String>,
+    sleep: Entertainment,
+    essential: Set<String>,
+    extraAllowed: Set<String>,
+    onPickAllowed: () -> Unit,
     editingId: String?,
     onEditing: (String?) -> Unit,
     expanded: Set<String>,
@@ -124,6 +131,7 @@ fun ModesTab(
     onDeleteCategory: (AppCategory) -> Unit,
     websiteStatus: String,
     sleepSummary: String,
+    onPreviewSleep: (() -> Unit)?,
     sleepContent: @Composable () -> Unit,
     onStart: (Mode, Int, (String) -> Unit) -> Unit,
     onEnd: (Mode) -> Unit,
@@ -158,6 +166,9 @@ fun ModesTab(
             labels = labels,
             usage = usage,
             never = never,
+            sleep = sleep,
+            essential = essential,
+            extraAllowed = extraAllowed,
             expanded = expanded,
             onExpanded = onExpanded,
             onNewCategory = onNewCategory,
@@ -173,7 +184,11 @@ fun ModesTab(
         }
         Section("Sleep", "Locks the phone every night. Built in, so it can't be deleted or started by hand.") {
             Text(sleepSummary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            OutlinedButton(onClick = { onEditing(SLEEP_EDITOR_ID) }, shape = MaterialTheme.shapes.medium) { Text("Edit") }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { onEditing(SLEEP_EDITOR_ID) }, shape = MaterialTheme.shapes.medium) { Text("Edit") }
+                if (onPreviewSleep != null) OutlinedButton(onClick = onPreviewSleep, shape = MaterialTheme.shapes.medium) { Text("Preview") }
+            }
+            if (onPreviewSleep != null) Text("Preview shows the sleep screen for 5 minutes, outside sleep hours only.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         modes.forEach { mode ->
             val apps = remember(installed, mode, definitions, never) { modePackages(installed, mode, definitions, never).size }
@@ -181,7 +196,7 @@ fun ModesTab(
             val saved = savedModes.any { it == mode }
             val blockedByBreak = mode.kind == ModeKind.ALLOW_ONLY && breakLeft > 0
             Section(mode.name, if (mode.kind == ModeKind.BLOCK) "Blocks its apps and sites while it runs." else "Held back until you start it. While it runs only its apps open.") {
-                Text("$apps apps · $sites sites", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                Text(modeSummary(mode.kind, apps, sites), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = { starting = mode },
@@ -198,6 +213,9 @@ fun ModesTab(
         }
         if (modes.size < MAX_MODES) {
             OutlinedButton(onClick = { creating = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("+ New mode") }
+        }
+        Section("Always allowed apps", "Never blocked by any mode or by Sleep, and open during every session.") {
+            LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
         }
         Section("Website blocking") {
             Text(websiteStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -309,6 +327,9 @@ private fun ModeEditor(
     labels: Map<String, String>,
     usage: Map<String, Long>,
     never: Set<String>,
+    sleep: Entertainment,
+    essential: Set<String>,
+    extraAllowed: Set<String>,
     expanded: Set<String>,
     onExpanded: (Set<String>) -> Unit,
     onNewCategory: () -> Unit,
@@ -339,7 +360,7 @@ private fun ModeEditor(
         if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs. A category switch ticks all its apps."
         else "Ticked apps ask how long you want before they open. While it runs, nothing else does. A category switch ticks all its apps.",
     ) {
-        Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text(modeSummary(mode.kind, blockingNow, mode.selection.sites.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         CategoryList(
             mode = withDefinitions(mode.selection, definitions),
             onMode = { onMode(mode.copy(selection = selectionOf(it))) },
@@ -352,6 +373,7 @@ private fun ModeEditor(
             onExpanded = onExpanded,
             onNewCategory = onNewCategory,
             onDelete = onDeleteCategory,
+            note = { app -> appNotes(app, modes, sleep, definitions, mode.id, extraAllowed, essential).joinToString(" · ") },
         )
     }
     Section("Websites", "Sites like youtube.com, subdomains included. They follow the same rule as the apps.") {
@@ -393,8 +415,6 @@ fun SetupTab(
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
     modes: List<Mode>,
-    extraAllowed: Set<String>,
-    onPickAllowed: () -> Unit,
     authOk: Boolean,
     onSetupLock: () -> Unit,
     siteBlockingOn: Boolean,
@@ -423,9 +443,6 @@ fun SetupTab(
             doneText = if (modes.none { it.selection.sites.isNotEmpty() }) "Optional" else "On",
             todoText = "Off",
         )
-    }
-    Section("Always allowed apps", "Never blocked by any mode, and open during every session.") {
-        LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
     }
     Section("Website blocking", "Blocks each mode's sites by name, for every app.") {
         if (siteBlockingOn) {

@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.51.0] - 2026-12-09
+
+### Added
+
+- Android: in a mode's or Sleep's app list, each app says where else it is blocked or allowed (other modes, Sleep) or
+  that it is always allowed.
+- Android: mode cards and editors say whether their apps and sites are blocked or allowed, with counts.
+
+### Changed
+
+- Android: Always allowed apps are back in Modes, and the Sleep preview button moved from the Sleep editor to the
+  Sleep card in the list.
+
 ## [1.50.2] - 2026-12-09
 
 ### Changed

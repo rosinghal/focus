@@ -133,4 +133,28 @@ class ModesTest {
         assertEquals(fun1, siteOfferMode("www.youtube.com", modes))
         assertNull(siteOfferMode("reddit.com", modes))
     }
+
+    @Test
+    fun `summaries say blocked or allowed with counts`() {
+        assertEquals("12 apps blocked · 2 sites blocked", modeSummary(ModeKind.BLOCK, 12, 2))
+        assertEquals("1 app allowed", modeSummary(ModeKind.ALLOW_ONLY, 1, 0))
+        assertEquals("0 apps blocked", modeSummary(ModeKind.BLOCK, 0, 0))
+        assertEquals("3 apps allowed · 1 site allowed", modeSummary(ModeKind.ALLOW_ONLY, 3, 1))
+    }
+
+    @Test
+    fun `an app lists what the other modes and sleep do with it`() {
+        val app = InstalledApp("com.social", AppCategory.SOCIAL)
+        val sleep = Entertainment(alwaysBlocked = setOf("com.social"))
+        fun notes(except: String?, extra: Set<String> = emptySet(), essential: Set<String> = emptySet()) =
+            appNotes(app, modes, sleep, Entertainment(), except, extra, essential)
+        assertEquals(listOf("Blocked in Sleep", "Blocked in Work"), notes(except = "fun"))
+        assertEquals(listOf("Blocked in Sleep"), notes(except = "work"))
+        assertEquals(listOf("Blocked in Work"), notes(except = SLEEP_ID))
+        assertEquals(listOf("Always allowed"), notes(except = "fun", extra = setOf("com.social")))
+        assertEquals(listOf("Essential, always allowed"), notes(except = "fun", extra = setOf("com.social"), essential = setOf("com.social")))
+        val video = InstalledApp("com.video", AppCategory.VIDEO)
+        assertEquals(listOf("Allowed in Fun"), appNotes(video, modes, Entertainment(), Entertainment(), "work", emptySet(), emptySet()))
+        assertEquals(emptyList(), appNotes(video, modes, Entertainment(), Entertainment(), "fun", emptySet(), emptySet()))
+    }
 }
