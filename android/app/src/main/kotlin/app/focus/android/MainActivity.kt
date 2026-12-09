@@ -292,7 +292,7 @@ fun SettingsScreen(
     val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
 
     var tab by rememberSaveable { mutableStateOf(0) }
-    val hasSettings = tab <= 1
+    val hasSettings = tab <= 2
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
@@ -304,7 +304,7 @@ fun SettingsScreen(
             StatusPill(if (active) "Protection on" else "Setup needed", active)
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            listOf("Sleep", "Modes", "Report", "Help").forEachIndexed { index, title ->
+            listOf("Sleep", "Modes", "Setup", "Report", "Help").forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
             }
         }
@@ -319,7 +319,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (!authOk && tab != 3) {
+            if (!authOk && tab != 4) {
                 Section("Phone lock needed", "Focus confirms changes with your phone's screen lock or fingerprint, and this phone has none.") {
                     Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                 }
@@ -379,16 +379,17 @@ fun SettingsScreen(
                     onDeleteCategory = { deleting = it },
                     extraAllowed = extraAllowed,
                     onPickAllowed = { pickingAllowed = true },
-                    siteBlockingOn = siteBlockingOn,
-                    websiteBlocking = websiteBlocking,
-                    onWebsiteBlocking = { websiteBlocking = it },
-                    onTurnOnBlocking = onTurnOnBlocking,
+                    websiteStatus = websiteStatus(modes, siteBlockingOn, websiteBlocking),
                     onStart = onStartMode,
                     onEnd = onEndMode,
                 )
 
                 }
                 2 -> {
+                SetupTab(modes, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
+
+                }
+                3 -> {
                 ReportCard(saved.schedule, appMs, labels)
 
                 }

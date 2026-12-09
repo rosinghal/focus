@@ -120,10 +120,7 @@ fun ModesTab(
     onDeleteCategory: (AppCategory) -> Unit,
     extraAllowed: Set<String>,
     onPickAllowed: () -> Unit,
-    siteBlockingOn: Boolean,
-    websiteBlocking: Boolean,
-    onWebsiteBlocking: (Boolean) -> Unit,
-    onTurnOnBlocking: () -> Unit,
+    websiteStatus: String,
     onStart: (Mode, Int, (String) -> Unit) -> Unit,
     onEnd: (Mode) -> Unit,
 ) {
@@ -194,21 +191,7 @@ fun ModesTab(
             LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
         }
         Section("Website blocking") {
-            if (siteBlockingOn) {
-                ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking, onWebsiteBlocking)
-                Text(
-                    "Blocks each mode's sites by name for every app. Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Text(
-                    "Focus sets up a local VPN to block sites by name. No traffic leaves your phone through it.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
-            }
+            Text(websiteStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -390,4 +373,42 @@ private fun ModeEditor(
         }
     }
     TextButton(onClick = onDelete) { Text("Delete ${mode.name.ifBlank { "mode" }}", color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable
+fun SetupTab(
+    modes: List<Mode>,
+    siteBlockingOn: Boolean,
+    websiteBlocking: Boolean,
+    onWebsiteBlocking: (Boolean) -> Unit,
+    onTurnOnBlocking: () -> Unit,
+) {
+    Section("Website blocking", "Blocks each mode's sites by name, for every app.") {
+        if (siteBlockingOn) {
+            ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking, onWebsiteBlocking)
+            Text(
+                "Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                "Focus sets up a local VPN to block sites by name. No traffic leaves your phone through it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
+        }
+        val sites = modes.sumOf { it.selection.sites.size }
+        Text("$sites sites across ${modes.count { it.selection.sites.isNotEmpty() }} modes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+fun websiteStatus(modes: List<Mode>, siteBlockingOn: Boolean, websiteBlocking: Boolean): String {
+    val sites = modes.sumOf { it.selection.sites.size }
+    return when {
+        sites == 0 -> "No websites in any mode. Turn blocking on in Setup."
+        siteBlockingOn && websiteBlocking -> "On for $sites sites. Change it in Setup."
+        else -> "Off, so the $sites sites are not blocked. Turn it on in Setup."
+    }
 }

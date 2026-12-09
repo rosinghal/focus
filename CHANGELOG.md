@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.49.1] - 2026-12-09
+
+### Changed
+
+- Android: a new **Setup** tab holds the website blocking (VPN) switch and its help; Modes only shows its status.
+
 ## [1.49.0] - 2026-12-09
 
 ### Added
