@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.50.2] - 2026-12-09
+
+### Changed
+
+- Android: the Help tab is gone. Updates and Troubleshooting (Copy log, Clear log) are at the bottom of Setup, so the
+  tabs are Modes, Setup and Report.
+
 ## [1.50.1] - 2026-12-09
 
 ### Changed

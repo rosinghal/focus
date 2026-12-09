@@ -304,7 +304,7 @@ fun SettingsScreen(
             StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 1 }
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            listOf("Modes", "Setup", "Report", "Help").forEachIndexed { index, title ->
+            listOf("Modes", "Setup", "Report").forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { if (tab == index) editingMode = null; tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
             }
         }
@@ -385,13 +385,6 @@ fun SettingsScreen(
                 }
                 1 -> {
                 SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, extraAllowed, { pickingAllowed = true }, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
-
-                }
-                2 -> {
-                ReportCard(saved.schedule, appMs, labels)
-
-                }
-                else -> {
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -399,6 +392,11 @@ fun SettingsScreen(
                         OutlinedButton(onClick = onClearLog, shape = MaterialTheme.shapes.medium) { Text("Clear log") }
                     }
                 }
+
+                }
+                else -> {
+                ReportCard(saved.schedule, appMs, labels)
+
                 }
             }
         }
