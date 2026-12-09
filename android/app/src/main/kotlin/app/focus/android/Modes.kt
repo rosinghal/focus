@@ -502,7 +502,7 @@ fun SetupTab(
             todoText = "Off",
         )
     }
-    Section("Website blocking", "Blocks each mode's sites by name, for every app.") {
+    Section("Website blocking", "Blocks each mode's sites by name in your browsers. Other apps don't use the VPN, so apps that refuse VPNs keep working. Links opened inside other apps aren't covered.") {
         if (siteBlockingOn) {
             ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking, onWebsiteBlocking)
             Text(

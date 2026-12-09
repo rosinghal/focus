@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.52.2] - 2026-12-09
+
+### Changed
+
+- Android: website blocking now uses a per-app VPN that only your installed browsers go through, so apps that refuse
+  VPNs (like Claude) no longer see it. It restarts itself when a browser is installed or removed. Links opened inside
+  other apps are no longer covered.
+
 ## [1.52.1] - 2026-12-09
 
 ### Changed

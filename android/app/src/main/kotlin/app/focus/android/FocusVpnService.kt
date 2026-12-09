@@ -53,15 +53,29 @@ class FocusVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (tunnel != null && browserPackages(this) - packageName != browsers) close()
         if (tunnel == null) open()
         return START_STICKY
     }
 
+    private fun close() {
+        running = false
+        reader?.interrupt()
+        runCatching { tunnel?.close() }
+        tunnel = null
+    }
+
     private fun open() {
+        val covered = browserPackages(this).filter { it != packageName }.toSet()
+        if (covered.isEmpty()) {
+            logEvent(this, "no browser installed, website blocking not started")
+            stopSelf()
+            return
+        }
         val fd = runCatching {
             Builder()
                 .setSession("Focus")
-                .addDisallowedApplication(packageName)
+                .apply { covered.forEach { runCatching { addAllowedApplication(it) } } }
                 .addAddress("10.111.111.2", 32)
                 .addDnsServer(DNS_ADDRESS)
                 .addRoute(DNS_ADDRESS, 32)
@@ -75,8 +89,9 @@ class FocusVpnService : VpnService() {
         }
         tunnel = fd
         running = true
-        browsers = browserPackages(this)
-        logEvent(this, "vpn started")
+        browsers = covered
+        tunnelBrowsers = covered
+        logEvent(this, "vpn started for ${covered.size} browsers")
         reader = Thread({ readLoop(fd) }, "focus-dns").also { it.start() }
     }
 
@@ -161,10 +176,7 @@ class FocusVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        running = false
-        reader?.interrupt()
-        runCatching { tunnel?.close() }
-        tunnel = null
+        close()
         workers.shutdownNow()
         resolverExecutor.shutdownNow()
         logEvent(this, "vpn stopped")
@@ -181,6 +193,11 @@ class FocusVpnService : VpnService() {
         @Volatile
         var running = false
             private set
+
+        @Volatile
+        private var tunnelBrowsers = emptySet<String>()
+
+        fun browsersChanged(context: Context): Boolean = browserPackages(context) - context.packageName != tunnelBrowsers
 
         fun start(context: Context) {
             context.startService(Intent(context, FocusVpnService::class.java))
