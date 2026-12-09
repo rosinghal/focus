@@ -77,7 +77,7 @@ private fun updateOnce(context: Context, manual: Boolean): Long {
         return UPDATE_CHECK_MS
     }
     if (!updateAllowedNow(context)) {
-        updateStatus = "Version $version is available. It installs once sleep hours or Entertainment mode end."
+        updateStatus = "Version $version is available. It installs once sleep hours or the running mode end."
         return UPDATE_RETRY_MS
     }
     updateStatus = "Downloading $version…"

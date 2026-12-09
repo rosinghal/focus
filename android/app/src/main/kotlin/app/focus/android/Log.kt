@@ -2,7 +2,7 @@ package app.focus.android
 
 import android.content.Context
 import android.os.Build
-import app.focus.core.blockedPackages
+import app.focus.core.modePackages
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,18 +28,20 @@ fun clearLog(context: Context) = synchronized(lock) { logFile(context).delete() 
 fun logReport(context: Context): String {
     val config = loadConfig(context)
     val allowed = essentialApps(context) + config.extraAllowed
-    val blocked = blockedPackages(launchableApps(context), config.entertainment, allowed)
+    val installed = launchableApps(context)
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
     val body = synchronized(lock) { logFile(context).takeIf { it.exists() }?.readText().orEmpty() }
     return buildString {
         appendLine("Focus ${version ?: "?"} on ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("usageAccess=${hasUsageAccess(context)} overlay=${hasOverlayAccess(context)} setupDone=${config.setupDone} phoneLock=${authAvailable(context)}")
-        appendLine("schedule=${config.schedule.start}-${config.schedule.end} categories=${config.entertainment.categories}")
-        appendLine("sites=${config.entertainment.sites} siteBlocking=${vpnPermitted(context)} vpnRunning=${FocusVpnService.running}")
-        appendLine("alwaysBlocked=${config.entertainment.alwaysBlocked} extraAllowed=${config.extraAllowed} sleep=${config.sleep}")
-        appendLine("blocked(${blocked.size})=${blocked.sorted()}")
+        appendLine("schedule=${config.schedule.start}-${config.schedule.end} siteBlocking=${vpnPermitted(context)} vpnRunning=${FocusVpnService.running}")
+        appendLine("extraAllowed=${config.extraAllowed} sleep=${config.sleep}")
+        config.modes.forEach { mode ->
+            val packages = modePackages(installed, mode, config.definitions, allowed)
+            appendLine("mode ${mode.id} \"${mode.name}\" ${mode.kind} categories=${mode.selection.categories} sites=${mode.selection.sites} apps(${packages.size})=${packages.sorted()}")
+        }
         appendLine("allowed(${allowed.size})=${allowed.sorted()}")
-        appendLine("sessionUntil=${loadSessionUntil(context)} now=${System.currentTimeMillis()}")
+        appendLine("sessionUntil=${loadSessionUntil(context)} sessionMode=${loadSessionMode(context)} now=${System.currentTimeMillis()}")
         appendLine("--- log ---")
         append(body)
     }

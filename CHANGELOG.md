@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.49.0] - 2026-12-09
+
+### Added
+
+- Android: create your own modes. The Entertainment tab is now **Modes**: add modes like Work or Study, rename them,
+  pick their apps (shared categories) and websites, or delete them, including Entertainment itself. A mode is either
+  **Allow only these** (held back until you start it, and while it runs only its apps open, like Entertainment) or
+  **Block these** (everything opens as usual, and while it runs its apps and sites are blocked).
+- Android: start a mode from its card in Modes with a duration. Blocking modes start without a prompt, and ending one
+  early needs the phone lock. The notification, the offer and notice screens and the report use the mode's name, and
+  the report counts sessions per mode.
+
+### Changed
+
+- Android: the 5-minute break applies between Allow-only sessions only, so a Work session never delays Entertainment.
+  The first run migrates your existing Entertainment settings into the Entertainment mode. Always allowed apps apply to every mode.
+
 ## [1.48.7] - 2026-12-08
 
 ### Fixed

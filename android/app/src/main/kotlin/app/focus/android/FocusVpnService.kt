@@ -14,7 +14,10 @@ import app.focus.core.isConfigured
 import app.focus.core.isLockShown
 import app.focus.core.nxdomainFor
 import app.focus.core.parseDnsPacket
-import app.focus.core.siteBlockedNow
+import app.focus.core.Mode
+import app.focus.core.activeMode
+import app.focus.core.siteBlockedHere
+import app.focus.core.siteOfferMode
 import app.focus.core.udpReply
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -37,7 +40,7 @@ class FocusVpnService : VpnService() {
     private val workers = Executors.newCachedThreadPool()
     private val resolverExecutor = Executors.newCachedThreadPool()
     private var cachedAt = 0L
-    private var sites = emptySet<String>()
+    private var modes = emptyList<Mode>()
     private var lastOfferAt = 0L
     private var browsers = emptySet<String>()
 
@@ -101,9 +104,9 @@ class FocusVpnService : VpnService() {
         val now = System.currentTimeMillis()
         if (now - cachedAt > CONFIG_TTL_MS) {
             cachedAt = now
-            sites = loadConfig(this).entertainment.sites
+            modes = loadConfig(this).modes
         }
-        return sites.isNotEmpty() && siteBlockedNow(host, sites, now, loadSessionUntil(this))
+        return modes.any { it.selection.sites.isNotEmpty() } && siteBlockedHere(host, modes, activeMode(modes, loadSessionMode(this), now, loadSessionUntil(this)))
     }
 
     private fun offerSession(host: String) {
@@ -113,13 +116,16 @@ class FocusVpnService : VpnService() {
         val config = loadConfig(this)
         if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))) return
         lastOfferAt = now
+        val active = activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this))
+        val offer = if (active == null) siteOfferMode(host, config.modes) else null
         logEvent(this, "blocked $host in $browser")
         runCatching {
             startActivity(
                 Intent(this, BlockActivity::class.java)
                     .putExtra(BlockActivity.EXTRA_PACKAGE, browser)
                     .putExtra(BlockActivity.EXTRA_LABEL, host.removePrefix("www."))
-                    .putExtra(BlockActivity.EXTRA_KIND, BlockActivity.KIND_OFFER)
+                    .putExtra(BlockActivity.EXTRA_KIND, if (active == null) BlockActivity.KIND_OFFER else BlockActivity.KIND_NOTICE)
+                    .putExtra(BlockActivity.EXTRA_MODE, offer?.id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR offer: $it") }

@@ -42,6 +42,7 @@ fun ReportCard(
     val events = remember { loadHistory(context) }
     val nights = remember { recentNights(events, LocalDateTime.now(), zone, schedule, trackingSince(context), NIGHTS_SHOWN) }
     val day = remember { today(events, LocalDate.now(), zone) }
+    val modeNames = remember { loadConfig(context).modes.associate { it.id to it.name } }
     val streak = perfectStreak(nights)
     val topApps = appMs.entries.filter { it.key != context.packageName }.sortedByDescending { it.value }.take(3).filter { it.value >= 60_000 }
 
@@ -69,7 +70,10 @@ fun ReportCard(
         }
     }
     Section("Today") {
-        ReportLine("Entertainment sessions", if (day.sessions == 0) "none" else "${day.sessions} · ${usageLabel(day.sessionMs)}")
+        if (day.byMode.isEmpty()) ReportLine("Mode sessions", "none")
+        day.byMode.entries.sortedBy { modeNames[it.key].orEmpty().lowercase() }.forEach { (id, total) ->
+            ReportLine("${modeNames[id] ?: "Deleted mode"} sessions", "${total.sessions} · ${usageLabel(total.ms)}")
+        }
         ReportLine("Unlocked in sleep hours", if (day.unlockedMs == 0L) "none" else usageLabel(day.unlockedMs))
         if (topApps.isNotEmpty()) {
             Text("Most used apps, last 24 h", style = MaterialTheme.typography.labelLarge)

@@ -1,0 +1,109 @@
+package app.focus.core
+
+enum class ModeKind {
+    /** Its apps and sites are held back until you start it; while it runs only they (and essentials) open. */
+    ALLOW_ONLY,
+
+    /** Its apps and sites open as usual until you start it; while it runs they are blocked. */
+    BLOCK,
+}
+
+const val DEFAULT_MODE_ID = "entertainment"
+const val MAX_MODE_NAME = 24
+const val MAX_MODES = 12
+
+data class Mode(
+    val id: String,
+    val name: String,
+    val kind: ModeKind = ModeKind.ALLOW_ONLY,
+    val selection: Entertainment = Entertainment(),
+)
+
+fun defaultModes(): List<Mode> = listOf(Mode(DEFAULT_MODE_ID, "Entertainment"))
+
+fun modeById(modes: List<Mode>, id: String): Mode? = modes.firstOrNull { it.id == id }
+
+fun modeNameError(modes: List<Mode>, name: String, exceptId: String? = null): String? {
+    val trimmed = name.trim()
+    return when {
+        trimmed.isEmpty() -> "Enter a name."
+        trimmed.length > MAX_MODE_NAME -> "Keep it under ${MAX_MODE_NAME + 1} letters."
+        modes.any { it.id != exceptId && it.name.equals(trimmed, ignoreCase = true) } -> "A mode with that name exists."
+        else -> null
+    }
+}
+
+fun newModeId(modes: List<Mode>, seed: Long): String {
+    var next = seed
+    while (modes.any { it.id == "m" + next.toString(36) }) next++
+    return "m" + next.toString(36)
+}
+
+fun addMode(modes: List<Mode>, name: String, kind: ModeKind, seed: Long): List<Mode> =
+    modes + Mode(newModeId(modes, seed), name.trim(), kind)
+
+fun updateMode(modes: List<Mode>, mode: Mode): List<Mode> = modes.map { if (it.id == mode.id) mode else it }
+
+fun modePackages(apps: List<InstalledApp>, mode: Mode, definitions: Entertainment, never: Set<String>): Set<String> =
+    blockedPackages(apps, withDefinitions(mode.selection, definitions), never)
+
+fun activeMode(modes: List<Mode>, sessionModeId: String, nowMs: Long, sessionUntil: Long): Mode? =
+    if (isSessionActive(nowMs, sessionUntil)) modeById(modes, sessionModeId) else null
+
+/** What each package gets right now. [allowed] never opens a prompt; [exempt] also stays open during an ALLOW_ONLY session. */
+data class ModePlan(
+    val session: Mode?,
+    val gatedBy: Map<String, String>,
+    val sessionSet: Set<String>,
+    val allowed: Set<String>,
+    val exempt: Set<String>,
+)
+
+fun buildPlan(
+    apps: List<InstalledApp>,
+    modes: List<Mode>,
+    definitions: Entertainment,
+    active: Mode?,
+    never: Set<String>,
+    exempt: Set<String>,
+): ModePlan {
+    val gatedBy = linkedMapOf<String, String>()
+    modes.filter { it.kind == ModeKind.ALLOW_ONLY }.forEach { mode ->
+        modePackages(apps, mode, definitions, never).forEach { gatedBy.putIfAbsent(it, mode.id) }
+    }
+    return ModePlan(
+        session = active,
+        gatedBy = gatedBy,
+        sessionSet = active?.let { modePackages(apps, it, definitions, never) }.orEmpty(),
+        allowed = never,
+        exempt = exempt,
+    )
+}
+
+fun planVerdict(packageName: String, plan: ModePlan): Verdict {
+    val session = plan.session
+    return when {
+        packageName in plan.allowed -> Verdict.ALLOW
+        session == null -> if (packageName in plan.gatedBy) Verdict.OFFER else Verdict.ALLOW
+        session.kind == ModeKind.ALLOW_ONLY ->
+            if (packageName in plan.sessionSet || packageName in plan.exempt) Verdict.ALLOW else Verdict.NOTICE
+        else -> if (packageName in plan.sessionSet || packageName in plan.gatedBy) Verdict.NOTICE else Verdict.ALLOW
+    }
+}
+
+/** Sites the DNS blocker answers with NXDOMAIN right now. */
+fun blockedSites(modes: List<Mode>, active: Mode?): Set<String> {
+    val gated = modes.filter { it.kind == ModeKind.ALLOW_ONLY && it.id != active?.id }.flatMap { it.selection.sites }.toSet()
+    return when (active?.kind) {
+        ModeKind.BLOCK -> gated + active.selection.sites
+        ModeKind.ALLOW_ONLY -> gated - active.selection.sites
+        null -> gated
+    }
+}
+
+/** The ALLOW_ONLY mode that holds this host back, to offer it. */
+fun siteOfferMode(host: String, modes: List<Mode>): Mode? =
+    modes.firstOrNull { it.kind == ModeKind.ALLOW_ONLY && siteMatches(host.removeSuffix(".").lowercase(), it.selection.sites) }
+
+fun siteBlockedHere(host: String, modes: List<Mode>, active: Mode?): Boolean =
+    siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, active))

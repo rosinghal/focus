@@ -6,11 +6,15 @@ import java.time.ZoneId
 
 enum class EventKind { GRACE, UNLOCK, SESSION }
 
-data class HistoryEvent(val kind: EventKind, val startMs: Long, val endMs: Long)
+data class HistoryEvent(val kind: EventKind, val startMs: Long, val endMs: Long, val mode: String = "")
+
+fun HistoryEvent.modeId(): String = mode.ifEmpty { DEFAULT_MODE_ID }
 
 data class Night(val start: LocalDateTime, val unlockedMs: Long, val score: Int)
 
-data class Today(val sessions: Int, val sessionMs: Long, val unlockedMs: Long)
+data class ModeDay(val sessions: Int, val ms: Long)
+
+data class Today(val sessions: Int, val sessionMs: Long, val unlockedMs: Long, val byMode: Map<String, ModeDay> = emptyMap())
 
 const val HISTORY_DAYS = 90
 const val SESSION_BREAK_MS = 5 * 60_000L
@@ -70,6 +74,9 @@ fun today(events: List<HistoryEvent>, date: LocalDate, zone: ZoneId): Today {
         sessions = sessions.size,
         sessionMs = sessions.sumOf { (minOf(it.endMs, to) - maxOf(it.startMs, from)).coerceAtLeast(0) },
         unlockedMs = unlockedWithin(events, from, to),
+        byMode = sessions.groupBy { it.modeId() }.mapValues { (_, list) ->
+            ModeDay(list.size, list.sumOf { (minOf(it.endMs, to) - maxOf(it.startMs, from)).coerceAtLeast(0) })
+        },
     )
 }
 
@@ -84,16 +91,17 @@ fun windDownKey(now: LocalDateTime, schedule: Schedule): String? {
 fun windDownMinutes(now: LocalDateTime, schedule: Schedule): Int =
     (toMinutes(schedule.start) - (now.hour * 60 + now.minute) + MINUTES_PER_DAY) % MINUTES_PER_DAY
 
-fun encodeEvent(event: HistoryEvent): String = "${event.kind.name},${event.startMs},${event.endMs}"
+fun encodeEvent(event: HistoryEvent): String =
+    "${event.kind.name},${event.startMs},${event.endMs}" + if (event.mode.isEmpty()) "" else ",${event.mode}"
 
 fun decodeEvent(text: String): HistoryEvent? {
     val parts = text.split(",")
-    if (parts.size != 3) return null
+    if (parts.size != 3 && parts.size != 4) return null
     val kind = runCatching { EventKind.valueOf(parts[0]) }.getOrNull() ?: return null
     val start = parts[1].toLongOrNull() ?: return null
     val end = parts[2].toLongOrNull() ?: return null
-    return HistoryEvent(kind, start, end)
+    return HistoryEvent(kind, start, end, parts.getOrNull(3).orEmpty())
 }
 
-fun breakUntilMs(events: List<HistoryEvent>): Long =
-    events.filter { it.kind == EventKind.SESSION }.maxOfOrNull { it.endMs }?.plus(SESSION_BREAK_MS) ?: 0L
+fun breakUntilMs(events: List<HistoryEvent>, breakModes: Set<String>): Long =
+    events.filter { it.kind == EventKind.SESSION && it.modeId() in breakModes }.maxOfOrNull { it.endMs }?.plus(SESSION_BREAK_MS) ?: 0L

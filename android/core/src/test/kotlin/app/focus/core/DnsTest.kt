@@ -75,13 +75,4 @@ class DnsTest {
         assertEquals(0xffff, sum)
         assertEquals(31, out.size)
     }
-
-    @Test
-    fun `blocks listed sites and their subdomains outside a session only`() {
-        val sites = setOf("youtube.com")
-        assertTrue(siteBlockedNow("m.youtube.com", sites, 1_000, 0))
-        assertTrue(siteBlockedNow("youtube.com.", sites, 1_000, 0))
-        assertFalse(siteBlockedNow("notyoutube.com", sites, 1_000, 0))
-        assertFalse(siteBlockedNow("youtube.com", sites, 1_000, 5_000))
-    }
 }

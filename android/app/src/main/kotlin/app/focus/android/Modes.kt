@@ -1,0 +1,393 @@
+package app.focus.android
+
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.focus.core.EventKind
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import app.focus.core.AppCategory
+import app.focus.core.DEFAULT_SESSION_MINUTES
+import app.focus.core.Entertainment
+import app.focus.core.InstalledApp
+import app.focus.core.MAX_MODES
+import app.focus.core.ModeKind
+import app.focus.core.activeMode
+import app.focus.core.addMode
+import app.focus.core.breakUntilMs
+import app.focus.core.formatCountdown
+import app.focus.core.modeNameError
+import app.focus.core.modePackages
+import app.focus.core.normalizeSite
+import app.focus.core.selectionOf
+import app.focus.core.updateMode
+import app.focus.core.withDefinitions
+import kotlinx.coroutines.delay
+import app.focus.core.MAX_SESSION_MINUTES
+import app.focus.core.MIN_SESSION_MINUTES
+import app.focus.core.Mode
+import app.focus.core.SESSION_PRESET_MINUTES
+import app.focus.core.sessionUntil
+
+fun beginSession(context: Context, mode: Mode, minutes: Int): Boolean {
+    val startedAt = System.currentTimeMillis()
+    val until = sessionUntil(startedAt, minutes) ?: return false
+    saveSessionMode(context, mode.id)
+    saveSessionUntil(context, until)
+    recordEvent(context, EventKind.SESSION, startedAt, until, mode.id)
+    logEvent(context, "${mode.name} started for $minutes min")
+    return true
+}
+
+fun endSession(context: Context, reason: String) {
+    saveSessionUntil(context, 0)
+    endEvent(context, setOf(EventKind.SESSION), System.currentTimeMillis())
+    logEvent(context, "session ended: $reason")
+}
+
+@Composable
+fun DurationPicker(minutes: Int, onMinutes: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text("$minutes", style = MaterialTheme.typography.displayLarge)
+        Text("  min", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Slider(
+        value = minutes.toFloat(),
+        onValueChange = { onMinutes(it.toInt()) },
+        valueRange = MIN_SESSION_MINUTES.toFloat()..MAX_SESSION_MINUTES.toFloat(),
+        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SESSION_PRESET_MINUTES.forEach { preset ->
+            FilterChip(
+                selected = minutes == preset,
+                onClick = { onMinutes(preset) },
+                label = { Text("$preset", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.medium,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+fun ModesTab(
+    modes: List<Mode>,
+    onModes: (List<Mode>) -> Unit,
+    savedModes: List<Mode>,
+    definitions: Entertainment,
+    onDefinitions: (Entertainment) -> Unit,
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    usage: Map<String, Long>,
+    never: Set<String>,
+    editingId: String?,
+    onEditing: (String?) -> Unit,
+    expanded: Set<String>,
+    onExpanded: (Set<String>) -> Unit,
+    onNewCategory: () -> Unit,
+    onDeleteCategory: (AppCategory) -> Unit,
+    extraAllowed: Set<String>,
+    onPickAllowed: () -> Unit,
+    siteBlockingOn: Boolean,
+    websiteBlocking: Boolean,
+    onWebsiteBlocking: (Boolean) -> Unit,
+    onTurnOnBlocking: () -> Unit,
+    onStart: (Mode, Int, (String) -> Unit) -> Unit,
+    onEnd: (Mode) -> Unit,
+) {
+    val context = LocalContext.current
+    val nowMs by produceState(System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val running = activeMode(savedModes, loadSessionMode(context), nowMs, loadSessionUntil(context))
+    val gateIds = savedModes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+    val breakLeft = breakUntilMs(loadHistory(context), gateIds) - nowMs
+    var creating by remember { mutableStateOf(false) }
+    var starting by remember { mutableStateOf<Mode?>(null) }
+    var deleting by remember { mutableStateOf<Mode?>(null) }
+    val editing = modes.firstOrNull { it.id == editingId }
+
+    if (editing != null) {
+        ModeEditor(
+            mode = editing,
+            modes = modes,
+            onMode = { changed -> onModes(updateMode(modes, changed)) },
+            definitions = definitions,
+            onDefinitions = onDefinitions,
+            installed = installed,
+            labels = labels,
+            usage = usage,
+            never = never,
+            expanded = expanded,
+            onExpanded = onExpanded,
+            onNewCategory = onNewCategory,
+            onDeleteCategory = onDeleteCategory,
+            onBack = { onEditing(null) },
+            onDelete = { deleting = editing },
+        )
+    } else {
+        if (running != null) {
+            Section("Running now", "${running.name} ends in ${formatCountdown(loadSessionUntil(context) - nowMs)}.") {
+                OutlinedButton(onClick = { onEnd(running) }, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
+            }
+        }
+        modes.forEach { mode ->
+            val apps = remember(installed, mode, definitions, never) { modePackages(installed, mode, definitions, never).size }
+            val sites = mode.selection.sites.size
+            val saved = savedModes.any { it == mode }
+            val blockedByBreak = mode.kind == ModeKind.ALLOW_ONLY && breakLeft > 0
+            Section(mode.name, if (mode.kind == ModeKind.BLOCK) "Blocks its apps and sites while it runs." else "Held back until you start it. While it runs only its apps open.") {
+                Text("$apps apps · $sites sites", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = { starting = mode },
+                        enabled = running == null && saved && !blockedByBreak,
+                        shape = MaterialTheme.shapes.medium,
+                    ) { Text("Start") }
+                    OutlinedButton(onClick = { onEditing(mode.id) }, shape = MaterialTheme.shapes.medium) { Text("Edit") }
+                }
+                when {
+                    !saved -> Text("Save your changes to start it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    blockedByBreak -> Text("Break: ${formatCountdown(breakLeft)} until the next one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (modes.size < MAX_MODES) {
+            OutlinedButton(onClick = { creating = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("+ New mode") }
+        }
+        Section("Always allowed apps", "Never blocked by any mode, and open during every session.") {
+            LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
+        }
+        Section("Website blocking") {
+            if (siteBlockingOn) {
+                ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking, onWebsiteBlocking)
+                Text(
+                    "Blocks each mode's sites by name for every app. Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    "Focus sets up a local VPN to block sites by name. No traffic leaves your phone through it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
+            }
+        }
+    }
+
+    if (creating) {
+        var name by remember { mutableStateOf("") }
+        var kind by remember { mutableStateOf(ModeKind.BLOCK) }
+        var error by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text("New mode") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; error = "" },
+                        label = { Text("Name, like Work or Study") },
+                        singleLine = true,
+                        isError = error.isNotEmpty(),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    KindChoice(kind) { kind = it }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val problem = modeNameError(modes, name)
+                    if (problem != null) error = problem
+                    else {
+                        val next = addMode(modes, name, kind, System.currentTimeMillis())
+                        onModes(next)
+                        onEditing(next.last().id)
+                        creating = false
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text("Cancel") } },
+        )
+    }
+
+    starting?.let { mode ->
+        var minutes by remember { mutableIntStateOf(DEFAULT_SESSION_MINUTES) }
+        var message by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { starting = null },
+            title = { Text("Start ${mode.name}") },
+            text = {
+                Column {
+                    DurationPicker(minutes) { minutes = it }
+                    if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onStart(mode, minutes) { problem ->
+                        if (problem.isEmpty()) starting = null else message = problem
+                    }
+                }) { Text("Start") }
+            },
+            dismissButton = { TextButton(onClick = { starting = null }) { Text("Cancel") } },
+        )
+    }
+
+    deleting?.let { mode ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${mode.name}?") },
+            text = { Text("Its apps and sites are no longer covered by it. Save to apply, with your phone lock.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onModes(modes.filter { it.id != mode.id })
+                    onEditing(null)
+                    deleting = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun KindChoice(kind: ModeKind, onKind: (ModeKind) -> Unit) {
+    listOf(
+        ModeKind.BLOCK to ("Block these" to "Everything opens as usual. While it runs, its apps and sites are blocked. Good for Work or Study."),
+        ModeKind.ALLOW_ONLY to ("Allow only these" to "Its apps and sites are held back until you start it. While it runs only they open. Good for Entertainment."),
+    ).forEach { (option, text) ->
+        Row(Modifier.fillMaxWidth().clickable { onKind(option) }, verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = kind == option, onClick = { onKind(option) })
+            Column(Modifier.weight(1f)) {
+                Text(text.first, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                Text(text.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeEditor(
+    mode: Mode,
+    modes: List<Mode>,
+    onMode: (Mode) -> Unit,
+    definitions: Entertainment,
+    onDefinitions: (Entertainment) -> Unit,
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    usage: Map<String, Long>,
+    never: Set<String>,
+    expanded: Set<String>,
+    onExpanded: (Set<String>) -> Unit,
+    onNewCategory: () -> Unit,
+    onDeleteCategory: (AppCategory) -> Unit,
+    onBack: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var siteInput by remember { mutableStateOf("") }
+    var siteError by remember { mutableStateOf("") }
+    val nameError = modeNameError(modes, mode.name, mode.id)
+    val blockingNow = modePackages(installed, mode, definitions, never).size
+    TextButton(onClick = onBack) { Text("← All modes") }
+    Section(mode.name.ifBlank { "Mode" }) {
+        OutlinedTextField(
+            value = mode.name,
+            onValueChange = { onMode(mode.copy(name = it)) },
+            label = { Text("Name") },
+            singleLine = true,
+            isError = nameError != null,
+            supportingText = nameError?.let { { Text(it) } },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        KindChoice(mode.kind) { onMode(mode.copy(kind = it)) }
+    }
+    Section(
+        "Apps",
+        if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs. A category switch ticks all its apps."
+        else "Ticked apps ask how long you want before they open. While it runs, nothing else does. A category switch ticks all its apps.",
+    ) {
+        Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        CategoryList(
+            mode = withDefinitions(mode.selection, definitions),
+            onMode = { onMode(mode.copy(selection = selectionOf(it))) },
+            defs = definitions,
+            onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
+            installed = installed,
+            labels = labels,
+            usage = usage,
+            expanded = expanded,
+            onExpanded = onExpanded,
+            onNewCategory = onNewCategory,
+            onDelete = onDeleteCategory,
+        )
+    }
+    Section("Websites", "Sites like youtube.com, subdomains included. They follow the same rule as the apps.") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = siteInput,
+                onValueChange = { siteInput = it; siteError = "" },
+                label = { Text("youtube.com") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = {
+                val site = normalizeSite(siteInput)
+                if (site == null) siteError = "Enter a site like youtube.com"
+                else {
+                    onMode(mode.copy(selection = mode.selection.copy(sites = mode.selection.sites + site)))
+                    siteInput = ""
+                }
+            }, shape = MaterialTheme.shapes.medium) { Text("Add") }
+        }
+        if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        mode.selection.sites.sorted().forEach { site ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onMode(mode.copy(selection = mode.selection.copy(sites = mode.selection.sites - site))) }) { Text("Remove") }
+            }
+        }
+    }
+    TextButton(onClick = onDelete) { Text("Delete ${mode.name.ifBlank { "mode" }}", color = MaterialTheme.colorScheme.error) }
+}

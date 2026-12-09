@@ -21,14 +21,17 @@ import app.focus.core.windDownKey
 import app.focus.core.windDownMinutes
 import app.focus.core.isInBlockWindow
 import app.focus.core.isBypassActive
-import app.focus.core.blockedPackages
+import app.focus.core.InstalledApp
+import app.focus.core.ModeKind
+import app.focus.core.ModePlan
+import app.focus.core.activeMode
+import app.focus.core.buildPlan
+import app.focus.core.planVerdict
 import app.focus.core.isConfigured
 import app.focus.core.isLockShown
-import app.focus.core.isSessionActive
 import app.focus.core.lockCovers
 import app.focus.core.sleepBlockedPackages
 import app.focus.core.Verdict
-import app.focus.core.appVerdict
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -44,17 +47,20 @@ private const val INITIAL_LOOKBACK_MS = 6 * 60 * 60_000L
 private const val ACTION_END = "app.focus.android.END_SESSION"
 private const val ACTION_LOCK = "app.focus.android.LOCK_NOW"
 
-data class Banner(val kind: Kind, val until: Long) {
+data class Banner(val kind: Kind, val until: Long, val label: String = "", val endable: Boolean = true) {
     enum class Kind { IDLE, SESSION, UNLOCKED }
 }
 
 class EnforcementService : Service() {
     private val handler = Handler(Looper.getMainLooper())
-    private var blocked: Set<String> = emptySet()
+    private var apps: List<InstalledApp> = emptyList()
+    private var plan = ModePlan(null, emptyMap(), emptySet(), emptySet(), emptySet())
+    private var planKey = ""
     private var allowed: Set<String> = emptySet()
     private var essential: Set<String> = emptySet()
     private var sleepBlocked: Set<String> = emptySet()
-    private var sessionExempt: Set<String> = emptySet()
+    private var exempt: Set<String> = emptySet()
+    private var neverCover: Set<String> = emptySet()
     private var cachedAt = 0L
     private var current: String? = null
     private var visible: Set<String> = emptySet()
@@ -117,16 +123,17 @@ class EnforcementService : Service() {
         if (now - cachedAt < CACHE_MS) return
         cachedAt = now
         essential = essentialApps(this)
-        sleepBlocked = sleepBlockedPackages(launchableApps(this), config, essential)
+        apps = launchableApps(this)
+        sleepBlocked = sleepBlockedPackages(apps, config, essential)
         allowed = essential + config.extraAllowed
-        blocked = blockedPackages(launchableApps(this), config.entertainment, allowed)
         val launcher = launcherPackage(this)
         sleepBlocked += setOfNotNull(launcher)
-        val sites = config.entertainment.sites.isNotEmpty() && config.websiteBlocking
+        val sites = config.modes.any { it.selection.sites.isNotEmpty() } && config.websiteBlocking
         if (sites && vpnPermitted(this)) {
             if (!FocusVpnService.running) FocusVpnService.start(this)
         } else if (FocusVpnService.running) FocusVpnService.stop(this)
-        sessionExempt = setOfNotNull(launcher, "$packageName/ui") + if (sites && FocusVpnService.running) browserPackages(this) else emptySet()
+        neverCover = allowed + setOfNotNull(launcher, "$packageName/ui")
+        exempt = neverCover + if (sites && FocusVpnService.running) browserPackages(this) else emptySet()
     }
 
     private fun trackForeground(now: Long) {
@@ -151,12 +158,13 @@ class EnforcementService : Service() {
         val now = System.currentTimeMillis()
         val config = loadConfig(this)
         val sessionUntil = loadSessionUntil(this)
+        val active = activeMode(config.modes, loadSessionMode(this), now, sessionUntil)
         val bypassUntil = loadLockState(this).bypassUntil
         val unlocked = isBypassActive(now, bypassUntil) && isInBlockWindow(LocalDateTime.now(), config.schedule)
         updateNotification(
             when {
                 unlocked -> Banner(Banner.Kind.UNLOCKED, bypassUntil)
-                isSessionActive(now, sessionUntil) -> Banner(Banner.Kind.SESSION, sessionUntil)
+                active != null -> Banner(Banner.Kind.SESSION, sessionUntil, active.name, endable = active.kind == ModeKind.ALLOW_ONLY)
                 else -> Banner(Banner.Kind.IDLE, 0L)
             },
         )
@@ -166,20 +174,25 @@ class EnforcementService : Service() {
         if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }
         if (now - lastBeatAt > BEAT_MS) {
             lastBeatAt = now
-            logEvent(this, "alive fg=$current blocked=${blocked.size} allowed=${allowed.size} anchor=${anchor != null}")
+            logEvent(this, "alive fg=$current gated=${plan.gatedBy.size} allowed=${allowed.size} anchor=${anchor != null}")
         }
         if (!hasUsageAccess(this) || !hasOverlayAccess(this)) return
         ensureAnchor()
         refreshCache(config, now)
+        val key = "${active?.id}|$cachedAt"
+        if (key != planKey) {
+            planKey = key
+            plan = buildPlan(apps, config.modes, config.definitions, active, neverCover, exempt)
+        }
         trackForeground(now)
         val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
-        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, essential) else appVerdict(pkg, blocked, allowed, sessionExempt, now, sessionUntil) != Verdict.ALLOW
+        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, essential) else planVerdict(pkg, plan) != Verdict.ALLOW
         val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
-        val verdict = appVerdict(foreground, blocked, allowed, sessionExempt, now, sessionUntil)
+        val verdict = planVerdict(foreground, plan)
         val covered = if (lockNeeded) lockCovers(foreground, sleepBlocked, essential) else verdict != Verdict.ALLOW
-        val decision = "fg=$foreground lock=$lockNeeded inBlocked=${foreground in blocked} inAllowed=${foreground in allowed} session=${isSessionActive(now, sessionUntil)} covered=$covered verdict=$verdict"
+        val decision = "fg=$foreground lock=$lockNeeded gatedBy=${plan.gatedBy[foreground]} inAllowed=${foreground in allowed} session=${active?.id} covered=$covered verdict=$verdict"
         if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
@@ -191,6 +204,7 @@ class EnforcementService : Service() {
                 Intent(this, target)
                     .putExtra(BlockActivity.EXTRA_PACKAGE, foreground)
                     .putExtra(BlockActivity.EXTRA_KIND, kind)
+                    .putExtra(BlockActivity.EXTRA_MODE, plan.gatedBy[foreground])
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
@@ -229,9 +243,9 @@ class EnforcementService : Service() {
         fun action(label: String, code: Int, name: String) =
             Notification.Action.Builder(null, label, PendingIntent.getBroadcast(this, code, Intent(this, EndSessionReceiver::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)).build()
         when (banner.kind) {
-            Banner.Kind.SESSION -> builder.setContentTitle("Entertainment mode")
+            Banner.Kind.SESSION -> builder.setContentTitle(banner.label)
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
-                .addAction(action("End now", 0, ACTION_END))
+                .also { if (banner.endable) it.addAction(action("End now", 0, ACTION_END)) }
             Banner.Kind.UNLOCKED -> builder.setContentTitle("Unlocked for sleep hours")
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
                 .addAction(action("Lock now", 1, ACTION_LOCK))
@@ -254,8 +268,7 @@ class EndSessionReceiver : BroadcastReceiver() {
             endEvent(context, setOf(EventKind.UNLOCK, EventKind.GRACE), System.currentTimeMillis())
             logEvent(context, "unlock ended early from the notification")
         } else {
-            saveSessionUntil(context, 0)
-            endEvent(context, setOf(EventKind.SESSION), System.currentTimeMillis())
+            endSession(context, "ended from the notification")
         }
     }
 }

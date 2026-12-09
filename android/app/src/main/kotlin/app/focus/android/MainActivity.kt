@@ -25,12 +25,15 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.focus.core.Entertainment
+import app.focus.core.Mode
+import app.focus.core.ModeKind
+import app.focus.core.activeMode
+import app.focus.core.breakUntilMs
 import app.focus.core.assignCategory
 import app.focus.core.selectionOf
 import app.focus.core.sleepBlockedPackages
 import app.focus.core.withDefinitions
 import app.focus.core.isAppBlocked
-import app.focus.core.normalizeSite
 import app.focus.core.setAppsBlocked
 import app.focus.core.setCategoryBlocked
 import app.focus.core.categoryOf
@@ -84,10 +87,9 @@ import app.focus.core.Schedule
 import app.focus.core.PREVIEW_MS
 import app.focus.core.Tri
 import app.focus.core.canStartPreview
-import app.focus.core.siteMatches
 import app.focus.core.usageLabel
-import app.focus.core.blockedPackages
 import app.focus.core.categoryState
+import app.focus.core.isSessionActive
 import app.focus.core.needsApproval
 import app.focus.core.settingsErrors
 
@@ -138,6 +140,8 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                     },
                     onSave = ::save,
+                    onStartMode = ::startMode,
+                    onEndMode = ::endMode,
                 )
             }
         }
@@ -161,13 +165,42 @@ class MainActivity : ComponentActivity() {
         android.widget.Toast.makeText(this, "Copied ${report.lines().size} lines", android.widget.Toast.LENGTH_SHORT).show()
     }
 
+    private fun startMode(mode: Mode, minutes: Int, done: (String) -> Unit) {
+        val config = loadConfig(this)
+        val current = config.modes.firstOrNull { it.id == mode.id } ?: return done("Save your changes first.")
+        val now = System.currentTimeMillis()
+        if (activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this)) != null) return done("A mode is already running.")
+        if (current.kind == ModeKind.BLOCK) {
+            beginSession(this, current, minutes)
+            return done("")
+        }
+        val gateIds = config.modes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+        if (breakUntilMs(loadHistory(this), gateIds) > now) return done("Take your break first.")
+        if (!authAvailable(this)) return done("Set up a screen lock or fingerprint in Android settings first.")
+        confirmWithPhoneLock(this, "Start ${current.name}", "$minutes min") { ok ->
+            if (ok) {
+                beginSession(this, current, minutes)
+                done("")
+            } else done("Not confirmed.")
+        }
+    }
+
+    private fun endMode(mode: Mode) {
+        if (mode.kind == ModeKind.BLOCK) {
+            confirmWithPhoneLock(this, "End ${mode.name}", "Use your phone lock to end it early") { ok ->
+                if (ok) endSession(this, "ended from settings")
+            }
+        } else endSession(this, "ended from settings")
+    }
+
     private fun save(form: Form, done: (List<String>) -> Unit) {
         val before = loadConfig(this)
-        val errors = settingsErrors(form.schedule, authAvailable(this))
+        val errors = settingsErrors(form.schedule, authAvailable(this), form.modes)
         if (errors.isNotEmpty()) return done(errors)
         val after = Config(
             schedule = form.schedule,
-            entertainment = form.entertainment,
+            definitions = form.definitions,
+            modes = form.modes,
             extraAllowed = form.extraAllowed,
             sleep = form.sleep,
             homeApps = form.homeApps,
@@ -178,7 +211,10 @@ class MainActivity : ComponentActivity() {
         )
         fun persist() {
             saveConfig(this, after)
-            logEvent(this, "settings saved: categories=${after.entertainment.categories} blockedByHand=${after.entertainment.alwaysBlocked.size} exceptions=${after.entertainment.neverBlocked.size} sites=${after.entertainment.sites}")
+            logEvent(this, "settings saved: modes=${after.modes.joinToString { "${it.name}(${it.kind}) apps=${it.selection.categories.size}+${it.selection.alwaysBlocked.size} sites=${it.selection.sites.size}" }}")
+            if (isSessionActive(System.currentTimeMillis(), loadSessionUntil(this)) && after.modes.none { it.id == loadSessionMode(this) }) {
+                endSession(this, "its mode was deleted")
+            }
             EnforcementService.start(this)
             done(emptyList())
         }
@@ -191,7 +227,8 @@ class MainActivity : ComponentActivity() {
 
 data class Form(
     val schedule: Schedule,
-    val entertainment: Entertainment,
+    val definitions: Entertainment,
+    val modes: List<Mode>,
     val extraAllowed: Set<String>,
     val sleep: Entertainment,
     val homeApps: Set<String>,
@@ -216,12 +253,16 @@ fun SettingsScreen(
     onGrantUsage: () -> Unit,
     onGrantOverlay: () -> Unit,
     onSave: (Form, (List<String>) -> Unit) -> Unit,
+    onStartMode: (Mode, Int, (String) -> Unit) -> Unit,
+    onEndMode: (Mode) -> Unit,
 ) {
     val context = LocalContext.current
     val saved = remember { loadConfig(context) }
     var start by remember { mutableStateOf(saved.schedule.start) }
     var end by remember { mutableStateOf(saved.schedule.end) }
-    var entertainment by remember { mutableStateOf(saved.entertainment) }
+    var definitions by remember { mutableStateOf(saved.definitions) }
+    var modes by remember { mutableStateOf(saved.modes) }
+    var editingMode by rememberSaveable { mutableStateOf<String?>(null) }
     var extraAllowed by remember { mutableStateOf(saved.extraAllowed) }
     var sleep by remember { mutableStateOf(saved.sleep) }
     var sleepExpanded by remember { mutableStateOf(emptySet<String>()) }
@@ -232,28 +273,23 @@ fun SettingsScreen(
     var pickingHome by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
-    val categoryOptions = categoriesOf(entertainment)
-    var query by remember { mutableStateOf("") }
     val appMs = remember(installed) { appUsage(context) }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
-    var siteInput by remember { mutableStateOf("") }
-    var siteError by remember { mutableStateOf("") }
     val apps = remember(installed) { installed.map { it.packageName to labels[it.packageName].orEmpty() }.sortedBy { it.second.lowercase() } }
     var errors by remember { mutableStateOf(emptyList<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.entertainment, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages, saved.websiteBlocking)) }
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.definitions, saved.modes, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages, saved.websiteBlocking)) }
     LaunchedEffect(blockingSwitch) {
         websiteBlocking = blockingSwitch
         baseline = baseline.copy(websiteBlocking = blockingSwitch)
     }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
-    val form = Form(Schedule(start, end), entertainment, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking)
+    val form = Form(Schedule(start, end), definitions, modes, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
-    val sleepBlockedNow = sleepBlockedPackages(installed, Config(entertainment = entertainment, sleep = sleep), essential).size
-    val blockingNow = blockedPackages(installed, entertainment, essential + extraAllowed).size
+    val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
 
     var tab by rememberSaveable { mutableStateOf(0) }
     val hasSettings = tab <= 1
@@ -268,7 +304,7 @@ fun SettingsScreen(
             StatusPill(if (active) "Protection on" else "Setup needed", active)
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            listOf("Sleep", "Entertainment", "Report", "Help").forEachIndexed { index, title ->
+            listOf("Sleep", "Modes", "Report", "Help").forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
             }
         }
@@ -309,10 +345,10 @@ fun SettingsScreen(
                 Section("Blocked apps", "Covered by the lock during sleep hours. A category switch ticks all its apps.") {
                     Text("Blocking $sleepBlockedNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                     CategoryList(
-                        mode = withDefinitions(sleep, entertainment),
+                        mode = withDefinitions(sleep, definitions),
                         onMode = { sleep = selectionOf(it) },
-                        defs = entertainment,
-                        onDefs = { entertainment = entertainment.copy(categoryOverrides = it.categoryOverrides) },
+                        defs = definitions,
+                        onDefs = { definitions = definitions.copy(categoryOverrides = it.categoryOverrides) },
                         installed = installed,
                         labels = labels,
                         usage = appMs,
@@ -325,69 +361,31 @@ fun SettingsScreen(
 
                 }
                 1 -> {
-                Section("Entertainment mode", "Ticked apps ask how long you want before they open. While it is on, nothing else does. A category switch ticks all its apps.") {
-                    Text("Blocking $blockingNow apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                    CategoryList(
-                        mode = entertainment,
-                        onMode = { entertainment = it },
-                        defs = entertainment,
-                        onDefs = { entertainment = entertainment.copy(categoryOverrides = it.categoryOverrides) },
-                        installed = installed,
-                        labels = labels,
-                        usage = appMs,
-                        expanded = expanded,
-                        onExpanded = { expanded = it },
-                        onNewCategory = { creatingCategory = true },
-                        onDelete = { deleting = it },
-                    )
-                }
-
-                Section("Always allowed apps", "Never blocked by Entertainment mode, and the only apps open during a session.") {
-                    LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials") { pickingAllowed = true }
-                }
-
-                Section("Websites", "Sites held back behind Entertainment mode, like youtube.com. Subdomains are included.") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = siteInput,
-                            onValueChange = { siteInput = it; siteError = "" },
-                            label = { Text("youtube.com") },
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(onClick = {
-                            val site = normalizeSite(siteInput)
-                            if (site == null) siteError = "Enter a site like youtube.com"
-                            else {
-                                entertainment = entertainment.copy(sites = entertainment.sites + site)
-                                siteInput = ""
-                            }
-                        }, shape = MaterialTheme.shapes.medium) { Text("Add") }
-                    }
-                    if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    entertainment.sites.sorted().forEach { site ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { entertainment = entertainment.copy(sites = entertainment.sites - site) }) { Text("Remove") }
-                        }
-                    }
-                    if (siteBlockingOn) {
-                        ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking) { websiteBlocking = it }
-                        Text(
-                            "Blocks the sites by name for every app. Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (entertainment.sites.isNotEmpty()) {
-                        Text(
-                            "Focus sets up a local VPN to block these sites by name. No traffic leaves your phone through it.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
-                    }
-                }
+                ModesTab(
+                    modes = modes,
+                    onModes = { modes = it },
+                    savedModes = baseline.modes,
+                    definitions = definitions,
+                    onDefinitions = { definitions = it },
+                    installed = installed,
+                    labels = labels,
+                    usage = appMs,
+                    never = essential + extraAllowed,
+                    editingId = editingMode,
+                    onEditing = { editingMode = it },
+                    expanded = expanded,
+                    onExpanded = { expanded = it },
+                    onNewCategory = { creatingCategory = true },
+                    onDeleteCategory = { deleting = it },
+                    extraAllowed = extraAllowed,
+                    onPickAllowed = { pickingAllowed = true },
+                    siteBlockingOn = siteBlockingOn,
+                    websiteBlocking = websiteBlocking,
+                    onWebsiteBlocking = { websiteBlocking = it },
+                    onTurnOnBlocking = onTurnOnBlocking,
+                    onStart = onStartMode,
+                    onEnd = onEndMode,
+                )
 
                 }
                 2 -> {
@@ -397,7 +395,7 @@ fun SettingsScreen(
                 else -> {
                 Section(
                     "Phone lock",
-                    "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting Entertainment mode, changing settings and unlocking once a night.",
+                    "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting a mode, changing settings and unlocking once a night.",
                 ) {
                     if (authOk) {
                         StatusPill("Phone lock ready", true)
@@ -465,11 +463,11 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val error = categoryNameError(entertainment, name)
+                    val error = categoryNameError(definitions, name)
                     if (error != null) nameError = error
                     else {
-                        val next = addCategory(entertainment, name)
-                        entertainment = next
+                        val next = addCategory(definitions, name)
+                        definitions = next
                         categoriesOf(next).firstOrNull { it.label.equals(name.trim(), ignoreCase = true) }?.let { expanded = expanded + it.id }
                         creatingCategory = false
                     }
@@ -479,14 +477,16 @@ fun SettingsScreen(
         )
     }
     deleting?.let { category ->
-        val count = installed.count { categoryOf(it, entertainment) == category }
+        val count = installed.count { categoryOf(it, definitions) == category }
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete ${category.label}?") },
             text = { Text(if (count == 0) "It has no apps." else (if (count == 1) "Its app goes" else "Its $count apps go") + " back to the usual category, or to No category.") },
             confirmButton = {
                 TextButton(onClick = {
-                    entertainment = deleteCategory(entertainment, category)
+                    definitions = deleteCategory(definitions, category)
+                    modes = modes.map { it.copy(selection = it.selection.copy(categories = it.selection.categories - category)) }
+                    sleep = sleep.copy(categories = sleep.categories - category)
                     deleting = null
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
@@ -494,7 +494,7 @@ fun SettingsScreen(
         )
     }
     if (pickingHome) {
-        val blocked = sleepBlockedPackages(installed, Config(entertainment = entertainment, sleep = sleep), essential)
+        val blocked = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential)
         val shortcuts = remember { defaultApps(context).all() }
         val candidates = remember(installed, blocked) {
             apps.filter { it.first !in blocked && it.first !in shortcuts && installed.any { app -> app.packageName == it.first } }
@@ -627,7 +627,7 @@ private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected:
 
 
 @Composable
-private fun CategoryList(
+internal fun CategoryList(
     mode: Entertainment,
     onMode: (Entertainment) -> Unit,
     defs: Entertainment,
@@ -773,7 +773,7 @@ private fun AppCategoryRow(
 }
 
 @Composable
-private fun LinkRow(title: String, detail: String, onClick: () -> Unit) {
+internal fun LinkRow(title: String, detail: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -797,7 +797,7 @@ private fun UpdateSection() {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    Section("Updates", "Focus checks GitHub every few hours and installs new versions when it is not sleep hours or an Entertainment session.") {
+    Section("Updates", "Focus checks GitHub every few hours and installs new versions when it is not sleep hours or a mode session.") {
         Text("Focus $name", style = MaterialTheme.typography.bodyLarge)
         if (updateStatus.isNotEmpty()) {
             Text(updateStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

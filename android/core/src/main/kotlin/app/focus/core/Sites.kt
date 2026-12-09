@@ -24,6 +24,3 @@ fun siteVerdict(urlText: String?, sites: Set<String>, nowMs: Long, sessionUntil:
         else -> Verdict.ALLOW
     }
 }
-
-fun siteBlockedNow(host: String, sites: Set<String>, nowMs: Long, sessionUntil: Long): Boolean =
-    siteMatches(host.removeSuffix(".").lowercase(), sites) && !isSessionActive(nowMs, sessionUntil)

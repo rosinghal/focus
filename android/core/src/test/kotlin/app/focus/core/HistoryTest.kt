@@ -75,7 +75,7 @@ class HistoryTest {
             HistoryEvent(EventKind.GRACE, ms("2026-03-10T00:10:00"), ms("2026-03-10T00:11:00")),
         )
         val result = today(events, LocalDate.parse("2026-03-10"), zone)
-        assertEquals(Today(1, 25 * 60_000L, 60_000L), result)
+        assertEquals(Today(1, 25 * 60_000L, 60_000L, mapOf(DEFAULT_MODE_ID to ModeDay(1, 25 * 60_000L))), result)
     }
 
     @Test
@@ -93,17 +93,38 @@ class HistoryTest {
         val event = HistoryEvent(EventKind.SESSION, 5, 9)
         assertEquals(event, decodeEvent(encodeEvent(event)))
         assertNull(decodeEvent("nope"))
+        val tagged = HistoryEvent(EventKind.SESSION, 5, 9, "work")
+        assertEquals(tagged, decodeEvent(encodeEvent(tagged)))
+        assertEquals("SESSION,5,9,work", encodeEvent(tagged))
+        assertEquals("SESSION,5,9", encodeEvent(event))
+    }
+
+    @Test
+    fun `today counts sessions per mode and untagged ones as the default mode`() {
+        val events = listOf(
+            HistoryEvent(EventKind.SESSION, ms("2026-03-10T10:00:00"), ms("2026-03-10T10:25:00")),
+            HistoryEvent(EventKind.SESSION, ms("2026-03-10T11:00:00"), ms("2026-03-10T11:30:00"), "work"),
+            HistoryEvent(EventKind.SESSION, ms("2026-03-10T13:00:00"), ms("2026-03-10T13:10:00"), "work"),
+        )
+        val result = today(events, LocalDate.parse("2026-03-10"), zone)
+        assertEquals(3, result.sessions)
+        assertEquals(ModeDay(1, 25 * 60_000L), result.byMode[DEFAULT_MODE_ID])
+        assertEquals(ModeDay(2, 40 * 60_000L), result.byMode["work"])
     }
 
     @Test
     fun `a break follows the last session, also when it ended early`() {
         val minute = 60_000L
-        assertEquals(0L, breakUntilMs(emptyList()))
-        assertEquals(0L, breakUntilMs(listOf(HistoryEvent(EventKind.UNLOCK, 0, 10 * minute))))
+        val gate = setOf(DEFAULT_MODE_ID)
+        assertEquals(0L, breakUntilMs(emptyList(), gate))
+        assertEquals(0L, breakUntilMs(listOf(HistoryEvent(EventKind.UNLOCK, 0, 10 * minute)), gate))
         val sessions = listOf(
             HistoryEvent(EventKind.SESSION, 0, 25 * minute),
             HistoryEvent(EventKind.SESSION, 40 * minute, 50 * minute),
         )
-        assertEquals(55 * minute, breakUntilMs(sessions))
+        assertEquals(55 * minute, breakUntilMs(sessions, gate))
+        val withWork = sessions + HistoryEvent(EventKind.SESSION, 60 * minute, 90 * minute, "work")
+        assertEquals(55 * minute, breakUntilMs(withWork, gate))
+        assertEquals(95 * minute, breakUntilMs(withWork, gate + "work"))
     }
 }

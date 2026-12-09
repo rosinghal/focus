@@ -4,7 +4,11 @@ import android.content.Context
 import app.focus.core.AppCategory
 import app.focus.core.Config
 import app.focus.core.Entertainment
+import app.focus.core.DEFAULT_MODE_ID
 import app.focus.core.EventKind
+import app.focus.core.Mode
+import app.focus.core.ModeKind
+import app.focus.core.defaultModes
 import app.focus.core.HistoryEvent
 import app.focus.core.addEvent
 import app.focus.core.decodeEvent
@@ -25,17 +29,29 @@ private fun migrateSleepBlocked(context: Context) {
     p.edit().putStringSet("sleepBlocked", blocked).apply()
 }
 
+private fun selectionAt(p: android.content.SharedPreferences, prefix: String, legacy: Boolean = false) = Entertainment(
+    categories = p.getStringSet("${prefix}categories", emptySet()).orEmpty().mapNotNull { AppCategory.fromId(it) }.toSet(),
+    alwaysBlocked = p.getStringSet(if (legacy) "alwaysBlocked" else "${prefix}always", emptySet()).orEmpty(),
+    neverBlocked = p.getStringSet(if (legacy) "neverBlocked" else "${prefix}never", emptySet()).orEmpty(),
+    sites = p.getStringSet("${prefix}sites", emptySet()).orEmpty(),
+)
+
+private fun loadModes(p: android.content.SharedPreferences): List<Mode> {
+    val ids = p.getString("modeIds", null)
+        ?: return defaultModes().map { it.copy(selection = selectionAt(p, "", legacy = true)) }
+    return ids.split(",").filter { it.isNotEmpty() }.mapNotNull { id ->
+        val name = p.getString("mode.$id.name", null) ?: return@mapNotNull null
+        val kind = runCatching { ModeKind.valueOf(p.getString("mode.$id.kind", "").orEmpty()) }.getOrDefault(ModeKind.ALLOW_ONLY)
+        Mode(id, name, kind, selectionAt(p, "mode.$id."))
+    }
+}
+
 fun loadConfig(context: Context): Config {
     migrateSleepBlocked(context)
     val p = prefs(context)
     return Config(
         schedule = Schedule(p.getString("start", "20:00").orEmpty(), p.getString("end", "08:00").orEmpty()),
-        entertainment = Entertainment(
-            categories = p.getStringSet("categories", emptySet()).orEmpty()
-                .mapNotNull { AppCategory.fromId(it) }.toSet(),
-            alwaysBlocked = p.getStringSet("alwaysBlocked", emptySet()).orEmpty(),
-            neverBlocked = p.getStringSet("neverBlocked", emptySet()).orEmpty(),
-            sites = p.getStringSet("sites", emptySet()).orEmpty(),
+        definitions = Entertainment(
             customCategories = p.getStringSet("customCategories", emptySet()).orEmpty(),
             removedCategories = p.getStringSet("removedCategories", emptySet()).orEmpty(),
             categoryOverrides = p.getStringSet("categoryOverrides", emptySet()).orEmpty().mapNotNull { entry ->
@@ -43,6 +59,7 @@ fun loadConfig(context: Context): Config {
                 AppCategory.fromId(name)?.let { pkg to it }
             }.toMap(),
         ),
+        modes = loadModes(p),
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
         sleep = Entertainment(
             categories = p.getStringSet("sleepCategories", emptySet()).orEmpty().mapNotNull { AppCategory.fromId(it) }.toSet(),
@@ -59,18 +76,35 @@ fun loadConfig(context: Context): Config {
     )
 }
 
+private fun saveModes(p: android.content.SharedPreferences, editor: android.content.SharedPreferences.Editor, modes: List<Mode>) {
+    val before = p.getString("modeIds", null)?.split(",").orEmpty().filter { it.isNotEmpty() }
+    before.filter { id -> modes.none { it.id == id } }.forEach { id ->
+        listOf("name", "kind", "categories", "always", "never", "sites").forEach { editor.remove("mode.$id.$it") }
+    }
+    editor.putString("modeIds", modes.joinToString(",") { it.id })
+    modes.forEach { mode ->
+        val key = "mode.${mode.id}."
+        editor.putString(key + "name", mode.name)
+            .putString(key + "kind", mode.kind.name)
+            .putStringSet(key + "categories", mode.selection.categories.map { it.id }.toSet())
+            .putStringSet(key + "always", mode.selection.alwaysBlocked)
+            .putStringSet(key + "never", mode.selection.neverBlocked)
+            .putStringSet(key + "sites", mode.selection.sites)
+    }
+    listOf("categories", "alwaysBlocked", "neverBlocked", "sites").forEach { editor.remove(it) }
+}
+
 fun saveConfig(context: Context, config: Config) {
-    prefs(context).edit()
+    val p = prefs(context)
+    val editor = p.edit()
+    saveModes(p, editor, config.modes)
+    editor
         .putString("start", config.schedule.start)
         .putString("end", config.schedule.end)
         .putBoolean("setupDone", config.setupDone)
-        .putStringSet("categories", config.entertainment.categories.map { it.id }.toSet())
-        .putStringSet("customCategories", config.entertainment.customCategories)
-        .putStringSet("removedCategories", config.entertainment.removedCategories)
-        .putStringSet("alwaysBlocked", config.entertainment.alwaysBlocked)
-        .putStringSet("neverBlocked", config.entertainment.neverBlocked)
-        .putStringSet("sites", config.entertainment.sites)
-        .putStringSet("categoryOverrides", config.entertainment.categoryOverrides.map { (pkg, category) -> "$pkg=${category.id}" }.toSet())
+        .putStringSet("customCategories", config.definitions.customCategories)
+        .putStringSet("removedCategories", config.definitions.removedCategories)
+        .putStringSet("categoryOverrides", config.definitions.categoryOverrides.map { (pkg, category) -> "$pkg=${category.id}" }.toSet())
         .putStringSet("extraAllowed", config.extraAllowed)
         .putStringSet("sleepCategories", config.sleep.categories.map { it.id }.toSet())
         .putStringSet("sleepBlocked", config.sleep.alwaysBlocked)
@@ -122,6 +156,12 @@ fun saveUpdateNotified(context: Context, version: String) {
     prefs(context).edit().putString("updateNotified", version).apply()
 }
 
+fun loadSessionMode(context: Context): String = prefs(context).getString("sessionMode", DEFAULT_MODE_ID).orEmpty()
+
+fun saveSessionMode(context: Context, id: String) {
+    prefs(context).edit().putString("sessionMode", id).apply()
+}
+
 fun loadSessionUntil(context: Context): Long = prefs(context).getLong("sessionUntil", 0)
 
 fun saveSessionUntil(context: Context, until: Long) {
@@ -136,8 +176,8 @@ private fun saveHistory(context: Context, events: List<HistoryEvent>) {
     prefs(context).edit().putStringSet("history", events.map(::encodeEvent).toSet()).apply()
 }
 
-fun recordEvent(context: Context, kind: EventKind, startMs: Long, endMs: Long) {
-    saveHistory(context, addEvent(loadHistory(context), HistoryEvent(kind, startMs, endMs), startMs))
+fun recordEvent(context: Context, kind: EventKind, startMs: Long, endMs: Long, mode: String = "") {
+    saveHistory(context, addEvent(loadHistory(context), HistoryEvent(kind, startMs, endMs, mode), startMs))
 }
 
 fun endEvent(context: Context, kinds: Set<EventKind>, nowMs: Long) {

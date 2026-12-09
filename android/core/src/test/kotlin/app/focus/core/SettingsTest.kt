@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 
 class SettingsTest {
     private val base = Config(
-        entertainment = Entertainment(categories = setOf(AppCategory.GAMES), alwaysBlocked = setOf("com.x")),
+        modes = listOf(Mode("entertainment", "Entertainment", selection = Entertainment(categories = setOf(AppCategory.GAMES), alwaysBlocked = setOf("com.x")))),
         extraAllowed = setOf("com.notes"),
         sleep = Entertainment(alwaysBlocked = setOf("com.social")),
         setupDone = true,
@@ -26,6 +26,15 @@ class SettingsTest {
     }
 
     @Test
+    fun `validates mode names`() {
+        val ok = listOf(Mode("a", "Work"), Mode("b", "Study"))
+        assertTrue(settingsErrors(Schedule(), authAvailable = true, modes = ok).isEmpty())
+        assertEquals(1, settingsErrors(Schedule(), true, ok + Mode("c", " ")).size)
+        assertEquals(1, settingsErrors(Schedule(), true, ok + Mode("c", "work")).size)
+        assertEquals(1, settingsErrors(Schedule(), true, List(MAX_MODES + 1) { Mode("m$it", "Mode $it") }).size)
+    }
+
+    @Test
     fun `first save needs no approval`() {
         assertFalse(needsApproval(Config(), base))
     }
@@ -34,7 +43,7 @@ class SettingsTest {
     fun `sleep blocking follows categories and shared definitions`() {
         val apps = listOf(InstalledApp("com.game", AppCategory.GAMES), InstalledApp("com.dialer", AppCategory.GAMES), InstalledApp("com.notes", null))
         val config = Config(
-            entertainment = Entertainment(categoryOverrides = mapOf("com.notes" to AppCategory.GAMES)),
+            definitions = Entertainment(categoryOverrides = mapOf("com.notes" to AppCategory.GAMES)),
             sleep = Entertainment(categories = setOf(AppCategory.GAMES), neverBlocked = setOf("com.game")),
         )
         assertEquals(setOf("com.notes"), sleepBlockedPackages(apps, config, setOf("com.dialer")))
@@ -49,8 +58,11 @@ class SettingsTest {
     fun `any change after setup needs approval`() {
         assertTrue(needsApproval(base, base.copy(schedule = Schedule("21:00", "08:00"))))
         assertTrue(needsApproval(base, base.copy(schedule = Schedule("19:00", "09:00"))))
-        assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = emptySet()))))
-        assertTrue(needsApproval(base, base.copy(entertainment = base.entertainment.copy(categories = setOf(AppCategory.GAMES, AppCategory.VIDEO)))))
+        val mode = base.modes.single()
+        assertTrue(needsApproval(base, base.copy(modes = listOf(mode.copy(selection = mode.selection.copy(categories = emptySet()))))))
+        assertTrue(needsApproval(base, base.copy(modes = listOf(mode.copy(selection = mode.selection.copy(categories = setOf(AppCategory.GAMES, AppCategory.VIDEO)))))))
+        assertTrue(needsApproval(base, base.copy(modes = base.modes + Mode("work", "Work", ModeKind.BLOCK))))
+        assertTrue(needsApproval(base, base.copy(modes = emptyList())))
         assertTrue(needsApproval(base, base.copy(extraAllowed = base.extraAllowed + "com.game")))
         assertTrue(needsApproval(base, base.copy(sleep = Entertainment())))
         assertTrue(needsApproval(base, base.copy(websiteBlocking = false)))

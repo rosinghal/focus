@@ -187,7 +187,7 @@ Plain CommonJS, no build step. See [AGENTS.md](AGENTS.md) for the layout, conven
 
 ### Android
 
-`android/` holds an early Android companion (Entertainment mode by app category and website (via a local DNS-blocking VPN, no accessibility service) with a chosen duration, and a sleep-hours lock with One More Minute and a
+`android/` holds an early Android companion (modes you create yourself, like Entertainment, Work or Study, each with apps by category and websites (via a local DNS-blocking VPN, no accessibility service) and a chosen duration: either held back until you start them or blocked while they run, and a sleep-hours lock with One More Minute and a
 phone-lock unlock, a nightly score and today's report, and a reminder before sleep hours, a preview of the sleep screen outside sleep hours, updates from GitHub releases; Phone, Messages, Contacts and Clock always stay available). It needs JDK 17 and the Android SDK:
 
 ```sh
@@ -197,7 +197,7 @@ cd android
 ```
 
 Sideload it (Android 11+), have a screen lock or fingerprint set up, then grant Usage access and Display over other apps
-when asked. The phone's own lock (fingerprint, face or PIN) confirms starting Entertainment mode and changing settings.
+when asked. The phone's own lock (fingerprint, face or PIN) confirms starting an Allow-only mode like Entertainment, ending a blocking mode early and changing settings.
 
 ## License
 

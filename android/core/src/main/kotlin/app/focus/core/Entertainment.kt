@@ -98,13 +98,13 @@ fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allo
         .minus(allowed)
 
 fun withDefinitions(mode: Entertainment, defs: Entertainment): Entertainment =
-    mode.copy(customCategories = defs.customCategories, removedCategories = defs.removedCategories, categoryOverrides = defs.categoryOverrides, sites = emptySet())
+    mode.copy(customCategories = defs.customCategories, removedCategories = defs.removedCategories, categoryOverrides = defs.categoryOverrides)
 
 fun selectionOf(mode: Entertainment): Entertainment =
-    Entertainment(categories = mode.categories, alwaysBlocked = mode.alwaysBlocked, neverBlocked = mode.neverBlocked)
+    Entertainment(categories = mode.categories, alwaysBlocked = mode.alwaysBlocked, neverBlocked = mode.neverBlocked, sites = mode.sites)
 
 fun sleepBlockedPackages(apps: List<InstalledApp>, config: Config, essential: Set<String>): Set<String> =
-    blockedPackages(apps, withDefinitions(config.sleep, config.entertainment), essential)
+    blockedPackages(apps, withDefinitions(config.sleep, config.definitions), essential)
 
 fun isAppBlocked(app: InstalledApp, entertainment: Entertainment): Boolean =
     app.packageName !in entertainment.neverBlocked &&
