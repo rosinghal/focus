@@ -118,8 +118,6 @@ fun ModesTab(
     onExpanded: (Set<String>) -> Unit,
     onNewCategory: () -> Unit,
     onDeleteCategory: (AppCategory) -> Unit,
-    extraAllowed: Set<String>,
-    onPickAllowed: () -> Unit,
     websiteStatus: String,
     onStart: (Mode, Int, (String) -> Unit) -> Unit,
     onEnd: (Mode) -> Unit,
@@ -186,9 +184,6 @@ fun ModesTab(
         }
         if (modes.size < MAX_MODES) {
             OutlinedButton(onClick = { creating = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("+ New mode") }
-        }
-        Section("Always allowed apps", "Never blocked by any mode, and open during every session.") {
-            LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
         }
         Section("Website blocking") {
             Text(websiteStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -378,11 +373,26 @@ private fun ModeEditor(
 @Composable
 fun SetupTab(
     modes: List<Mode>,
+    extraAllowed: Set<String>,
+    onPickAllowed: () -> Unit,
+    authOk: Boolean,
+    onSetupLock: () -> Unit,
     siteBlockingOn: Boolean,
     websiteBlocking: Boolean,
     onWebsiteBlocking: (Boolean) -> Unit,
     onTurnOnBlocking: () -> Unit,
 ) {
+    Section("Phone lock", "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting a mode, changing settings and unlocking once a night.") {
+        if (authOk) {
+            StatusPill("Phone lock ready", true)
+        } else {
+            Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
+            Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
+        }
+    }
+    Section("Always allowed apps", "Never blocked by any mode, and open during every session.") {
+        LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
+    }
     Section("Website blocking", "Blocks each mode's sites by name, for every app.") {
         if (siteBlockingOn) {
             ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking, onWebsiteBlocking)

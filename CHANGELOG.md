@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.49.2] - 2026-12-09
+
+### Changed
+
+- Android: Phone lock and Always allowed apps moved from Help and Modes into the Setup tab.
+
 ## [1.49.1] - 2026-12-09
 
 ### Changed

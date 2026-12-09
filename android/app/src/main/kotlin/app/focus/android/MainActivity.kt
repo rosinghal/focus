@@ -319,7 +319,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (!authOk && tab != 4) {
+            if (!authOk && tab != 2) {
                 Section("Phone lock needed", "Focus confirms changes with your phone's screen lock or fingerprint, and this phone has none.") {
                     Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                 }
@@ -377,8 +377,6 @@ fun SettingsScreen(
                     onExpanded = { expanded = it },
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
-                    extraAllowed = extraAllowed,
-                    onPickAllowed = { pickingAllowed = true },
                     websiteStatus = websiteStatus(modes, siteBlockingOn, websiteBlocking),
                     onStart = onStartMode,
                     onEnd = onEndMode,
@@ -386,7 +384,7 @@ fun SettingsScreen(
 
                 }
                 2 -> {
-                SetupTab(modes, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
+                SetupTab(modes, extraAllowed, { pickingAllowed = true }, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
 
                 }
                 3 -> {
@@ -394,18 +392,6 @@ fun SettingsScreen(
 
                 }
                 else -> {
-                Section(
-                    "Phone lock",
-                    "Focus uses your phone's own lock (fingerprint, face or PIN) to confirm starting a mode, changing settings and unlocking once a night.",
-                ) {
-                    if (authOk) {
-                        StatusPill("Phone lock ready", true)
-                    } else {
-                        Text("This phone has no screen lock or fingerprint set up.", color = MaterialTheme.colorScheme.error)
-                        Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
-                    }
-                }
-
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
