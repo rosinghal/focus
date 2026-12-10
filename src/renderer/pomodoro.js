@@ -133,6 +133,7 @@ const renderTasks = (allTasks, preferred = selected()) => {
   const fallback = tasks[0]?.id ?? (offerNew ? NEW_TASK : null);
   const keep = tasks.some((task) => task.id === preferred) || (offerNew && preferred === NEW_TASK) ? preferred : fallback;
   $('tasks').replaceChildren(
+    ...(offerNew ? [option(NEW_TASK, `“${goalName()}”`, newTaskDetail(), keep === NEW_TASK, [createButton()])] : []),
     ...tasks.map((task) =>
       option(
         task.id,
@@ -144,7 +145,6 @@ const renderTasks = (allTasks, preferred = selected()) => {
         (url) => window.focusLock.openPomodoroLink(task.id, url),
       ),
     ),
-    ...(offerNew ? [option(NEW_TASK, `“${goalName()}”`, newTaskDetail(), keep === NEW_TASK, [createButton()])] : []),
   );
   updateStartLabel();
 };

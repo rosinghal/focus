@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.53.1] - 2026-12-10
+
+### Changed
+
+- The pomodoro picker lists the new-task tile (with **Create**) above the matching tasks instead of below them.
+
 ## [1.53.0] - 2026-12-09
 
 ### Added
