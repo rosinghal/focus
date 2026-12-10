@@ -6,6 +6,8 @@ const {
   NO_SCAN,
   parseScan,
   meetingKind,
+  settleKind,
+  MISSES_TO_END,
   isAway,
   awaySince,
   shouldRemind,
@@ -119,4 +121,16 @@ test('fullScreenScript targets the app and prefers Zoom\'s meeting window', () =
   assert.match(chrome, /\(false && /);
   assert.match(fullScreenScript('zoom.us'), /\(true && /);
   assert.doesNotThrow(() => new Function(`return ${chrome}`));
+});
+
+test('settleKind keeps a meeting through a few empty scans', () => {
+  assert.deepEqual(settleKind(null, 'meet', 0), { kind: 'meet', misses: 0 });
+  assert.deepEqual(settleKind('meet', 'meet', 2), { kind: 'meet', misses: 0 });
+  assert.deepEqual(settleKind(null, null, 0), { kind: null, misses: 0 });
+  let state = { kind: 'zoom', misses: 0 };
+  for (let i = 1; i < MISSES_TO_END; i++) {
+    state = settleKind(state.kind, null, state.misses);
+    assert.equal(state.kind, 'zoom');
+  }
+  assert.deepEqual(settleKind(state.kind, null, state.misses), { kind: null, misses: 0 });
 });

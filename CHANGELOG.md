@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.53.3] - 2026-12-10
+
+### Fixed
+
+- The start-a-pomodoro suggestion no longer appears during a meeting: one failed or slow meeting scan used to count as
+  the meeting ending, so a meeting now ends only after three empty scans in a row, and the lock screen no longer counts
+  as a meeting ending.
+
 ## [1.53.2] - 2026-12-10
 
 ### Changed
