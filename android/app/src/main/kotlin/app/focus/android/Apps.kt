@@ -88,6 +88,10 @@ private val ESSENTIAL_PACKAGES = setOf(
     "com.android.permissioncontroller",
     "com.google.android.packageinstaller",
     "com.android.packageinstaller",
+    "com.google.android.apps.walletnfcrel",
+    "com.google.android.apps.nbu.paisa.user",
+    "com.samsung.android.spay",
+    "com.samsung.android.samsungpay.gear",
 )
 
 data class DefaultApps(val phone: String?, val messages: String?, val camera: String?) {

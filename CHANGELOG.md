@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.53.1] - 2026-12-10
+
+### Fixed
+
+- Android: the sleep lock no longer covers Google Pay / Google Wallet (and Samsung Pay) when it asks for your
+  fingerprint to pay. Payment apps now count as essential, and the home screen showing behind a translucent screen
+  no longer triggers the lock on its own.
+
 ## [1.53.0] - 2026-12-09
 
 ### Added

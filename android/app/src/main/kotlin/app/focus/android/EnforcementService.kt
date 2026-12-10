@@ -120,6 +120,8 @@ class EnforcementService : Service() {
             .onFailure { logEvent(this, "ERROR overlay anchor: $it") }
     }
 
+    private var launcherPackage: String? = null
+
     private fun refreshCache(config: Config, now: Long) {
         if (now - cachedAt < CACHE_MS) return
         cachedAt = now
@@ -129,6 +131,7 @@ class EnforcementService : Service() {
         allowed = essential + config.extraAllowed
         val launcher = launcherPackage(this)
         sleepBlocked += setOfNotNull(launcher)
+        launcherPackage = launcher
         val sites = config.modes.any { modeSites(it, config.definitions).isNotEmpty() } && config.websiteBlocking
         if (sites && vpnPermitted(this)) {
             if (!FocusVpnService.running || FocusVpnService.browsersChanged(this)) FocusVpnService.start(this)
@@ -150,7 +153,7 @@ class EnforcementService : Service() {
         foregroundPackage = next
     }
 
-    private fun visiblePackages(): List<String> = visible.map { activity ->
+    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage }.map { activity ->
         val pkg = activity.substringBefore('/')
         if (pkg == packageName && !activity.endsWith("LockActivity")) "$pkg/ui" else pkg
     }.distinct()
