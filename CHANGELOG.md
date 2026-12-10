@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.53.2] - 2026-12-10
+
+### Changed
+
+- Pomodoro picker keyboard use: ↑/↓ in the goal field move through the tasks (Enter starts), the selected task is
+  outlined, buttons show a focus ring and the icon buttons have accessible names.
+
 ## [1.53.1] - 2026-12-10
 
 ### Changed
