@@ -3,13 +3,34 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
-## [1.53.1] - 2026-12-10
+## [1.53.4] - 2026-12-10
 
 ### Fixed
 
 - Android: the sleep lock no longer covers Google Pay / Google Wallet (and Samsung Pay) when it asks for your
   fingerprint to pay. Payment apps now count as essential, and the home screen showing behind a translucent screen
   no longer triggers the lock on its own.
+
+## [1.53.3] - 2026-12-10
+
+### Fixed
+
+- The start-a-pomodoro suggestion no longer appears during a meeting: one failed or slow meeting scan used to count as
+  the meeting ending, so a meeting now ends only after three empty scans in a row, and the lock screen no longer counts
+  as a meeting ending.
+
+## [1.53.2] - 2026-12-10
+
+### Changed
+
+- Pomodoro picker keyboard use: ↑/↓ in the goal field move through the tasks (Enter starts), the selected task is
+  outlined, buttons show a focus ring and the icon buttons have accessible names.
+
+## [1.53.1] - 2026-12-10
+
+### Changed
+
+- The pomodoro picker lists the new-task tile (with **Create**) above the matching tasks instead of below them.
 
 ## [1.53.0] - 2026-12-09
 

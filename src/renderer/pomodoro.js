@@ -22,6 +22,7 @@ const span = (className, textContent) => Object.assign(document.createElement('s
 
 const iconButton = (className, textContent, title, onClick) => {
   const button = Object.assign(document.createElement('button'), { type: 'button', className, textContent, title });
+  button.setAttribute('aria-label', title);
   button.addEventListener('click', () => onClick(button));
   return button;
 };
@@ -66,6 +67,7 @@ const starButton = (task) => {
     textContent: task.starred ? '★\uFE0E' : '☆\uFE0E',
     title: task.starred ? 'Remove high priority' : 'Mark high priority',
   });
+  button.setAttribute('aria-label', button.title);
   button.setAttribute('aria-pressed', String(task.starred));
   button.addEventListener('click', () => toggleStar(button, task));
   return button;
@@ -79,6 +81,7 @@ const openButton = (task) =>
 
 const createButton = () => {
   const button = Object.assign(document.createElement('button'), { type: 'button', className: 'create', textContent: 'Create' });
+  button.setAttribute('aria-label', `Create task “${goalName()}” without starting`);
   button.addEventListener('click', createOnly);
   return button;
 };
@@ -133,6 +136,7 @@ const renderTasks = (allTasks, preferred = selected()) => {
   const fallback = tasks[0]?.id ?? (offerNew ? NEW_TASK : null);
   const keep = tasks.some((task) => task.id === preferred) || (offerNew && preferred === NEW_TASK) ? preferred : fallback;
   $('tasks').replaceChildren(
+    ...(offerNew ? [option(NEW_TASK, `“${goalName()}”`, newTaskDetail(), keep === NEW_TASK, [createButton()])] : []),
     ...tasks.map((task) =>
       option(
         task.id,
@@ -144,7 +148,6 @@ const renderTasks = (allTasks, preferred = selected()) => {
         (url) => window.focusLock.openPomodoroLink(task.id, url),
       ),
     ),
-    ...(offerNew ? [option(NEW_TASK, `“${goalName()}”`, newTaskDetail(), keep === NEW_TASK, [createButton()])] : []),
   );
   updateStartLabel();
 };
@@ -270,6 +273,18 @@ const start = async () => {
   if (!result.ok) $('error').textContent = result.error;
 };
 
+const moveSelection = (event) => {
+  const radios = [...document.querySelectorAll('#tasks input[type=radio]')];
+  if (!radios.length) return;
+  event.preventDefault();
+  const step = event.key === 'ArrowDown' ? 1 : -1;
+  const index = radios.findIndex((radio) => radio.checked);
+  const next = radios[(index + step + radios.length) % radios.length];
+  next.checked = true;
+  next.scrollIntoView({ block: 'nearest' });
+  updateStartLabel();
+};
+
 const init = async () => {
   const status = await window.focusLock.pomodoroStatus();
   document.querySelectorAll('.close').forEach((button) => button.addEventListener('click', () => window.close()));
@@ -280,7 +295,12 @@ const init = async () => {
   $('goal-hint').textContent = `${status.minutes} minutes on one ClickUp task. Pick one due today or describe your goal.`;
   $('goal-form').classList.remove('hidden');
   $('goal').addEventListener('input', onGoalInput);
+  $('goal').addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') moveSelection(event);
+  });
   $('tasks').addEventListener('change', updateStartLabel);
+  $('tasks').setAttribute('role', 'radiogroup');
+  $('tasks').setAttribute('aria-label', 'Tasks');
   $('refresh').addEventListener('click', () => search(true));
   $('goal-form').addEventListener('submit', (event) => {
     event.preventDefault();

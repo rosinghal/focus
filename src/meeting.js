@@ -10,6 +10,8 @@ const MEETING_NAMES = { zoom: 'Zoom', meet: 'Google Meet' };
 
 const FULL_SCREEN_KEYS = { zoom: '⇧⌘F', meet: '⌃⌘F' };
 
+const MISSES_TO_END = 3;
+
 const NO_SCAN = { front: null, frontUrl: null, frontFullScreen: null, meetBrowsers: [] };
 
 const parseScan = (stdout) => {
@@ -29,6 +31,12 @@ const parseScan = (stdout) => {
 const meetingKind = (processes, scan) => {
   if (processes.some((proc) => proc.name === ZOOM_MEETING_PROCESS)) return 'zoom';
   return scan.meetBrowsers.length ? 'meet' : null;
+};
+
+// A failed or timed-out scan looks like no meeting, so a running meeting only ends after several empty passes in a row.
+const settleKind = (current, detected, misses) => {
+  if (detected || !current) return { kind: detected, misses: 0 };
+  return misses + 1 >= MISSES_TO_END ? { kind: null, misses: 0 } : { kind: current, misses: misses + 1 };
 };
 
 const onMeeting = (kind, { front, frontUrl, meetBrowsers }) =>
@@ -155,6 +163,8 @@ module.exports = {
   NO_SCAN,
   parseScan,
   meetingKind,
+  settleKind,
+  MISSES_TO_END,
   isAway,
   awaySince,
   shouldRemind,

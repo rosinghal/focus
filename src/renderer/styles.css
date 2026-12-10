@@ -170,6 +170,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pomodoro .search-status { min-height: 18px; margin: 8px 0; font-size: 13px; text-align: left; }
 .task-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; text-align: left; }
 .task { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+.task:has(input:checked) { border-color: var(--accent); }
+.task:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pomodoro button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pomodoro form input[type='text'] { width: 100%; text-align: left; }
 .pomodoro .task input { width: auto; margin-top: 3px; }
 .task > span { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }

@@ -57,7 +57,7 @@ npm run dist     # unsigned macOS .dmg in dist/ (CSC_IDENTITY_AUTO_DISCOVERY=fal
 | `src/activity.js` | Pure focus-review logic: activity samples (`toSample`, `addSample`), the timeline for the prompt (`timeline`), the review prompt and its parsed verdict (`parseReview`), and the JXA tab scan (`scanScript`). |
 | `src/ai.js` | DeepSeek call through the Vercel AI SDK (`judge`, dynamic `import` like Baileys). |
 | `src/clickup.js` | ClickUp API: token check, task matching, new-task body, and a `fetch` client (`searchTasks`, `createTask`, `completeTask`), `closingStatus`, `parseTeamId` / `parseListId` (ID or ClickUp link). |
-| `src/meeting.js` | Pure meeting logic: Zoom/Meet detection (`meetingKind`), `isAway`, one-minute reminder timing, JXA scan and focus-Meet-tab scripts. |
+| `src/meeting.js` | Pure meeting logic: Zoom/Meet detection (`meetingKind`), `isAway`, `settleKind` (a meeting ends only after `MISSES_TO_END` empty scans), one-minute reminder timing, JXA scan and focus-Meet-tab scripts. |
 | `src/nudge.js` | Pure pomodoro nudge: active time with no mode (`trackUnfocused`), `isNudgeDue` / `markNudged` (`NUDGE_AFTER_MS`), tray title (`unfocusedTitle`). |
 | `src/report.js` | Pure daily report: per-mode time tracked each tick (`trackTick`, `state.today`) and the report shown in the window (`dailyReport`). |
 | `src/placement.js` | Pure window bounds: `centered` and `topRight` (stacked `below` another window) in a display's work area, `sameBounds`. |

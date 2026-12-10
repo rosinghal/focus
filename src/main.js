@@ -96,6 +96,7 @@ let reminderShown = null;
 let nudgeWindow = null;
 let unfocused = nudge.NO_UNFOCUSED;
 let meetingEnded = false;
+let meetingMisses = 0;
 let fullScreenApp = null;
 let meetingState = { kind: null, awaySince: 0, presenting: false, fullScreenDismissed: false };
 let meetingBrowsers = [];
@@ -917,10 +918,15 @@ const watchMeeting = async (processes) => {
   })
     .then(({ stdout }) => meeting.parseScan(stdout))
     .catch(() => meeting.NO_SCAN);
-  const kind = lockWindows.length ? null : meeting.meetingKind(processes, scan);
+  const locked = lockWindows.length > 0;
+  const settled = locked
+    ? { kind: null, misses: 0 }
+    : meeting.settleKind(meetingState.kind, meeting.meetingKind(processes, scan), meetingMisses);
+  const { kind } = settled;
+  meetingMisses = settled.misses;
   if (kind !== meetingState.kind) {
     if (kind) hideNudge();
-    else meetingEnded = true;
+    else if (!locked) meetingEnded = true;
     meetingState = { kind, awaySince: 0, presenting: false, fullScreenDismissed: false };
     updateTray(new Date());
   }
