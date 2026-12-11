@@ -62,6 +62,7 @@ npm run dist     # unsigned macOS .dmg in dist/ (CSC_IDENTITY_AUTO_DISCOVERY=fal
 | `src/report.js` | Pure daily report: per-mode time tracked each tick (`trackTick`, `state.today`) and the report shown in the window (`dailyReport`). |
 | `src/placement.js` | Pure window bounds: `centered` and `topRight` (stacked `below` another window) in a display's work area, `sameBounds`. |
 | `src/config.js` | Pure config defaults, validation (`parseRecipient` for the WhatsApp number) and `applySettings`. |
+| `src/update.js` | Mac update check: `newestUpdate` (newest release with a DMG for this chip), `fetchReleases`; `checkForUpdate` in `main.js` runs at launch + every `UPDATE_CHECK_MS`, tray item opens the DMG. No auto-install (the app is unsigned). |
 | `src/store.js` | JSON persistence in `userData` (`config.json`, `state.json`, `history.json`, `pomodoros.json`). |
 | `src/icon.js` | Tray icon drawn as a BGRA bitmap (no image assets). |
 | `src/preload.js` | `window.focusLock` bridge exposed to renderers. |

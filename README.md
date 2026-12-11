@@ -102,6 +102,8 @@ after a minute with nothing running, the minutes without one (`○ 12m`).
 
 <img src="docs/screenshots/report.png" alt="Today's report" width="300" align="right" />
 
+**Updates:** Focus checks GitHub releases at launch and every 6 hours. When a newer release has a DMG for your Mac you get a notification and **Update to x.y.z…** in the menu bar, which opens the download; **Check for Updates…** checks right away. It doesn't install by itself.
+
 **Today's Report…** in the menu bar shows how today went: time active at the Mac, pomodoro focus (count, stopped
 ones, average focus level and tasks), breaks, meetings, Entertainment and your own modes, sleep-hours unlocks, and time
 active outside every mode. Time outside a mode counts only while you use the Mac. Time asleep, behind the lock

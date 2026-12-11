@@ -48,6 +48,7 @@ const pomodoro = require('./pomodoro');
 const clickup = require('./clickup');
 const activity = require('./activity');
 const ai = require('./ai');
+const appUpdate = require('./update');
 const meeting = require('./meeting');
 const report = require('./report');
 const nudge = require('./nudge');
@@ -112,6 +113,9 @@ let systemShuttingDown = false;
 let enforcingBlocklist = false;
 // What was open when a mode ended gets blocked without offering another mode straight away.
 let offersPaused = false;
+// Newest release with a DMG for this chip, in memory only; the notification shows once per version per launch.
+let availableUpdate = null;
+let updateNotified = '';
 
 const run = promisify(execFile);
 
@@ -646,6 +650,9 @@ const updateTray = (now) => {
       ...pomodoroMenu(),
       { type: 'separator' },
       { label: "Today's Report…", click: openReport },
+      availableUpdate
+        ? { label: `Update to ${availableUpdate.version}…`, click: () => shell.openExternal(availableUpdate.url) }
+        : { label: 'Check for Updates…', click: () => checkForUpdate(true) },
       { label: 'Settings…', enabled: editable, click: openSettings },
       { type: 'separator' },
       { label: editable ? 'Quit…' : 'Quit (disabled during sleep hours)', enabled: editable, click: () => app.quit() },
@@ -654,6 +661,20 @@ const updateTray = (now) => {
 };
 
 const notify = (body) => Notification.isSupported() && new Notification({ title: 'Focus', body }).show();
+
+const checkForUpdate = async (manual = false) => {
+  try {
+    availableUpdate = appUpdate.newestUpdate(app.getVersion(), await appUpdate.fetchReleases(), process.arch);
+  } catch {
+    if (manual) notify('Could not check for updates. Check your connection.');
+    return;
+  }
+  if (availableUpdate && (manual || updateNotified !== availableUpdate.version)) {
+    updateNotified = availableUpdate.version;
+    notify(`Focus ${availableUpdate.version} is available. Open the menu bar icon to download it.`);
+  } else if (!availableUpdate && manual) notify(`Focus ${app.getVersion()} is up to date.`);
+  updateTray(new Date());
+};
 
 const warnBeforeRelock = (now) => {
   const remaining = state.bypassUntil - now.getTime();
@@ -1443,6 +1464,8 @@ const start = () => {
 
     registerIpc();
     createTray();
+    setTimeout(checkForUpdate, appUpdate.FIRST_CHECK_MS);
+    setInterval(checkForUpdate, appUpdate.UPDATE_CHECK_MS);
     globalShortcut.register(POMODORO_SHORTCUT, showPomodoro);
 
     powerMonitor.on('resume', relockAfterWake);

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.60.0] - 2026-12-11
+
+### Added
+- macOS: update check. Focus looks at GitHub releases at launch and every 6 hours, and when a newer release has a DMG for your Mac it notifies you once and adds **Update to x.y.z…** to the menu bar (opens the download). **Check for Updates…** checks on demand. Patch releases have no DMG, so they are not offered.
+
 ## [1.59.0] - 2026-12-11
 
 ### Changed
