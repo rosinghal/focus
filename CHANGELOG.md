@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.61.2] - 2026-12-11
+
+### Changed
+- Android: the Sleep apps and **Shown on the sleep screen** choosers use the same category view in a full-screen modal as modes (Sleep has a **Choose apps** button). Renaming sleep-screen apps moved to a list at the bottom of that modal.
+
 ## [1.61.1] - 2026-12-11
 
 ### Changed

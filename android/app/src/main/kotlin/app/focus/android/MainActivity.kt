@@ -61,6 +61,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -290,6 +291,7 @@ fun SettingsScreen(
     var showMessages by remember { mutableStateOf(saved.showMessages) }
     var websiteBlocking by remember { mutableStateOf(saved.websiteBlocking) }
     var pickingHome by remember { mutableStateOf(false) }
+    var choosingSleepApps by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
     val appMs = remember(installed) { appUsage(context) }
@@ -430,6 +432,8 @@ fun SettingsScreen(
 
                         Section("Apps", "Covered by the lock during sleep hours.") {
                             Text(modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Button(onClick = { choosingSleepApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps") }
+                            if (choosingSleepApps) FullScreenModal("Apps covered in sleep hours", { choosingSleepApps = false }) {
                             CategoryList(
                                 mode = withDefinitions(sleep, definitions),
                                 onMode = { sleep = selectionOf(it) },
@@ -444,6 +448,7 @@ fun SettingsScreen(
                                 onDelete = { deleting = it },
                                 note = { app -> appNotes(app, modes, sleep, definitions, SLEEP_ID, extraAllowed, essential).joinToString(" · ") },
                             )
+                            }
                         }
                     },
                     onStart = onStartMode,
@@ -543,13 +548,19 @@ fun SettingsScreen(
         val candidates = remember(installed, blocked) {
             apps.filter { it.first !in blocked && it.first !in shortcuts && installed.any { app -> app.packageName == it.first } }
         }
-        HomeAppsDialog(candidates, homeApps, homeNames, { homeApps = it }, { homeNames = it }) { pickingHome = false }
+        val candidateApps = installed.filter { app -> candidates.any { it.first == app.packageName } }
+        HomeAppsDialog(
+            candidateApps, labels, definitions, { definitions = it }, appMs, expanded, { expanded = it },
+            { creatingCategory = true }, { deleting = it }, homeApps, homeNames, { homeApps = it }, { homeNames = it },
+        ) { pickingHome = false }
     }
     if (pickingAllowed) {
-        AllowedAppsModal(
+        ListPickerModal(
+            "Always allowed apps", "These apps are never covered by the lock and never blocked by any mode.", "allowed",
             installed, labels, definitions, { definitions = it }, appMs, expanded, { expanded = it },
             { creatingCategory = true }, { deleting = it }, extraAllowed, { extraAllowed = it },
-        ) { pickingAllowed = false }
+            onDone = { pickingAllowed = false },
+        )
     }
 }
 
@@ -584,7 +595,15 @@ private fun TimeField(label: String, value: String, onPick: (String) -> Unit, mo
 
 @Composable
 private fun HomeAppsDialog(
-    apps: List<Pair<String, String>>,
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    definitions: Entertainment,
+    onDefinitions: (Entertainment) -> Unit,
+    usage: Map<String, Long>,
+    expanded: Set<String>,
+    onExpanded: (Set<String>) -> Unit,
+    onNewCategory: () -> Unit,
+    onDeleteCategory: (AppCategory) -> Unit,
     shown: Set<String>,
     names: Map<String, String>,
     onShown: (Set<String>) -> Unit,
@@ -592,38 +611,27 @@ private fun HomeAppsDialog(
     onDone: () -> Unit,
 ) {
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
-        title = { Text("Shown on the sleep screen") },
-        text = {
-            var query by remember { mutableStateOf("") }
-            val rows = apps.map { (pkg, label) -> Triple(pkg, label, names[pkg] ?: label) }
-                .filter { it.third.contains(query.trim(), ignoreCase = true) || it.second.contains(query.trim(), ignoreCase = true) }
-                .sortedBy { it.third.lowercase() }
-            Column {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { Text("Search apps") },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
-            LazyColumn {
-                items(rows) { (pkg, label, name) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            ToggleRow(name, if (name != label) label else null, pkg in shown) { onShown(if (it) shown + pkg else shown - pkg) }
-                        }
-                        TextButton(onClick = { renaming = pkg to name }) { Text("Rename") }
+    ListPickerModal(
+        "Shown on the sleep screen", "Allowed apps ticked here are listed on the sleep screen.", "shown",
+        installed, labels, definitions, onDefinitions, usage, expanded, onExpanded, onNewCategory, onDeleteCategory, shown, onShown, onDone,
+        showMissing = false,
+    ) {
+        val listed = installed.filter { it.packageName in shown }.sortedBy { (names[it.packageName] ?: labels[it.packageName].orEmpty()).lowercase() }
+        if (listed.isNotEmpty()) {
+            Text("Names on the sleep screen", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            listed.forEach { app ->
+                val label = labels[app.packageName].orEmpty()
+                val name = names[app.packageName] ?: label
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(name, style = MaterialTheme.typography.bodyLarge)
+                        if (name != label) Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    TextButton(onClick = { renaming = app.packageName to name }) { Text("Rename") }
                 }
-                if (rows.isEmpty()) item { Text("No apps match.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            }
-        },
-    )
+        }
+    }
     renaming?.let { (pkg, current) ->
         var text by remember { mutableStateOf(current) }
         AlertDialog(
@@ -632,7 +640,7 @@ private fun HomeAppsDialog(
             text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, shape = MaterialTheme.shapes.medium) },
             confirmButton = {
                 TextButton(onClick = {
-                    val label = apps.firstOrNull { it.first == pkg }?.second
+                    val label = labels[pkg]
                     onNames(if (text.isBlank() || text.trim() == label) names - pkg else names + (pkg to text.trim()))
                     renaming = null
                 }) { Text("Save") }
@@ -643,7 +651,10 @@ private fun HomeAppsDialog(
 }
 
 @Composable
-private fun AllowedAppsModal(
+private fun ListPickerModal(
+    title: String,
+    intro: String,
+    verb: String,
     installed: List<InstalledApp>,
     labels: Map<String, String>,
     definitions: Entertainment,
@@ -656,6 +667,8 @@ private fun AllowedAppsModal(
     selected: Set<String>,
     onChange: (Set<String>) -> Unit,
     onDone: () -> Unit,
+    showMissing: Boolean = true,
+    extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     // The same category view as a mode's editor, with "ticked" meaning always allowed.
     val base = withDefinitions(Entertainment(alwaysBlocked = selected), definitions)
@@ -666,9 +679,9 @@ private fun AllowedAppsModal(
     }.toSet()
     val view = base.copy(categories = full)
     val installedNames = installed.map { it.packageName }.toSet()
-    FullScreenModal("Always allowed apps", onDone) {
+    FullScreenModal(title, onDone) {
         Text(
-            "These apps are never covered by the lock and never blocked by any mode.",
+            intro,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -684,10 +697,11 @@ private fun AllowedAppsModal(
             onExpanded = onExpanded,
             onNewCategory = onNewCategory,
             onDelete = onDeleteCategory,
-            verb = "allowed",
+            verb = verb,
         )
+        extra()
         val missing = (selected - installedNames).sorted()
-        if (missing.isNotEmpty()) {
+        if (showMissing && missing.isNotEmpty()) {
             Text("Not installed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             missing.forEach { pkg -> ToggleRow(pkg, null, true) { onChange(selected - pkg) } }
         }
@@ -726,7 +740,7 @@ internal fun CategoryList(
     )
     Text(
         if (verb == "blocked") "A category switch covers the whole category, including apps added later. Ticking apps one by one covers only those apps."
-        else "A category switch allows every app in the category as it is now. Ticking apps one by one allows only those apps.",
+        else "A category switch selects every app in the category as it is now. Ticking apps one by one selects only those apps.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -816,7 +830,7 @@ private fun CategoryGroup(
                 TriStateSwitch(state) { onCategoryBlocked(state != Tri.ON) }
             } else if (apps.isNotEmpty() || sites.isNotEmpty()) {
                 val allBlocked = blockedCount == apps.size + sites.size
-                TextButton(onClick = { onAllBlocked(apps, sites, !allBlocked) }) { Text(if (verb == "blocked") (if (allBlocked) "Unblock all" else "Block all") else (if (allBlocked) "Allow none" else "Allow all")) }
+                TextButton(onClick = { onAllBlocked(apps, sites, !allBlocked) }) { Text(if (verb == "blocked") (if (allBlocked) "Unblock all" else "Block all") else (if (allBlocked) "Select none" else "Select all")) }
             }
         }
         removing?.let { site ->
