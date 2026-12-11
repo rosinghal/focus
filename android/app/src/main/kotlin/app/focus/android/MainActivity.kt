@@ -77,6 +77,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -299,6 +301,7 @@ fun SettingsScreen(
     val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
 
     var tab by rememberSaveable { mutableStateOf(0) }
+    val tabTitles = listOf("Modes", "Setup", "Pomodoro", "Report")
     val hasSettings = tab <= 1
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
@@ -311,12 +314,24 @@ fun SettingsScreen(
             StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 1 }
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            listOf("Modes", "Setup", "Pomodoro", "Report").forEachIndexed { index, title ->
+            tabTitles.forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { if (tab == index) editingMode = null; tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
             }
         }
         Column(
-            Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.weight(1f)
+                .pointerInput(tab) {
+                    var travelled = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { travelled = 0f },
+                        onDragEnd = {
+                            if (travelled < -SWIPE_DISTANCE_PX) tab = (tab + 1).coerceAtMost(tabTitles.lastIndex)
+                            else if (travelled > SWIPE_DISTANCE_PX) tab = (tab - 1).coerceAtLeast(0)
+                        },
+                        onHorizontalDrag = { _, delta -> travelled += delta },
+                    )
+                }
+                .verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!permissionsOk && tab != 1) {
@@ -897,3 +912,5 @@ private fun UpdateSection() {
         }
     }
 }
+
+private const val SWIPE_DISTANCE_PX = 140f
