@@ -26,12 +26,16 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       exists: ${{ steps.version.outputs.exists }}
       skip: ${{ steps.version.outputs.skip }}
-      dmg: ${{ steps.version.outputs.dmg }}
+      mac: ${{ steps.version.outputs.mac }}
+      android: ${{ steps.version.outputs.android }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag || github.sha }}
+          fetch-depth: 0
       - id: version
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -39,8 +43,19 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
             [ "${{ github.event_name }}" = push ] && echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
-          # Patch releases ship the Android APK only; DMGs take minutes on a macOS runner.
-          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ "${version##*.}" = 0 ]; then echo "dmg=true" >> "$GITHUB_OUTPUT"; fi
+          # Build only what the push changed: DMGs (slow macOS runner) when the Mac app's files changed, the APK when
+          # android/ changed. A manual run builds both; so does a push whose changes can't be listed.
+          mac=true; android=true
+          if [ "${{ github.event_name }}" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            mac=false; android=false
+            echo "$files" | grep -qE '^(src/|scripts/)' && mac=true
+            # package.json changes with every version bump; only other changes in it affect the Mac build.
+            git diff -U0 "$BEFORE" "$GITHUB_SHA" -- package.json | grep -E '^[+-] ' | grep -vqE '"version"' && mac=true
+            echo "$files" | grep -qE '^android/' && android=true
+          fi
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
           true
 
   test:
@@ -62,7 +77,7 @@ jobs:
 
   android:
     needs: prep
-    if: needs.prep.outputs.skip != 'true'
+    if: needs.prep.outputs.skip != 'true' && needs.prep.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -99,6 +114,7 @@ jobs:
 
   release:
     needs: [prep, test, android]
+    if: ${{ !cancelled() && needs.prep.outputs.skip != 'true' && needs.test.result == 'success' && needs.android.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -112,7 +128,8 @@ jobs:
       - env:
           VERSION: ${{ needs.prep.outputs.version }}
           EXISTS: ${{ needs.prep.outputs.exists }}
-          DMG: ${{ needs.prep.outputs.dmg }}
+          DMG: ${{ needs.prep.outputs.mac }}
+          APK: ${{ needs.prep.outputs.android }}
         run: |
           files=()
           [ -f "dist/focus-$VERSION.apk" ] && files+=("dist/focus-$VERSION.apk")
@@ -127,8 +144,10 @@ jobs:
               echo "Download **Focus-$VERSION-arm64.dmg** for Apple silicon or **Focus-$VERSION-x64.dmg** for Intel. The app is unsigned: after the first launch, use System Settings › Privacy & Security › **Open Anyway**, or run \`xattr -dr com.apple.quarantine /Applications/Focus.app\`."
               echo
             fi
-            echo "Android: **focus-$VERSION.apk**. Installed copies update themselves from it."
-            echo
+            if [ "$APK" = true ]; then
+              echo "Android: **focus-$VERSION.apk**. Installed copies update themselves from it."
+              echo
+            fi
             echo "Full changelog: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
           } > notes.md
           prerelease=()
@@ -137,7 +156,7 @@ jobs:
 
   dmg:
     needs: [prep, release]
-    if: needs.prep.outputs.dmg == 'true'
+    if: needs.prep.outputs.mac == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.60.2] - 2026-12-11
+
+### Changed
+- Releases build only what changed: the APK when `android/` changed, the DMGs when the Mac app's files (`src/`, `scripts/`, or more than the version in `package.json`) changed, instead of DMGs only for minor versions. Release notes list only the files attached. A manual run still builds both.
+
 ## [1.60.1] - 2026-12-11
 
 ### Fixed
