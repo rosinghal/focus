@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.63.2] - 2026-12-11
+
+### Changed
+
+- Android: the Sleep editor is split into three clear boxes: **Sleep hours** (times only), **Blocked during sleep** (apps the lock covers) and **On the sleep screen** (Messages shortcut, how many apps are listed, **Choose apps for sleep screen**).
+
 ## [1.63.1] - 2026-12-11
 
 ### Changed
