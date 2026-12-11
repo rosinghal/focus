@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.63.1] - 2026-12-11
+
+### Changed
+
+- Android: the sleep-screen apps chooser moved from the Sleep hours box into the Apps box, as a **Choose apps for sleep screen** button under **Choose apps**.
+
 ## [1.63.0] - 2026-12-11
 
 ### Added

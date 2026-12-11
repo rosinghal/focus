@@ -430,12 +430,13 @@ fun SettingsScreen(
                                 TimeField("Ends", end, { end = it }, Modifier.weight(1f))
                             }
                             ToggleRow("Messages on the sleep screen", "Shortcut next to Phone and Camera", showMessages) { showMessages = it }
-                            LinkRow("Apps on the sleep screen", "Choose which allowed apps are listed") { pickingHome = true }
                         }
 
-                        Section("Apps", "Covered by the lock during sleep hours.") {
+                        Section("Apps", "Covered by the lock during sleep hours, and which allowed apps appear on the sleep screen.") {
                             Text(modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             Button(onClick = { choosingSleepApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps") }
+                            Text("${homeApps.size} allowed apps are listed on the sleep screen.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps for sleep screen") }
                             if (choosingSleepApps) FullScreenModal("Apps covered in sleep hours", { choosingSleepApps = false }) {
                             CategoryList(
                                 mode = withDefinitions(sleep, definitions),
