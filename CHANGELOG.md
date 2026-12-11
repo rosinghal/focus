@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.59.0] - 2026-12-11
+
+### Changed
+- Android: browsers always open in modes. A mode no longer lists or blocks browser apps (control browsing with websites instead); sleep hours still cover them.
+- Android: adding a website is one step. Type the site, pick its category from the menu next to Add, and it is added and ticked in that mode.
+
 ## [1.58.0] - 2026-12-11
 
 ### Added

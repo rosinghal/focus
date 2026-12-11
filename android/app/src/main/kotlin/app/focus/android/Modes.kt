@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
@@ -362,7 +365,9 @@ private fun ModeEditor(
     onBack: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var pendingSite by remember { mutableStateOf<String?>(null) }
+    var siteChoice by remember { mutableStateOf<AppCategory?>(null) }
+    var pickingCategory by remember { mutableStateOf(false) }
+    val browsers = remember(installed) { browserPackages(LocalContext.current) }
     var siteInput by remember { mutableStateOf("") }
     var siteError by remember { mutableStateOf("") }
     val nameError = modeNameError(modes, mode.name, mode.id)
@@ -383,19 +388,20 @@ private fun ModeEditor(
     }
     Section(
         "Apps",
-        if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs."
-        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.",
+        (if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs."
+        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.") + " Browsers always open: control them with websites below.",
     ) {
         Text(modeSummary(mode.kind, blockingNow, modeSites(mode, definitions).size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         if (blockingNow == 0 && modeSites(mode, definitions).isEmpty()) {
             Text("Nothing is ticked yet, so this mode does nothing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
         CategoryList(
+            hidden = setOf(AppCategory.BROWSERS),
             mode = withDefinitions(mode.selection, definitions),
             onMode = { onMode(mode.copy(selection = selectionOf(it))) },
             defs = definitions,
             onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
-            installed = installed,
+            installed = installed.filter { it.packageName !in browsers },
             labels = labels,
             usage = usage,
             expanded = expanded,
@@ -409,56 +415,43 @@ private fun ModeEditor(
             onSiteRemove = onRemoveSite,
         )
     }
-    Section("Websites", "Add a site, then file it under a category. It sits in that category above, follows its switch in every mode, and the website list is shared by all modes. Subdomains are included.") {
+    Section("Websites", "Add a site and pick its category. It sits in that category above, follows its switch in every mode, and the website list is shared by all modes. Subdomains are included.") {
+        val options = categoriesOf(withDefinitions(mode.selection, definitions)).filter { it != AppCategory.BROWSERS }
+        OutlinedTextField(
+            value = siteInput,
+            onValueChange = { siteInput = it; siteError = "" },
+            label = { Text("youtube.com") },
+            singleLine = true,
+            isError = siteError.isNotEmpty(),
+            supportingText = siteError.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = siteInput,
-                onValueChange = { siteInput = it; siteError = "" },
-                label = { Text("youtube.com") },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.weight(1f),
-            )
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { pickingCategory = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                    Text("Category: ${siteChoice?.label ?: "none"}  ▾", maxLines = 1)
+                }
+                DropdownMenu(expanded = pickingCategory, onDismissRequest = { pickingCategory = false }) {
+                    (options + null).forEach { option ->
+                        DropdownMenuItem(text = { Text(option?.label ?: "No category") }, onClick = { siteChoice = option; pickingCategory = false })
+                    }
+                }
+            }
             Button(onClick = {
                 val site = normalizeSite(siteInput)
                 if (site == null) siteError = "Enter a site like youtube.com"
                 else {
-                    pendingSite = site
-                    siteInput = ""
-                }
-            }, shape = MaterialTheme.shapes.medium) { Text("Add") }
-        }
-        if (siteError.isNotEmpty()) Text(siteError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-    }
-    pendingSite?.let { site ->
-        val options = categoriesOf(withDefinitions(mode.selection, definitions))
-        var choice by remember(site) { mutableStateOf(siteCategoryOf(site, definitions)) }
-        AlertDialog(
-            onDismissRequest = { pendingSite = null },
-            title = { Text("Category for $site") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    (options + null).forEach { option ->
-                        Row(Modifier.fillMaxWidth().clickable { choice = option }, verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = choice == option, onClick = { choice = option })
-                            Text(option?.label ?: "No category", style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDefinitions(assignSiteCategory(definitions, site, choice))
-                    val covered = choice?.let { it in mode.selection.categories } == true
+                    onDefinitions(assignSiteCategory(definitions, site, siteChoice))
+                    val covered = siteChoice?.let { it in mode.selection.categories } == true
                     onMode(mode.copy(selection = mode.selection.copy(
                         sites = if (covered) mode.selection.sites else mode.selection.sites + site,
                         neverSites = mode.selection.neverSites - site,
                     )))
-                    pendingSite = null
-                }) { Text("Add") }
-            },
-            dismissButton = { TextButton(onClick = { pendingSite = null }) { Text("Cancel") } },
-        )
+                    siteInput = ""
+                }
+            }, shape = MaterialTheme.shapes.medium) { Text("Add") }
+        }
     }
     TextButton(onClick = onDelete) { Text("Delete ${mode.name.ifBlank { "mode" }}", color = MaterialTheme.colorScheme.error) }
 }

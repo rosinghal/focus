@@ -308,6 +308,7 @@ fun SettingsScreen(
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
+    val browsers = remember(installed) { browserPackages(context) }
     val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
 
     LaunchedEffect(form, setupDone, authOk) {
@@ -397,7 +398,7 @@ fun SettingsScreen(
                     installed = installed,
                     labels = labels,
                     usage = appMs,
-                    never = essential + extraAllowed,
+                    never = essential + extraAllowed + browsers,
                     sleep = sleep,
                     essential = essential,
                     extraAllowed = extraAllowed,
@@ -687,6 +688,7 @@ internal fun CategoryList(
     siteNote: (String) -> String = { "" },
     onSiteAssign: (String, AppCategory?) -> Unit = { _, _ -> },
     onSiteRemove: (String) -> Unit = {},
+    hidden: Set<AppCategory> = emptySet(),
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(
@@ -704,7 +706,7 @@ internal fun CategoryList(
     )
     TextButton(onClick = onNewCategory) { Text("+ New category") }
     val searching = query.isNotBlank()
-    val options = categoriesOf(mode)
+    val options = categoriesOf(mode).filter { it !in hidden }
     (options + null).forEach { category ->
         val inGroup = installed
             .filter { categoryOf(it, mode) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }

@@ -71,6 +71,7 @@ class EnforcementService : Service() {
     private var sleepBlocked: Set<String> = emptySet()
     private var exempt: Set<String> = emptySet()
     private var neverCover: Set<String> = emptySet()
+    private var browsers: Set<String> = emptySet()
     private var cachedAt = 0L
     private var current: String? = null
     private var visible: Set<String> = emptySet()
@@ -146,6 +147,7 @@ class EnforcementService : Service() {
         if (sites && vpnPermitted(this)) {
             if (!FocusVpnService.running || FocusVpnService.browsersChanged(this)) FocusVpnService.start(this)
         } else if (FocusVpnService.running) FocusVpnService.stop(this)
+        browsers = browserPackages(this)
         neverCover = allowed + setOfNotNull(launcher, "$packageName/ui")
         exempt = neverCover + if (sites && FocusVpnService.running) browserPackages(this) else emptySet()
     }
@@ -204,7 +206,7 @@ class EnforcementService : Service() {
         val key = "${active?.id}|$cachedAt"
         if (key != planKey) {
             planKey = key
-            plan = buildPlan(apps, config.modes, config.definitions, active, neverCover, exempt)
+            plan = buildPlan(apps, config.modes, config.definitions, active, neverCover + browsers, exempt + browsers)
         }
         trackForeground(now)
         val latest = current ?: return
