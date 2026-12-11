@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.55.3] - 2026-12-11
+
+### Fixed
+
+- Android: website blocking left browsers without working DNS (pages wouldn't load while the VPN ran). Focus looked
+  up the real network to forward lookups without the `ACCESS_NETWORK_STATE` permission, so every query failed.
+  The permission is now declared.
+
 ## [1.55.2] - 2026-12-11
 
 ### Fixed
