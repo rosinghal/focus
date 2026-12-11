@@ -3,6 +3,11 @@ package app.focus.android
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
@@ -367,6 +372,7 @@ private fun ModeEditor(
 ) {
     var siteChoice by remember { mutableStateOf<AppCategory?>(null) }
     var pickingCategory by remember { mutableStateOf(false) }
+    var choosingApps by remember { mutableStateOf(false) }
     val editorContext = LocalContext.current
     val browsers = remember(installed) { browserPackages(editorContext) }
     var siteInput by remember { mutableStateOf("") }
@@ -396,27 +402,32 @@ private fun ModeEditor(
         if (blockingNow == 0 && modeSites(mode, definitions).isEmpty()) {
             Text("Nothing is ticked yet, so this mode does nothing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
-        CategoryList(
-            hidden = setOf(AppCategory.BROWSERS),
-            mode = withDefinitions(mode.selection, definitions),
-            onMode = { onMode(mode.copy(selection = selectionOf(it))) },
-            defs = definitions,
-            onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
-            installed = installed.filter { it.packageName !in browsers && it.packageName !in extraAllowed },
-            labels = labels,
-            usage = usage,
-            expanded = expanded,
-            onExpanded = onExpanded,
-            onNewCategory = onNewCategory,
-            onDelete = onDeleteCategory,
-            note = { app -> appNotes(app, modes, sleep, definitions, mode.id, extraAllowed, essential).joinToString(" · ") },
-            sites = definitions.knownSites.sorted(),
-            siteNote = { site -> siteNotes(site, modes, definitions, mode.id).joinToString(" · ") },
-            onSiteAssign = { site, to -> onDefinitions(assignSiteCategory(definitions, site, to)) },
-            onSiteRemove = onRemoveSite,
-        )
+        Button(onClick = { choosingApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps and websites") }
+        if (choosingApps) {
+            FullScreenModal("Apps and websites in ${mode.name.ifBlank { "this mode" }}", { choosingApps = false }) {
+            CategoryList(
+                hidden = setOf(AppCategory.BROWSERS),
+                mode = withDefinitions(mode.selection, definitions),
+                onMode = { onMode(mode.copy(selection = selectionOf(it))) },
+                defs = definitions,
+                onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
+                installed = installed.filter { it.packageName !in browsers && it.packageName !in extraAllowed },
+                labels = labels,
+                usage = usage,
+                expanded = expanded,
+                onExpanded = onExpanded,
+                onNewCategory = onNewCategory,
+                onDelete = onDeleteCategory,
+                note = { app -> appNotes(app, modes, sleep, definitions, mode.id, extraAllowed, essential).joinToString(" · ") },
+                sites = definitions.knownSites.sorted(),
+                siteNote = { site -> siteNotes(site, modes, definitions, mode.id).joinToString(" · ") },
+                onSiteAssign = { site, to -> onDefinitions(assignSiteCategory(definitions, site, to)) },
+                onSiteRemove = onRemoveSite,
+            )
+            }
+        }
     }
-    Section("Websites", "Add a site and pick its category. It sits in that category above, follows its switch in every mode, and the website list is shared by all modes. Subdomains are included.") {
+    Section("Websites", "Add a site and pick its category. It sits in that category in Choose apps and websites, follows its switch in every mode, and the website list is shared by all modes. Subdomains are included.") {
         val options = categoriesOf(withDefinitions(mode.selection, definitions)).filter { it != AppCategory.BROWSERS }
         OutlinedTextField(
             value = siteInput,
@@ -534,5 +545,25 @@ private fun DoneRow(title: String, detail: String, done: Boolean, doneText: Stri
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         StatusPill(if (done) doneText else todoText, done)
+    }
+}
+
+/** A full-screen modal for long pickers; content scrolls and Done closes it. */
+@Composable
+internal fun FullScreenModal(title: String, onDone: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDone, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDone) { Text("Done") }
+                }
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content,
+                )
+            }
+        }
     }
 }

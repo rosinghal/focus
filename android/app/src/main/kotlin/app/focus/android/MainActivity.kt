@@ -545,7 +545,9 @@ fun SettingsScreen(
         }
         HomeAppsDialog(candidates, homeApps, homeNames, { homeApps = it }, { homeNames = it }) { pickingHome = false }
     }
-    if (pickingAllowed) AppPicker("Always allowed apps", apps, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
+    if (pickingAllowed) {
+        AllowedAppsModal(installed, labels, definitions, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
+    }
 }
 
 @Composable
@@ -638,37 +640,56 @@ private fun HomeAppsDialog(
 }
 
 @Composable
-private fun AppPicker(title: String, apps: List<Pair<String, String>>, selected: Set<String>, onChange: (Set<String>) -> Unit, onDone: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDone,
-        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
-        title = { Text(title) },
-        text = {
-            var query by remember { mutableStateOf("") }
-            val missing = (selected - apps.map { it.first }.toSet()).map { it to "$it (not installed)" }
-            val shown = (apps + missing).filter { it.second.contains(query.trim(), ignoreCase = true) }
-            Column {
-                if (apps.size > 6) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text("Search apps") },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    )
-                }
-                LazyColumn {
-                    items(shown) { (pkg, label) ->
-                        ToggleRow(label, null, pkg in selected) { onChange(if (it) selected + pkg else selected - pkg) }
+private fun AllowedAppsModal(
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    definitions: Entertainment,
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit,
+    onDone: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    FullScreenModal("Always allowed apps", onDone) {
+        Text(
+            "These apps are never covered by the lock and never blocked by any mode. They are grouped by category.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search apps") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val matching = installed.filter { labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
+        val missing = (selected - installed.map { it.packageName }.toSet()).filter { it.contains(query.trim(), ignoreCase = true) }
+        (categoriesOf(definitions) + null).forEach { category ->
+            val group = matching
+                .filter { categoryOf(it, definitions) == category }
+                .sortedBy { labels[it.packageName].orEmpty().lowercase() }
+            if (group.isNotEmpty()) {
+                Text(
+                    "${category?.label ?: "No category"} · ${group.count { it.packageName in selected }} of ${group.size} allowed",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                group.forEach { app ->
+                    ToggleRow(labels[app.packageName].orEmpty(), null, app.packageName in selected) {
+                        onChange(if (it) selected + app.packageName else selected - app.packageName)
                     }
-                    if (shown.isEmpty()) item { Text("No apps match.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
-        },
-    )
+        }
+        if (missing.isNotEmpty()) {
+            Text("Not installed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            missing.forEach { pkg -> ToggleRow(pkg, null, true) { onChange(selected - pkg) } }
+        }
+        if (matching.isEmpty() && missing.isEmpty()) Text("No apps match.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
-
 
 @Composable
 internal fun CategoryList(

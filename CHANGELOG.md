@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.61.0] - 2026-12-11
+
+### Changed
+- Android: a mode's apps and websites are chosen in a full-screen modal (**Choose apps and websites**) instead of a long list in the editor.
+- Android: Always allowed apps are picked in the same kind of modal, grouped by category with a count per group.
+
 ## [1.60.4] - 2026-12-11
 
 ### Changed
