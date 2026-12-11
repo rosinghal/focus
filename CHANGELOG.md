@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.60.2] - 2026-12-11
+
+### Fixed
+- WhatsApp could not connect (error 405): Baileys' built-in WhatsApp Web version was out of date. Focus now fetches the current version at connect time and falls back to the built-in one.
+
 ## [1.60.1] - 2026-12-11
 
 ### Fixed

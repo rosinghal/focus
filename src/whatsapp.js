@@ -14,6 +14,15 @@ const silentLogger = {
 
 const jidFor = (number) => `${number.replace(/\D/g, '')}@s.whatsapp.net`;
 
+const latestVersion = async (fetchLatest) => {
+  try {
+    const { version } = await fetchLatest();
+    return Array.isArray(version) && version.length === 3 ? version : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const hasSession = (authDir) => {
   try {
     return Boolean(JSON.parse(fs.readFileSync(`${authDir}/creds.json`, 'utf8')).me);
@@ -51,9 +60,11 @@ const createClient = ({ authDir, onStatus, onQr }) => {
     if (!hasSession(authDir)) fs.rmSync(authDir, { recursive: true, force: true });
     const baileys = await import('baileys');
     const { state, saveCreds } = await baileys.useMultiFileAuthState(authDir);
+    const version = await latestVersion(baileys.fetchLatestWaWebVersion);
     socket?.end(undefined);
     socket = baileys.makeWASocket({
       auth: state,
+      ...(version && { version }),
       logger: silentLogger,
       browser: baileys.Browsers.macOS('Focus'),
       markOnlineOnConnect: false,
@@ -113,4 +124,4 @@ const createClient = ({ authDir, onStatus, onQr }) => {
   return Object.assign(client, { connect, sendText, logout });
 };
 
-module.exports = { hasSession, createClient };
+module.exports = { latestVersion, hasSession, createClient };
