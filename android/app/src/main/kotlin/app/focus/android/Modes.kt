@@ -390,7 +390,7 @@ private fun ModeEditor(
     Section(
         "Apps",
         (if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs."
-        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.") + " Browsers always open: control them with websites below.",
+        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.") + " Browsers always open: control them with websites below. Apps in Always allowed are never blocked, so they are not listed here.",
     ) {
         Text(modeSummary(mode.kind, blockingNow, modeSites(mode, definitions).size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         if (blockingNow == 0 && modeSites(mode, definitions).isEmpty()) {
@@ -402,7 +402,7 @@ private fun ModeEditor(
             onMode = { onMode(mode.copy(selection = selectionOf(it))) },
             defs = definitions,
             onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
-            installed = installed.filter { it.packageName !in browsers },
+            installed = installed.filter { it.packageName !in browsers && it.packageName !in extraAllowed },
             labels = labels,
             usage = usage,
             expanded = expanded,

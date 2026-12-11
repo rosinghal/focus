@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.60.4] - 2026-12-11
+
+### Changed
+- Android: apps in Always allowed are hidden from every mode's editor, since no mode can block them.
+
 ## [1.60.3] - 2026-12-11
 
 ### Changed
