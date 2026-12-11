@@ -61,6 +61,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import app.focus.core.removeSite
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -339,12 +342,12 @@ fun SettingsScreen(
     }
 
     var tab by rememberSaveable { mutableStateOf(0) }
-    val tabTitles = listOf("Modes", "Setup", "Pomodoro", "Report")
+    val tabTitles = listOf("Modes", "Categories", "Setup", "Pomodoro", "Report")
     LaunchedEffect(TabRequest.tab) {
         if (TabRequest.tab in tabTitles.indices) tab = TabRequest.tab
         TabRequest.tab = -1
     }
-    val hasSettings = tab <= 1
+    val hasSettings = tab <= 2
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
@@ -353,7 +356,7 @@ fun SettingsScreen(
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             val active = permissionsOk && saved.setupDone
-            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 1 }
+            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 2 }
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
             tabTitles.forEachIndexed { index, title ->
@@ -456,7 +459,22 @@ fun SettingsScreen(
                 )
 
                 }
-                1 -> {
+                1 -> CategoriesTab(
+                    definitions = definitions,
+                    onDefinitions = { definitions = it },
+                    installed = installed,
+                    labels = labels,
+                    usage = appMs,
+                    expanded = expanded,
+                    onExpanded = { expanded = it },
+                    onNewCategory = { creatingCategory = true },
+                    onDeleteCategory = { deleting = it },
+                    onRemoveSite = { site ->
+                        definitions = removeSite(definitions, site)
+                        modes = modes.map { it.copy(selection = it.selection.copy(sites = it.selection.sites - site, neverSites = it.selection.neverSites - site)) }
+                    },
+                )
+                2 -> {
                 SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
                 UpdateSection()
                 Section("Troubleshooting") {
@@ -467,7 +485,7 @@ fun SettingsScreen(
                 }
 
                 }
-                2 -> PomodoroTab()
+                3 -> PomodoroTab()
                 else -> {
                 ReportCard(saved.schedule, appMs, labels)
 
@@ -728,6 +746,7 @@ internal fun CategoryList(
     onSiteRemove: (String) -> Unit = {},
     hidden: Set<AppCategory> = emptySet(),
     verb: String = "blocked",
+    manage: Boolean = false,
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(
@@ -739,12 +758,13 @@ internal fun CategoryList(
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        if (verb == "blocked") "A category switch covers the whole category, including apps added later. Ticking apps one by one covers only those apps."
+        if (manage) "Sort apps and websites into categories here. Modes then pick a whole category or single apps, and follow whatever you set up in this tab."
+        else if (verb == "blocked") "A category switch covers the whole category, including apps added later. Ticking apps one by one covers only those apps."
         else "A category switch selects every app in the category as it is now. Ticking apps one by one selects only those apps.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    TextButton(onClick = onNewCategory) { Text("+ New category") }
+    if (manage) TextButton(onClick = onNewCategory) { Text("+ New category") }
     val searching = query.isNotBlank()
     val options = categoriesOf(mode).filter { it !in hidden }
     (options + null).forEach { category ->
@@ -752,7 +772,7 @@ internal fun CategoryList(
             .filter { categoryOf(it, mode) == category && labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
             .sortedWith(compareByDescending<InstalledApp> { usage[it.packageName] ?: 0L }.thenBy { labels[it.packageName].orEmpty().lowercase() })
         val siteGroup = sites.filter { siteCategoryOf(it, mode) == category && it.contains(query.trim(), ignoreCase = true) }
-        val visible = if (searching) inGroup.isNotEmpty() || siteGroup.isNotEmpty() else if (category == null) inGroup.isNotEmpty() || siteGroup.isNotEmpty()
+        val visible = if (searching) inGroup.isNotEmpty() || siteGroup.isNotEmpty() else if (manage && category != null) true else if (category == null) inGroup.isNotEmpty() || siteGroup.isNotEmpty()
         else category.entertainment || inGroup.isNotEmpty() || siteGroup.isNotEmpty() || category in mode.categories
         if (visible) {
             val key = category?.id ?: "none"
@@ -775,9 +795,10 @@ internal fun CategoryList(
                 onCategoryBlocked = { on -> category?.let { onMode(setCategoryBlocked(mode, it, on, installed, sites)) } },
                 onAppsBlocked = { list, on -> onMode(setAppsBlocked(mode, list, on)) },
                 options = options,
-                onDelete = category?.let { { onDelete(it) } },
+                onDelete = category?.takeIf { manage }?.let { { onDelete(it) } },
                 note = note,
                 verb = verb,
+                manage = manage,
                 onAssign = { pkg, to -> onDefs(defs.copy(categoryOverrides = assignCategory(defs.categoryOverrides, listOf(pkg), to))) },
             )
         }
@@ -808,6 +829,7 @@ private fun CategoryGroup(
     onAssign: (String, AppCategory?) -> Unit,
     note: (InstalledApp) -> String,
     verb: String = "blocked",
+    manage: Boolean = false,
 ) {
     val blockedCount = apps.count { isAppBlocked(it, entertainment) } + sites.count { isSiteBlocked(it, entertainment) }
     val usageMs = apps.sumOf { usage[it.packageName] ?: 0L }
@@ -821,11 +843,12 @@ private fun CategoryGroup(
             Column(Modifier.weight(1f)) {
                 Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${apps.size} apps" + (if (sites.isEmpty()) "" else " · ${sites.size} sites") + " · $blockedCount $verb" +
-                        (if (category != null && category in entertainment.categories) " · includes new ones" else "") +
+                    "${apps.size} apps" + (if (sites.isEmpty()) "" else " · ${sites.size} sites") + (if (manage) "" else " · $blockedCount $verb") +
+                        (if (!manage && category != null && category in entertainment.categories) " · includes new ones" else "") +
                         usageMs.takeIf { it >= 60_000 }?.let { " · ${usageLabel(it)}" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (category != null) {
+            if (manage) {
+            } else if (category != null) {
                 val state = categoryState(category, installed, entertainment, allSites)
                 TriStateSwitch(state) { onCategoryBlocked(state != Tri.ON) }
             } else if (apps.isNotEmpty() || sites.isNotEmpty()) {
@@ -853,6 +876,7 @@ private fun CategoryGroup(
                     options = options,
                     onAssign = { onAssign(app.packageName, it) },
                     note = note(app),
+                    manage = manage,
                 )
             }
             sites.forEach { site ->
@@ -865,6 +889,7 @@ private fun CategoryGroup(
                     onAssign = { onSiteAssign(site, it) },
                     onRemove = { removing = site },
                     note = siteNote(site),
+                    manage = manage,
                 )
             }
             if (apps.isEmpty() && sites.isEmpty()) {
@@ -902,15 +927,18 @@ private fun SiteRow(
     onAssign: (AppCategory?) -> Unit,
     onRemove: () -> Unit,
     note: String,
+    manage: Boolean,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = blocked, onCheckedChange = onBlocked)
+        if (!manage) Checkbox(checked = blocked, onCheckedChange = onBlocked) else Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(site, style = MaterialTheme.typography.bodyLarge)
             Text(if (note.isEmpty()) "Website" else "Website · $note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
-        CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)
-        TextButton(onClick = onRemove) { Text("✕", color = MaterialTheme.colorScheme.error) }
+        if (manage) {
+            CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)
+            TextButton(onClick = onRemove) { Text("✕", color = MaterialTheme.colorScheme.error) }
+        }
     }
 }
 
@@ -924,15 +952,16 @@ private fun AppCategoryRow(
     options: List<AppCategory>,
     onAssign: (AppCategory?) -> Unit,
     note: String,
+    manage: Boolean,
 ) {
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = blocked, onCheckedChange = onBlocked)
+        if (!manage) Checkbox(checked = blocked, onCheckedChange = onBlocked) else Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             if (usageMs >= 60_000) Text("${usageLabel(usageMs)} in 24h", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)
+        if (manage) CategoryMenu(if (category == null) "Assign" else "Move", options, filled = false, onChoose = onAssign)
     }
 }
 
@@ -986,7 +1015,7 @@ private fun UpdateSection() {
 private const val SWIPE_DISTANCE_PX = 140f
 
 const val EXTRA_TAB = "tab"
-const val POMODORO_TAB = 2
+const val POMODORO_TAB = 3
 
 /** The tab another part of the app (the morning prompt) wants shown next. */
 object TabRequest {

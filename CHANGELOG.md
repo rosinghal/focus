@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.63.0] - 2026-12-11
+
+### Added
+- Android: a **Categories** tab. It is where you add websites with their category, move apps and websites between categories, remove websites and create or delete categories. It doesn't depend on any mode.
+
+### Changed
+- Android: modes (and the Sleep, Always allowed and sleep-screen pickers) only choose apps or whole categories. They no longer move apps, add or remove websites, or create and delete categories.
+
 ## [1.62.1] - 2026-12-11
 
 ### Changed

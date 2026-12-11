@@ -372,13 +372,9 @@ private fun ModeEditor(
     onBack: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var siteChoice by remember { mutableStateOf<AppCategory?>(null) }
-    var pickingCategory by remember { mutableStateOf(false) }
     var choosingApps by remember { mutableStateOf(false) }
     val editorContext = LocalContext.current
     val browsers = remember(installed) { browserPackages(editorContext) }
-    var siteInput by remember { mutableStateOf("") }
-    var siteError by remember { mutableStateOf("") }
     val nameError = modeNameError(modes, mode.name, mode.id)
     val blockingNow = modePackages(installed, mode, definitions, never).size
     TextButton(onClick = onBack) { Text("← All modes") }
@@ -409,54 +405,16 @@ private fun ModeEditor(
     Section(
         "Apps and websites",
         (if (mode.kind == ModeKind.BLOCK) "Blocked while ${mode.name.ifBlank { "it" }} runs."
-        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.") + " Browsers always open: control them with websites. Apps in Always allowed are never blocked, so they are not listed here.",
+        else "Ticked apps ask how long you want before they open. While it runs, nothing else does.") + " Browsers always open: control them through website categories. Apps in Always allowed are never blocked, so they are not listed here.",
     ) {
         Text(modeSummary(mode.kind, blockingNow, modeSites(mode, definitions).size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         if (blockingNow == 0 && modeSites(mode, definitions).isEmpty()) {
             Text("Nothing is ticked yet, so this mode does nothing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
-        Button(onClick = { choosingApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps and websites") }
+        Button(onClick = { choosingApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps and categories") }
         if (choosingApps) {
-            FullScreenModal("Apps and websites in ${mode.name.ifBlank { "this mode" }}", { choosingApps = false }) {
-                Section("Websites", "Add a site and pick its category. It sits in that category below, follows its switch in every mode, and the website list is shared by all modes. Subdomains are included.") {
-                    val options = categoriesOf(withDefinitions(mode.selection, definitions)).filter { it != AppCategory.BROWSERS }
-                    OutlinedTextField(
-                        value = siteInput,
-                        onValueChange = { siteInput = it; siteError = "" },
-                        label = { Text("youtube.com") },
-                        singleLine = true,
-                        isError = siteError.isNotEmpty(),
-                        supportingText = siteError.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) {
-                            OutlinedButton(onClick = { pickingCategory = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                                Text("Category: ${siteChoice?.label ?: "none"}  ▾", maxLines = 1)
-                            }
-                            DropdownMenu(expanded = pickingCategory, onDismissRequest = { pickingCategory = false }) {
-                                (options + null).forEach { option ->
-                                    DropdownMenuItem(text = { Text(option?.label ?: "No category") }, onClick = { siteChoice = option; pickingCategory = false })
-                                }
-                            }
-                        }
-                        Button(onClick = {
-                            val site = normalizeSite(siteInput)
-                            if (site == null) siteError = "Enter a site like youtube.com"
-                            else {
-                                onDefinitions(assignSiteCategory(definitions, site, siteChoice))
-                                val covered = siteChoice?.let { it in mode.selection.categories } == true
-                                onMode(mode.copy(selection = mode.selection.copy(
-                                    sites = if (covered) mode.selection.sites else mode.selection.sites + site,
-                                    neverSites = mode.selection.neverSites - site,
-                                )))
-                                siteInput = ""
-                            }
-                        }, shape = MaterialTheme.shapes.medium) { Text("Add") }
-                    }
-                }
-            CategoryList(
+            FullScreenModal("Apps and categories in ${mode.name.ifBlank { "this mode" }}", { choosingApps = false }) {
+                CategoryList(
                 hidden = setOf(AppCategory.BROWSERS),
                 mode = withDefinitions(mode.selection, definitions),
                 onMode = { onMode(mode.copy(selection = selectionOf(it))) },
@@ -578,5 +536,76 @@ internal fun FullScreenModal(title: String, onDone: () -> Unit, content: @Compos
                 )
             }
         }
+    }
+}
+
+@Composable
+fun CategoriesTab(
+    definitions: Entertainment,
+    onDefinitions: (Entertainment) -> Unit,
+    installed: List<InstalledApp>,
+    labels: Map<String, String>,
+    usage: Map<String, Long>,
+    expanded: Set<String>,
+    onExpanded: (Set<String>) -> Unit,
+    onNewCategory: () -> Unit,
+    onDeleteCategory: (AppCategory) -> Unit,
+    onRemoveSite: (String) -> Unit,
+) {
+    var siteInput by remember { mutableStateOf("") }
+    var siteError by remember { mutableStateOf("") }
+    var siteChoice by remember { mutableStateOf<AppCategory?>(null) }
+    var pickingCategory by remember { mutableStateOf(false) }
+    val view = withDefinitions(Entertainment(), definitions)
+    Section("Websites", "Add a site and pick its category. Every mode that covers that category covers the site, subdomains included.") {
+        OutlinedTextField(
+            value = siteInput,
+            onValueChange = { siteInput = it; siteError = "" },
+            label = { Text("youtube.com") },
+            singleLine = true,
+            isError = siteError.isNotEmpty(),
+            supportingText = siteError.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { pickingCategory = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                    Text("Category: ${siteChoice?.label ?: "none"}  ▾", maxLines = 1)
+                }
+                DropdownMenu(expanded = pickingCategory, onDismissRequest = { pickingCategory = false }) {
+                    (categoriesOf(view).filter { it != AppCategory.BROWSERS } + null).forEach { option ->
+                        DropdownMenuItem(text = { Text(option?.label ?: "No category") }, onClick = { siteChoice = option; pickingCategory = false })
+                    }
+                }
+            }
+            Button(onClick = {
+                val site = normalizeSite(siteInput)
+                if (site == null) siteError = "Enter a site like youtube.com"
+                else {
+                    onDefinitions(assignSiteCategory(definitions, site, siteChoice))
+                    siteInput = ""
+                }
+            }, shape = MaterialTheme.shapes.medium) { Text("Add") }
+        }
+    }
+    Section("Categories", "Move apps and websites between categories, or make your own.") {
+        CategoryList(
+            mode = view,
+            onMode = {},
+            defs = definitions,
+            onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
+            installed = installed,
+            labels = labels,
+            usage = usage,
+            expanded = expanded,
+            onExpanded = onExpanded,
+            onNewCategory = onNewCategory,
+            onDelete = onDeleteCategory,
+            sites = definitions.knownSites.sorted(),
+            onSiteAssign = { site, to -> onDefinitions(assignSiteCategory(definitions, site, to)) },
+            onSiteRemove = onRemoveSite,
+            manage = true,
+        )
     }
 }
