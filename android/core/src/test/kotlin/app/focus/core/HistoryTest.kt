@@ -115,7 +115,8 @@ class HistoryTest {
     @Test
     fun `a break follows the last session, also when it ended early`() {
         val minute = 60_000L
-        val gate = setOf(DEFAULT_MODE_ID)
+        val entertainment = Mode(DEFAULT_MODE_ID, "Entertainment")
+        val gate = listOf(entertainment)
         assertEquals(0L, breakUntilMs(emptyList(), gate))
         assertEquals(0L, breakUntilMs(listOf(HistoryEvent(EventKind.UNLOCK, 0, 10 * minute)), gate))
         val sessions = listOf(
@@ -125,6 +126,8 @@ class HistoryTest {
         assertEquals(55 * minute, breakUntilMs(sessions, gate))
         val withWork = sessions + HistoryEvent(EventKind.SESSION, 60 * minute, 90 * minute, "work")
         assertEquals(55 * minute, breakUntilMs(withWork, gate))
-        assertEquals(95 * minute, breakUntilMs(withWork, gate + "work"))
+        assertEquals(95 * minute, breakUntilMs(withWork, gate + Mode("work", "Work")))
+        assertEquals(80 * minute, breakUntilMs(sessions, listOf(entertainment.copy(breakMinutes = 30))))
+        assertEquals(55 * minute, breakUntilMs(sessions, listOf(entertainment.copy(breakMinutes = 1))))
     }
 }

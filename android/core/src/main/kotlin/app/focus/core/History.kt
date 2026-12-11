@@ -17,7 +17,6 @@ data class ModeDay(val sessions: Int, val ms: Long)
 data class Today(val sessions: Int, val sessionMs: Long, val unlockedMs: Long, val byMode: Map<String, ModeDay> = emptyMap())
 
 const val HISTORY_DAYS = 90
-const val SESSION_BREAK_MS = 5 * 60_000L
 const val WIND_DOWN_LEAD_MINUTES = 30
 
 fun addEvent(events: List<HistoryEvent>, event: HistoryEvent, nowMs: Long): List<HistoryEvent> =
@@ -103,5 +102,8 @@ fun decodeEvent(text: String): HistoryEvent? {
     return HistoryEvent(kind, start, end, parts.getOrNull(3).orEmpty())
 }
 
-fun breakUntilMs(events: List<HistoryEvent>, breakModes: Set<String>): Long =
-    events.filter { it.kind == EventKind.SESSION && it.modeId() in breakModes }.maxOfOrNull { it.endMs }?.plus(SESSION_BREAK_MS) ?: 0L
+/** When the break ends: the latest session of a gated mode plus that mode's own break length. */
+fun breakUntilMs(events: List<HistoryEvent>, breakModes: List<Mode>): Long =
+    events.filter { it.kind == EventKind.SESSION }
+        .mapNotNull { event -> breakModes.firstOrNull { it.id == event.modeId() }?.let { event.endMs + it.breakMs } }
+        .maxOrNull() ?: 0L

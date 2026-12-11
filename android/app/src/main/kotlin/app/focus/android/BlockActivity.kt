@@ -55,7 +55,7 @@ class BlockActivity : ComponentActivity() {
         val sessionMode = activeMode(config.modes, loadSessionMode(this), System.currentTimeMillis(), loadSessionUntil(this))
         val offered = intent.getStringExtra(EXTRA_MODE)?.let { id -> config.modes.firstOrNull { it.id == id } }
             ?: config.modes.firstOrNull { it.kind == ModeKind.ALLOW_ONLY }
-        val gateIds = config.modes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+        val gateIds = config.modes.filter { it.kind == ModeKind.ALLOW_ONLY }
         logEvent(this, "BlockActivity $kind shown for $pkg")
         if ((kind == KIND_NOTICE && sessionMode == null) || (kind != KIND_NOTICE && offered == null)) {
             goHome()
@@ -217,7 +217,7 @@ private fun BreakScreen(label: String, mode: Mode, leftMs: Long, onHome: () -> U
         Text("Take a short break before $label", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(
-            "${mode.name} can start again 5 minutes after the last one ended. Stretch, drink water, look away from the screen.",
+            "${mode.name} can start again ${mode.breakMinutes} minutes after the last one ended. Stretch, drink water, look away from the screen.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

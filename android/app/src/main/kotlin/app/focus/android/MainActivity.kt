@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
             beginSession(this, current, minutes)
             return done("")
         }
-        val gateIds = config.modes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+        val gateIds = config.modes.filter { it.kind == ModeKind.ALLOW_ONLY }
         if (breakUntilMs(loadHistory(this), gateIds) > now) return done("Take your break first.")
         if (!authAvailable(this)) return done("Set up a screen lock or fingerprint in Android settings first.")
         confirmWithPhoneLock(this, "Start ${current.name}", "$minutes min") { ok ->

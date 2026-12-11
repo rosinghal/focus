@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.62.0] - 2026-12-11
+
+### Added
+- Android: each locked (allow-only) mode has its own **Break between sessions**, 5 to 30 minutes (default 5). After a session of that mode, the locked modes can't start until the break is over; the break screen shows the mode's length.
+
 ## [1.61.2] - 2026-12-11
 
 ### Changed

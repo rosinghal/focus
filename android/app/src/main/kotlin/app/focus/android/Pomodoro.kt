@@ -385,7 +385,7 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
         BigButton(if (creating) "Create and start" else "Start", {
             val gate = mode
             if (gate == null || gate.kind != ModeKind.ALLOW_ONLY) return@BigButton begin()
-            val gateIds = loadConfig(context).modes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+            val gateIds = loadConfig(context).modes.filter { it.kind == ModeKind.ALLOW_ONLY }
             val activity = context.findActivity()
             when {
                 breakUntilMs(loadHistory(context), gateIds) > System.currentTimeMillis() -> error = "Take your break first."

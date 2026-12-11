@@ -14,12 +14,19 @@ const val MAX_MODES = 12
 const val SLEEP_NAME = "Sleep"
 const val SLEEP_ID = "sleep"
 
+const val MIN_BREAK_MINUTES = 5
+const val MAX_BREAK_MINUTES = 30
+
 data class Mode(
     val id: String,
     val name: String,
     val kind: ModeKind = ModeKind.ALLOW_ONLY,
     val selection: Entertainment = Entertainment(),
-)
+    /** Wait after a session of this mode before another one can start. */
+    val breakMinutes: Int = MIN_BREAK_MINUTES,
+) {
+    val breakMs: Long get() = breakMinutes.coerceIn(MIN_BREAK_MINUTES, MAX_BREAK_MINUTES) * 60_000L
+}
 
 fun defaultModes(): List<Mode> = listOf(Mode(DEFAULT_MODE_ID, "Entertainment"))
 

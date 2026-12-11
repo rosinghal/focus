@@ -62,6 +62,8 @@ import app.focus.core.modeSummary
 import app.focus.core.ModeKind
 import app.focus.core.activeMode
 import app.focus.core.addMode
+import app.focus.core.MAX_BREAK_MINUTES
+import app.focus.core.MIN_BREAK_MINUTES
 import app.focus.core.breakUntilMs
 import app.focus.core.formatCountdown
 import app.focus.core.modeNameError
@@ -161,7 +163,7 @@ fun ModesTab(
         }
     }
     val running = activeMode(savedModes, loadSessionMode(context), nowMs, loadSessionUntil(context))
-    val gateIds = savedModes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+    val gateIds = savedModes.filter { it.kind == ModeKind.ALLOW_ONLY }
     val breakLeft = breakUntilMs(loadHistory(context), gateIds) - nowMs
     var creating by remember { mutableStateOf(false) }
     var starting by remember { mutableStateOf<Mode?>(null) }
@@ -392,6 +394,17 @@ private fun ModeEditor(
             modifier = Modifier.fillMaxWidth(),
         )
         KindChoice(mode.kind) { onMode(mode.copy(kind = it)) }
+    }
+    if (mode.kind == ModeKind.ALLOW_ONLY) {
+        Section("Break between sessions", "After a session ends, ${mode.name.ifBlank { "this mode" }} and the other locked modes can't start for ${mode.breakMinutes} minutes. Stretch, drink water, look away from the screen.") {
+            Text("${mode.breakMinutes} minutes", style = MaterialTheme.typography.titleMedium)
+            Slider(
+                value = mode.breakMinutes.toFloat(),
+                onValueChange = { onMode(mode.copy(breakMinutes = it.toInt().coerceIn(MIN_BREAK_MINUTES, MAX_BREAK_MINUTES))) },
+                valueRange = MIN_BREAK_MINUTES.toFloat()..MAX_BREAK_MINUTES.toFloat(),
+                steps = MAX_BREAK_MINUTES - MIN_BREAK_MINUTES - 1,
+            )
+        }
     }
     Section(
         "Apps",

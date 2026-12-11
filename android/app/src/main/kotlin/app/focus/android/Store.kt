@@ -3,6 +3,8 @@ package app.focus.android
 import android.content.Context
 import app.focus.core.AppCategory
 import app.focus.core.Config
+import app.focus.core.MAX_BREAK_MINUTES
+import app.focus.core.MIN_BREAK_MINUTES
 import app.focus.core.Entertainment
 import app.focus.core.DEFAULT_MODE_ID
 import app.focus.core.EventKind
@@ -53,7 +55,7 @@ private fun loadModes(p: android.content.SharedPreferences): List<Mode> {
     return ids.split(",").filter { it.isNotEmpty() }.mapNotNull { id ->
         val name = p.getString("mode.$id.name", null) ?: return@mapNotNull null
         val kind = runCatching { ModeKind.valueOf(p.getString("mode.$id.kind", "").orEmpty()) }.getOrDefault(ModeKind.ALLOW_ONLY)
-        Mode(id, name, kind, selectionAt(p, "mode.$id."))
+        Mode(id, name, kind, selectionAt(p, "mode.$id."), p.getInt("mode.$id.break", MIN_BREAK_MINUTES).coerceIn(MIN_BREAK_MINUTES, MAX_BREAK_MINUTES))
     }
 }
 
@@ -96,13 +98,14 @@ fun loadConfig(context: Context): Config {
 private fun saveModes(p: android.content.SharedPreferences, editor: android.content.SharedPreferences.Editor, modes: List<Mode>) {
     val before = p.getString("modeIds", null)?.split(",").orEmpty().filter { it.isNotEmpty() }
     before.filter { id -> modes.none { it.id == id } }.forEach { id ->
-        listOf("name", "kind", "categories", "always", "never", "sites", "neverSites").forEach { editor.remove("mode.$id.$it") }
+        listOf("name", "kind", "break", "categories", "always", "never", "sites", "neverSites").forEach { editor.remove("mode.$id.$it") }
     }
     editor.putString("modeIds", modes.joinToString(",") { it.id })
     modes.forEach { mode ->
         val key = "mode.${mode.id}."
         editor.putString(key + "name", mode.name)
             .putString(key + "kind", mode.kind.name)
+            .putInt(key + "break", mode.breakMinutes.coerceIn(MIN_BREAK_MINUTES, MAX_BREAK_MINUTES))
             .putStringSet(key + "categories", mode.selection.categories.map { it.id }.toSet())
             .putStringSet(key + "always", mode.selection.alwaysBlocked)
             .putStringSet(key + "never", mode.selection.neverBlocked)
