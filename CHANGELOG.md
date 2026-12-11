@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.55.1] - 2026-12-11
+
+### Changed
+
+- Android: removed the "Tap the time for alarms" hint from the sleep screen (the clock still opens the alarms).
+
 ## [1.55.0] - 2026-12-11
 
 ### Added

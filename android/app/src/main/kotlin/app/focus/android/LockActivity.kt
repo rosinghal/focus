@@ -195,8 +195,6 @@ class LockActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = Color.White.copy(alpha = 0.1f),
                     )
-                    Spacer(Modifier.height(10.dp))
-                    Text("Tap the time for alarms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
                         reverseLayout = true,
