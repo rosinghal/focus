@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.55.2] - 2026-12-11
+
+### Fixed
+
+- Android: Google Play services and the system share sheet / photo picker count as essential apps. During an
+  allow-only mode (Work, Entertainment…) their screens (sign-in prompts, sharing, picking photos) were blocked as
+  "not in this mode".
+
 ## [1.55.1] - 2026-12-11
 
 ### Changed
