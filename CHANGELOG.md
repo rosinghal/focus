@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.63.3] - 2026-12-11
+
+### Changed
+
+- Android: the Sleep button **Choose apps** now reads **Choose apps to block**.
+
 ## [1.63.2] - 2026-12-11
 
 ### Changed

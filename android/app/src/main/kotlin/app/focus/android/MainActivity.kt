@@ -433,7 +433,7 @@ fun SettingsScreen(
 
                         Section("Blocked during sleep", "Apps covered by the lock. Essential apps like Phone and Messages are never covered.") {
                             Text(modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                            Button(onClick = { choosingSleepApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps") }
+                            Button(onClick = { choosingSleepApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps to block") }
                             if (choosingSleepApps) FullScreenModal("Apps covered in sleep hours", { choosingSleepApps = false }) {
                             CategoryList(
                                 mode = withDefinitions(sleep, definitions),
