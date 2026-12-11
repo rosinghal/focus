@@ -367,7 +367,8 @@ private fun ModeEditor(
 ) {
     var siteChoice by remember { mutableStateOf<AppCategory?>(null) }
     var pickingCategory by remember { mutableStateOf(false) }
-    val browsers = remember(installed) { browserPackages(LocalContext.current) }
+    val editorContext = LocalContext.current
+    val browsers = remember(installed) { browserPackages(editorContext) }
     var siteInput by remember { mutableStateOf("") }
     var siteError by remember { mutableStateOf("") }
     val nameError = modeNameError(modes, mode.name, mode.id)

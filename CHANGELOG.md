@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.60.1] - 2026-12-11
+
+### Fixed
+- Android: the build failed since 1.59.0 (a Compose call inside `remember`), so 1.59.0 and 1.60.0 had no APK. This release fixes it and includes both.
+
 ## [1.60.0] - 2026-12-11
 
 ### Added
