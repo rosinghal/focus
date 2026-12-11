@@ -546,7 +546,10 @@ fun SettingsScreen(
         HomeAppsDialog(candidates, homeApps, homeNames, { homeApps = it }, { homeNames = it }) { pickingHome = false }
     }
     if (pickingAllowed) {
-        AllowedAppsModal(installed, labels, definitions, extraAllowed, { extraAllowed = it }) { pickingAllowed = false }
+        AllowedAppsModal(
+            installed, labels, definitions, { definitions = it }, appMs, expanded, { expanded = it },
+            { creatingCategory = true }, { deleting = it }, extraAllowed, { extraAllowed = it },
+        ) { pickingAllowed = false }
     }
 }
 
@@ -644,50 +647,50 @@ private fun AllowedAppsModal(
     installed: List<InstalledApp>,
     labels: Map<String, String>,
     definitions: Entertainment,
+    onDefinitions: (Entertainment) -> Unit,
+    usage: Map<String, Long>,
+    expanded: Set<String>,
+    onExpanded: (Set<String>) -> Unit,
+    onNewCategory: () -> Unit,
+    onDeleteCategory: (AppCategory) -> Unit,
     selected: Set<String>,
     onChange: (Set<String>) -> Unit,
     onDone: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
+    // The same category view as a mode's editor, with "ticked" meaning always allowed.
+    val base = withDefinitions(Entertainment(alwaysBlocked = selected), definitions)
+    // A category whose installed apps are all allowed shows its switch on.
+    val full = categoriesOf(base).filter { category ->
+        val apps = installed.filter { categoryOf(it, base) == category }
+        apps.isNotEmpty() && apps.all { it.packageName in selected }
+    }.toSet()
+    val view = base.copy(categories = full)
+    val installedNames = installed.map { it.packageName }.toSet()
     FullScreenModal("Always allowed apps", onDone) {
         Text(
-            "These apps are never covered by the lock and never blocked by any mode. They are grouped by category.",
+            "These apps are never covered by the lock and never blocked by any mode.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Search apps") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
+        CategoryList(
+            mode = view,
+            onMode = { next -> onChange(installed.filter { isAppBlocked(it, next) }.map { it.packageName }.toSet() + (selected - installedNames)) },
+            defs = definitions,
+            onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
+            installed = installed,
+            labels = labels,
+            usage = usage,
+            expanded = expanded,
+            onExpanded = onExpanded,
+            onNewCategory = onNewCategory,
+            onDelete = onDeleteCategory,
+            verb = "allowed",
         )
-        val matching = installed.filter { labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) }
-        val missing = (selected - installed.map { it.packageName }.toSet()).filter { it.contains(query.trim(), ignoreCase = true) }
-        (categoriesOf(definitions) + null).forEach { category ->
-            val group = matching
-                .filter { categoryOf(it, definitions) == category }
-                .sortedBy { labels[it.packageName].orEmpty().lowercase() }
-            if (group.isNotEmpty()) {
-                Text(
-                    "${category?.label ?: "No category"} · ${group.count { it.packageName in selected }} of ${group.size} allowed",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                group.forEach { app ->
-                    ToggleRow(labels[app.packageName].orEmpty(), null, app.packageName in selected) {
-                        onChange(if (it) selected + app.packageName else selected - app.packageName)
-                    }
-                }
-            }
-        }
+        val missing = (selected - installedNames).sorted()
         if (missing.isNotEmpty()) {
-            Text("Not installed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Text("Not installed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             missing.forEach { pkg -> ToggleRow(pkg, null, true) { onChange(selected - pkg) } }
         }
-        if (matching.isEmpty() && missing.isEmpty()) Text("No apps match.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -710,6 +713,7 @@ internal fun CategoryList(
     onSiteAssign: (String, AppCategory?) -> Unit = { _, _ -> },
     onSiteRemove: (String) -> Unit = {},
     hidden: Set<AppCategory> = emptySet(),
+    verb: String = "blocked",
 ) {
     var query by remember { mutableStateOf("") }
     OutlinedTextField(
@@ -721,7 +725,8 @@ internal fun CategoryList(
         modifier = Modifier.fillMaxWidth(),
     )
     Text(
-        "A category switch covers the whole category, including apps added later. Ticking apps one by one covers only those apps.",
+        if (verb == "blocked") "A category switch covers the whole category, including apps added later. Ticking apps one by one covers only those apps."
+        else "A category switch allows every app in the category as it is now. Ticking apps one by one allows only those apps.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -758,6 +763,7 @@ internal fun CategoryList(
                 options = options,
                 onDelete = category?.let { { onDelete(it) } },
                 note = note,
+                verb = verb,
                 onAssign = { pkg, to -> onDefs(defs.copy(categoryOverrides = assignCategory(defs.categoryOverrides, listOf(pkg), to))) },
             )
         }
@@ -787,6 +793,7 @@ private fun CategoryGroup(
     onDelete: (() -> Unit)?,
     onAssign: (String, AppCategory?) -> Unit,
     note: (InstalledApp) -> String,
+    verb: String = "blocked",
 ) {
     val blockedCount = apps.count { isAppBlocked(it, entertainment) } + sites.count { isSiteBlocked(it, entertainment) }
     val usageMs = apps.sumOf { usage[it.packageName] ?: 0L }
@@ -800,7 +807,7 @@ private fun CategoryGroup(
             Column(Modifier.weight(1f)) {
                 Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${apps.size} apps" + (if (sites.isEmpty()) "" else " · ${sites.size} sites") + " · $blockedCount blocked" +
+                    "${apps.size} apps" + (if (sites.isEmpty()) "" else " · ${sites.size} sites") + " · $blockedCount $verb" +
                         (if (category != null && category in entertainment.categories) " · includes new ones" else "") +
                         usageMs.takeIf { it >= 60_000 }?.let { " · ${usageLabel(it)}" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -809,7 +816,7 @@ private fun CategoryGroup(
                 TriStateSwitch(state) { onCategoryBlocked(state != Tri.ON) }
             } else if (apps.isNotEmpty() || sites.isNotEmpty()) {
                 val allBlocked = blockedCount == apps.size + sites.size
-                TextButton(onClick = { onAllBlocked(apps, sites, !allBlocked) }) { Text(if (allBlocked) "Unblock all" else "Block all") }
+                TextButton(onClick = { onAllBlocked(apps, sites, !allBlocked) }) { Text(if (verb == "blocked") (if (allBlocked) "Unblock all" else "Block all") else (if (allBlocked) "Allow none" else "Allow all")) }
             }
         }
         removing?.let { site ->
