@@ -1,6 +1,7 @@
 package app.focus.android
 
 import android.Manifest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.SnackbarHostState
@@ -183,7 +184,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startMode(mode: Mode, minutes: Int, done: (String) -> Unit) {
         val config = loadConfig(this)
-        val current = config.modes.firstOrNull { it.id == mode.id } ?: return done("Save your changes first.")
+        val current = config.modes.firstOrNull { it.id == mode.id } ?: return done("Still saving your changes. Try again in a moment.")
         val now = System.currentTimeMillis()
         if (activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this)) != null) return done("A mode is already running.")
         if (current.kind == ModeKind.BLOCK) {
@@ -235,11 +236,13 @@ class MainActivity : ComponentActivity() {
             done(emptyList())
         }
         if (!needsApproval(before, after)) return persist()
-        confirmWithPhoneLock(this, "Confirm settings change", "Use your phone lock to save") { ok ->
-            if (ok) persist() else done(listOf("Not confirmed. Nothing was saved."))
+        confirmWithPhoneLock(this, "Confirm settings change", "Use your phone lock to apply it") { ok ->
+            if (ok) persist() else done(listOf(NOT_CONFIRMED))
         }
     }
 }
+
+const val NOT_CONFIRMED = "Not confirmed. The change was undone."
 
 data class Form(
     val schedule: Schedule,
@@ -306,6 +309,31 @@ fun SettingsScreen(
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
     val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
+
+    LaunchedEffect(form, setupDone, authOk) {
+        if (form == baseline && setupDone) return@LaunchedEffect
+        delay(AUTOSAVE_DELAY_MS)
+        onSave(form) { result ->
+            errors = result
+            if (result.isEmpty()) {
+                val first = !setupDone
+                baseline = form
+                setupDone = true
+                if (!first) scope.launch { snackbar.showSnackbar("Saved") }
+            } else if (result.contains(NOT_CONFIRMED)) {
+                start = baseline.schedule.start
+                end = baseline.schedule.end
+                definitions = baseline.definitions
+                modes = baseline.modes
+                extraAllowed = baseline.extraAllowed
+                sleep = baseline.sleep
+                homeApps = baseline.homeApps
+                homeNames = baseline.homeNames
+                showMessages = baseline.showMessages
+                websiteBlocking = baseline.websiteBlocking
+            }
+        }
+    }
 
     var tab by rememberSaveable { mutableStateOf(0) }
     val tabTitles = listOf("Modes", "Setup", "Pomodoro", "Report")
@@ -441,28 +469,15 @@ fun SettingsScreen(
             }
         }
 
-        if (hasSettings) {
+        if (hasSettings && errors.isNotEmpty()) {
             Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                    if (form != baseline && setupDone) {
-                        Text("Unsaved changes. Saving asks for your phone lock.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    BigButton("Save", {
-                        onSave(form) { result ->
-                            errors = result
-                            if (result.isEmpty()) {
-                                baseline = form
-                                setupDone = true
-                                scope.launch { snackbar.showSnackbar("Saved") }
-                            }
-                        }
-                    }, enabled = form != baseline || !setupDone)
                 }
             }
         }
     }
-    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (hasSettings) 88.dp else 16.dp))
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
     }
 
     if (creatingCategory) {
@@ -933,3 +948,5 @@ const val POMODORO_TAB = 2
 object TabRequest {
     var tab by mutableStateOf(-1)
 }
+
+const val AUTOSAVE_DELAY_MS = 700L

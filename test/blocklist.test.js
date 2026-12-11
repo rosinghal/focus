@@ -8,15 +8,18 @@ const {
   blockedSite,
   blockedPageUrl,
   PAGE_STYLE,
-  blockedPageAction,
   sessionPageUrl,
   sessionReturnUrl,
   SESSION_MS,
-  KID_SITE,
-  KID_SESSION_MS,
-  blockingSites,
+  ENTERTAINMENT_ID,
+  parseModes,
+  allModes,
+  findMode,
+  heldBack,
+  offeringMode,
+  enforcedBlocks,
+  blockedHints,
   isSessionActive,
-  kidModeAvailable,
   sessionMinutesLeft,
   logSession,
   endSessionLog,
@@ -32,6 +35,15 @@ const {
   unhideAppsScript,
   parseScriptList,
 } = require('../src/blocklist');
+
+const CONFIG = {
+  blockedSites: ['youtube.com'],
+  blockedApps: ['Discord'],
+  modes: [
+    { id: 'work', name: 'Work', kind: 'block', sites: ['x.com'], apps: ['Slack'] },
+    { id: 'kids', name: 'Kids', kind: 'allow', sites: ['stick.cafe'], apps: [] },
+  ],
+};
 
 test('normalizeSite keeps only the domain', () => {
   assert.equal(normalizeSite('https://www.YouTube.com/watch?v=1'), 'youtube.com');
@@ -88,7 +100,7 @@ test('blockedSite lets sign-in hops through blocked sites', () => {
 });
 
 test('blockedPageUrl is a data page naming the site, linking back, and never blocked itself', () => {
-  const url = blockedPageUrl('youtube.com', 'https://youtube.com/watch?v=1&t="2"', PAGE_STYLE, 'Entertainment mode');
+  const url = blockedPageUrl('youtube.com', 'https://youtube.com/watch?v=1&t="2"', PAGE_STYLE, HINT);
   const html = decodeURIComponent(url);
   assert.match(url, /^data:text\/html/);
   assert.match(html, /youtube\.com is blocked/);
@@ -157,11 +169,13 @@ test('parseScriptList reads a JSON list and ignores anything else', () => {
   assert.deepEqual(parseScriptList(''), []);
 });
 
-const runTabsScript = (windowUrls, sites, sessionPage) => {
+const HINT = 'Start Entertainment mode in the Focus window.';
+
+const runTabsScript = (windowUrls, sites, sessionPage, hints = Object.fromEntries(sites.map((site) => [site, HINT]))) => {
   const browser = fakeBrowser(windowUrls);
   let opened;
   const Application = (name) => ((opened = name), { windows: browser.windows });
-  const script = enforceTabsScript('Google Chrome', sites, sessionPage);
+  const script = enforceTabsScript('Google Chrome', sites, sessionPage, hints);
   const hits = JSON.parse(new Function('Application', `return ${script}`)(Application));
   return { opened, hits, urls: browser.urls() };
 };
@@ -174,7 +188,7 @@ test('enforceTabsScript replaces blocked tabs with the blocked page in every win
     ],
     ['youtube.com'],
   );
-  const page = (url) => blockedPageUrl('youtube.com', url, PAGE_STYLE, 'Entertainment mode');
+  const page = (url) => blockedPageUrl('youtube.com', url, PAGE_STYLE, HINT);
   assert.equal(opened, 'Google Chrome');
   assert.deepEqual(hits, ['youtube.com', 'youtube.com', 'youtube.com']);
   assert.deepEqual(urls, [
@@ -183,14 +197,8 @@ test('enforceTabsScript replaces blocked tabs with the blocked page in every win
   ]);
 });
 
-test('enforceTabsScript offers Kid mode on the kid site', () => {
-  const { hits, urls } = runTabsScript([['https://stick.cafe/play']], blockingSites(['youtube.com']));
-  assert.deepEqual(hits, [KID_SITE]);
-  assert.equal(urls[0][0], blockedPageUrl(KID_SITE, 'https://stick.cafe/play', PAGE_STYLE, 'Kid mode'));
-});
-
 test('enforceTabsScript in a session keeps allowed sites and replaces other web pages', () => {
-  const { page } = sessionRules('session', { blockedSites: ['youtube.com'], blockedApps: [] });
+  const { page } = sessionRules(findMode(CONFIG, ENTERTAINMENT_ID));
   const { hits, urls } = runTabsScript(
     [['https://youtube.com/a', 'https://example.com/', 'chrome://newtab/'], ['https://x.com/', 'https://accounts.google.com/']],
     ['youtube.com'],
@@ -206,14 +214,14 @@ test('enforceTabsScript in a session keeps allowed sites and replaces other web 
 
 test('sessionReturnUrl recovers the original URL from a session page only', () => {
   const url = 'https://example.com/a?b=1&c="-->"#d';
-  assert.equal(sessionReturnUrl(sessionPageUrl('Kid mode', 'Only stick.cafe.', PAGE_STYLE, url)), url);
-  assert.equal(sessionReturnUrl(blockedPageUrl('x.com', 'https://x.com/', PAGE_STYLE, 'Kid mode')), null);
+  assert.equal(sessionReturnUrl(sessionPageUrl('Work mode', 'Only work.', PAGE_STYLE, url)), url);
+  assert.equal(sessionReturnUrl(blockedPageUrl('x.com', 'https://x.com/', PAGE_STYLE, HINT)), null);
   assert.equal(sessionReturnUrl('https://example.com/'), null);
   assert.equal(sessionReturnUrl('data:text/html,%E0%A4%A'), null);
 });
 
 test('enforceTabsScript after a session restores tabs, blocking any that are now blocked', () => {
-  const { page } = sessionRules('session', { blockedSites: ['youtube.com'], blockedApps: [] });
+  const { page } = sessionRules(findMode(CONFIG, ENTERTAINMENT_ID));
   const away = (url) => sessionPageUrl(page.title, page.text, PAGE_STYLE, url);
   const { hits, urls } = runTabsScript(
     [[away('https://example.com/a'), away('https://x.com/'), 'https://github.com/']],
@@ -221,36 +229,57 @@ test('enforceTabsScript after a session restores tabs, blocking any that are now
   );
   assert.deepEqual(hits, ['x.com']);
   assert.deepEqual(urls, [
-    ['https://example.com/a', blockedPageUrl('x.com', 'https://x.com/', PAGE_STYLE, 'Entertainment mode'), 'https://github.com/'],
+    ['https://example.com/a', blockedPageUrl('x.com', 'https://x.com/', PAGE_STYLE, HINT), 'https://github.com/'],
   ]);
 });
 
-test('Kid mode lasts 31 minutes and allows only the kid site and browsers', () => {
-  const config = { blockedSites: ['youtube.com'], blockedApps: ['Discord'] };
-  const kid = sessionRules('kid', config);
-  assert.equal(KID_SESSION_MS, 31 * 60 * 1000);
-  assert.equal(kid.durationMs, KID_SESSION_MS);
-  assert.deepEqual(kid.sites, ['stick.cafe']);
-  assert.ok(kid.apps.includes('Safari') && !kid.apps.includes('Discord'));
-  assert.equal(kid.page.title, 'Kid mode');
-  const session = sessionRules('session', config);
+test('a session lasts 25 minutes; allow modes list their sites and apps, block modes carry no session page', () => {
+  const session = sessionRules(findMode(CONFIG, ENTERTAINMENT_ID));
   assert.equal(session.durationMs, SESSION_MS);
   assert.deepEqual(session.sites, ['youtube.com']);
-  assert.ok(session.apps.includes('Discord'));
+  assert.ok(session.apps.includes('Discord') && session.apps.includes('Safari'));
+  assert.equal(session.page.title, 'Entertainment mode');
+  const block = sessionRules(findMode(CONFIG, 'work'), 50 * 60 * 1000);
+  assert.deepEqual(block, { durationMs: 50 * 60 * 1000, sites: ['x.com'], apps: ['Slack'], page: null });
 });
 
-test('the kid site is always blocked outside a session, once', () => {
-  assert.deepEqual(blockingSites([]), ['stick.cafe']);
-  assert.deepEqual(blockingSites(['stick.cafe', 'x.com']), ['x.com', 'stick.cafe']);
-  assert.equal(blockedPageAction('stick.cafe'), 'Kid mode');
-  assert.equal(blockedPageAction('x.com'), 'Entertainment mode');
+test('parseModes validates names, kinds, sites and apps', () => {
+  const { errors, modes } = parseModes([
+    { name: '  Deep   Work ', kind: 'block', sites: ['https://x.com/a'], apps: ['Slack.app'] },
+    { name: 'Kids', sites: ['stick.cafe'] },
+  ]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(modes, [
+    { id: 'deep-work', name: 'Deep Work', kind: 'block', sites: ['x.com'], apps: ['Slack'] },
+    { id: 'kids', name: 'Kids', kind: 'allow', sites: ['stick.cafe'], apps: [] },
+  ]);
+  const bad = parseModes([{ name: '' }, { name: 'Entertainment' }, { name: 'Sleep' }, { name: '<b>' }, { name: 'A', sites: ['nope'] }, { name: 'a' }]);
+  assert.equal(bad.errors.length, 6);
+  assert.equal(parseModes(Array.from({ length: 9 }, (_, i) => ({ name: `Mode ${i}` }))).errors[0], 'At most 8 modes.');
 });
 
-test('Kid mode is available once per calendar day', () => {
-  const morning = new Date(2026, 9, 18, 8, 0).getTime();
-  assert.equal(kidModeAvailable(new Date(2026, 9, 18, 20, 0), 0), true);
-  assert.equal(kidModeAvailable(new Date(2026, 9, 18, 20, 0), morning), false);
-  assert.equal(kidModeAvailable(new Date(2026, 9, 19, 0, 1), morning), true);
+test('allow modes are held back at all times; a running block mode adds its own sites and apps', () => {
+  assert.deepEqual(allModes(CONFIG).map((mode) => mode.id), ['entertainment', 'work', 'kids']);
+  assert.deepEqual(heldBack(CONFIG), { sites: ['youtube.com', 'stick.cafe'], apps: ['Discord'] });
+  assert.deepEqual(enforcedBlocks(CONFIG, null), heldBack(CONFIG));
+  assert.deepEqual(enforcedBlocks(CONFIG, findMode(CONFIG, 'work')), {
+    sites: ['youtube.com', 'stick.cafe', 'x.com'],
+    apps: ['Discord', 'Slack'],
+  });
+  assert.equal(offeringMode(CONFIG, 'site', 'm.youtube.com').id, 'entertainment');
+  assert.equal(offeringMode(CONFIG, 'site', 'stick.cafe').id, 'kids');
+  assert.equal(offeringMode(CONFIG, 'app', 'discord').id, 'entertainment');
+  assert.equal(offeringMode(CONFIG, 'site', 'x.com'), null);
+});
+
+test('blockedHints say how to reach each blocked site', () => {
+  const sites = ['youtube.com', 'stick.cafe', 'x.com'];
+  const idle = blockedHints(CONFIG, null, sites);
+  assert.equal(idle['youtube.com'], 'Start Entertainment mode in the Focus window.');
+  assert.equal(idle['stick.cafe'], 'Start Kids mode in the Focus window.');
+  const working = blockedHints(CONFIG, findMode(CONFIG, 'work'), sites);
+  assert.equal(working['x.com'], 'Work mode is on until it ends.');
+  assert.equal(working['youtube.com'], 'Work mode is on. This opens again when it ends.');
 });
 
 test('hideAppsScript hides visible regular apps that are not allowed', () => {

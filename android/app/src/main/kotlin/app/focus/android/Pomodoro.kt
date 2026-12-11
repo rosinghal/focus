@@ -187,6 +187,11 @@ private fun RunningSection(context: Context, pomodoro: Pomodoro, summary: Pomodo
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (!focus) Text(
+            "Take a real break. Stand up, stretch, drink some water and look away from the screen. Please don't keep working.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (!focus && summary != null) SummaryDetails(context, summary, cfg, onChanged)
         OutlinedButton(onClick = { stopFocus(context); onChanged() }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium) {
             Text(if (focus) "Stop" else "End break")

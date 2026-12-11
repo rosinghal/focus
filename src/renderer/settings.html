@@ -31,7 +31,7 @@
         </section>
 
         <section class="panel" role="tabpanel" data-panel="modes">
-          <h2>Entertainment mode</h2>
+          <h2>Entertainment mode (allow only)</h2>
           <p class="muted hint">Entertainment sites and apps are blocked until you start Entertainment mode. Hitting one
             offers 25 minutes where only these work and other apps are hidden. Sites are covered in Safari, Chrome, Brave,
             Edge, Arc, Vivaldi and Chromium. One per line.</p>
@@ -43,12 +43,16 @@
               <textarea id="apps" rows="6" spellcheck="false" placeholder="Discord&#10;Steam"></textarea>
             </label>
           </div>
-          <h2>Kid mode</h2>
-          <p class="muted hint">stick.cafe is always blocked. Opening it offers 31 minutes of Kid mode, once a day,
-            where only stick.cafe works.</p>
+          <h2>Your modes</h2>
+          <p class="muted hint">Create modes for other parts of your day. <b>Allow only</b>: its sites and apps are
+            blocked until you start the mode, then only they work and everything else is hidden. <b>Block</b>: its sites
+            and apps work normally and are blocked only while the mode runs. Start one from the menu bar under Start Mode,
+            or by opening a blocked site or app.</p>
+          <div id="modes"></div>
+          <button type="button" id="add-mode">+ New mode</button>
           <h2>Pomodoro</h2>
           <p class="muted hint">Start Pomodoro from the menu bar: 25 minutes on one ClickUp task, then a 5-minute break.
-            Entertainment and Kid mode can't start during focus. Create a token in ClickUp › Settings › Apps.</p>
+            Modes can't start during focus. Create a token in ClickUp › Settings › Apps.</p>
           <label><span id="clickup-label">ClickUp API token</span>
             <input type="password" id="clickup-token" spellcheck="false" placeholder="pk_…" />
           </label>

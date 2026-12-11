@@ -1,6 +1,6 @@
 const { isValidTime, scheduleLoosened, formatTime } = require('./schedule');
 const { isValidPasscode, createPasscodeRecord } = require('./unlock');
-const { parseBlocklist } = require('./blocklist');
+const { parseBlocklist, parseModes, heldBack } = require('./blocklist');
 const { isValidToken, parseTeamId, parseListId } = require('./clickup');
 
 const DEFAULT_SCHEDULE = { start: '20:00', end: '08:00' };
@@ -10,6 +10,7 @@ const withDefaults = (config = {}) => ({
   passcode: config.passcode ?? null,
   blockedSites: config.blockedSites ?? [],
   blockedApps: config.blockedApps ?? [],
+  modes: config.modes ?? [],
   clickupToken: config.clickupToken ?? null,
   clickupTeamId: config.clickupTeamId ?? null,
   aiApiKey: config.aiApiKey ?? null,
@@ -60,6 +61,7 @@ const clickupIds = ({ clickupTeamId = '', clickupListId = '' }) => {
 const applySettings = (current, input, salt) => {
   const schedule = { start: input.schedule?.start, end: input.schedule?.end };
   const { errors: blocklistErrors, blockedSites, blockedApps } = parseBlocklist(input);
+  const { errors: modeErrors, modes } = parseModes(input.modes ?? current.modes ?? []);
   const token = String(input.clickupToken ?? '').trim();
   // A blank key keeps the saved one, like the ClickUp token; any non-empty string is accepted.
   const aiKey = String(input.aiApiKey ?? '').trim();
@@ -74,6 +76,7 @@ const applySettings = (current, input, salt) => {
     ...scheduleErrors(schedule),
     ...passcodeErrors(current, input),
     ...blocklistErrors,
+    ...modeErrors,
     ...tokenErrors(token),
     ...ids.errors,
     ...recipientErrors,
@@ -89,6 +92,7 @@ const applySettings = (current, input, salt) => {
       passcode,
       blockedSites,
       blockedApps,
+      modes,
       clickupToken,
       clickupTeamId,
       clickupListId,
@@ -109,9 +113,12 @@ const restrictionChanges = (current, next) => {
   if (scheduleLoosened(current.schedule, next.schedule)) {
     changes.push(`Sleep hours: ${formatSchedule(current.schedule)} → ${formatSchedule(next.schedule)}`);
   }
-  const sites = removed(current.blockedSites, next.blockedSites);
+  // Allow modes hold their sites and apps back at all times, so dropping one (or the whole mode) loosens blocking.
+  const before = heldBack(current);
+  const after = heldBack(next);
+  const sites = removed(before.sites, after.sites);
   if (sites.length) changes.push(`Unblock sites: ${sites.join(', ')}`);
-  const apps = removed(current.blockedApps, next.blockedApps);
+  const apps = removed(before.apps, after.apps);
   if (apps.length) changes.push(`Unblock apps: ${apps.join(', ')}`);
   if (next.passcode !== current.passcode) changes.push('Change the passcode');
   // Whoever gets the codes can approve unlocks, so a new recipient needs approval; removing one only tightens.
@@ -126,6 +133,7 @@ const toPublicSettings = (config) => ({
   hasPasscode: Boolean(config.passcode),
   blockedSites: config.blockedSites,
   blockedApps: config.blockedApps,
+  modes: config.modes ?? [],
   hasClickupToken: Boolean(config.clickupToken),
   clickupTeamId: config.clickupTeamId,
   clickupListId: config.clickupListId,

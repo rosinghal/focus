@@ -11,8 +11,10 @@ const SCRIPTABLE_BROWSERS = [
 ];
 
 const SESSION_MS = 25 * 60 * 1000;
-const KID_SITE = 'stick.cafe';
-const KID_SESSION_MS = 31 * 60 * 1000;
+const ENTERTAINMENT_ID = 'entertainment';
+const MAX_MODES = 8;
+const MODE_NAME_MAX = 24;
+const SESSION_CHOICES_MIN = [25, 50, 90];
 
 const PROTECTED_APPS = ['focus', 'electron', 'finder', 'dock', 'loginwindow', 'systemuiserver', 'system settings'];
 
@@ -60,6 +62,95 @@ const parseBlocklist = ({ blockedSites, blockedApps }) => {
   };
 };
 
+const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// Custom modes. 'allow': its sites and apps are held back until you start it, and only they open while it runs.
+// 'block': they open normally and are blocked while it runs. Entertainment is the built-in allow mode.
+const parseModes = (rawModes = []) => {
+  const errors = [];
+  const modes = [];
+  if (rawModes.length > MAX_MODES) errors.push(`At most ${MAX_MODES} modes.`);
+  for (const raw of rawModes.slice(0, MAX_MODES)) {
+    const name = String(raw?.name ?? '').trim().replace(/\s+/g, ' ');
+    const id = slug(name);
+    if (!name || !id) {
+      errors.push('Every mode needs a name.');
+      continue;
+    }
+    if (!/^[\p{L}\p{N} _-]+$/u.test(name)) {
+      errors.push(`${name}: use only letters, numbers, spaces, - and _ in a name.`);
+      continue;
+    }
+    if (name.length > MODE_NAME_MAX) errors.push(`${name}: the name can have at most ${MODE_NAME_MAX} characters.`);
+    if (id === ENTERTAINMENT_ID || id === 'sleep' || modes.some((mode) => mode.id === id)) {
+      errors.push(`${name}: that name is already taken.`);
+      continue;
+    }
+    const kind = raw.kind === 'block' ? 'block' : 'allow';
+    const parsed = parseBlocklist({ blockedSites: raw.sites, blockedApps: raw.apps });
+    parsed.errors.forEach((error) => errors.push(`${name}: ${error}`));
+    modes.push({ id, name, kind, sites: parsed.blockedSites, apps: parsed.blockedApps });
+  }
+  return { errors, modes };
+};
+
+const entertainmentMode = (config) => ({
+  id: ENTERTAINMENT_ID,
+  name: 'Entertainment',
+  kind: 'allow',
+  sites: config.blockedSites,
+  apps: config.blockedApps,
+});
+
+const allModes = (config) => [entertainmentMode(config), ...(config.modes ?? [])];
+
+const findMode = (config, id) => allModes(config).find((mode) => mode.id === id) ?? null;
+
+const modeLabel = (mode) => `${mode.name} mode`;
+
+// Sites and apps of allow modes are blocked at all times; running one lifts them.
+const heldBack = (config) => {
+  const allow = allModes(config).filter((mode) => mode.kind === 'allow');
+  return {
+    sites: unique(allow.flatMap((mode) => mode.sites)),
+    apps: unique(allow.flatMap((mode) => mode.apps), (name) => name.toLowerCase()),
+  };
+};
+
+// The mode that offers a session when this site or app is hit.
+const offeringMode = (config, type, name) =>
+  allModes(config).find(
+    (mode) =>
+      mode.kind === 'allow' &&
+      (type === 'site'
+        ? mode.sites.some((site) => name === site || name.endsWith('.' + site))
+        : mode.apps.some((app) => app.toLowerCase() === name.toLowerCase())),
+  ) ?? null;
+
+// What is blocked right now: everything held back, plus the running block mode's own sites and apps.
+const enforcedBlocks = (config, running) => {
+  const held = heldBack(config);
+  const block = running?.kind === 'block' ? running : { sites: [], apps: [] };
+  return {
+    sites: unique([...held.sites, ...block.sites]),
+    apps: unique([...held.apps, ...block.apps], (name) => name.toLowerCase()),
+  };
+};
+
+// The sentence on a blocked page: how to get to the site.
+const blockedHints = (config, running, sites) => {
+  const hints = {};
+  for (const site of sites) {
+    if (running?.kind === 'block' && running.sites.includes(site)) hints[site] = `${modeLabel(running)} is on until it ends.`;
+    else if (running) hints[site] = `${modeLabel(running)} is on. This opens again when it ends.`;
+    else {
+      const mode = offeringMode(config, 'site', site);
+      hints[site] = `Start ${mode ? modeLabel(mode) : 'a mode'} in the Focus window.`;
+    }
+  }
+  return hints;
+};
+
 // Kept self-contained: it is also serialised into the browser automation script.
 // Google sign-in hops through YouTube (accounts.youtube.com, youtube.com/signin) to set its cookies.
 function isSignInUrl(url) {
@@ -83,19 +174,18 @@ const PAGE_STYLE = [
 
 // Kept self-contained: it is also serialised into the browser automation script.
 // Sites are validated domains, so only the URL needs escaping.
-function blockedPageUrl(site, url, style, action) {
-  const href = String(url).replace(/[&"<>]/g, (char) => '&#' + char.charCodeAt(0) + ';');
+function blockedPageUrl(site, url, style, hint) {
+  const escape = (text) => String(text).replace(/[&"<>]/g, (char) => '&#' + char.charCodeAt(0) + ';');
+  const href = escape(url);
   return (
     'data:text/html;charset=utf-8,' +
     encodeURIComponent(
       `<!doctype html><title>Blocked: ${site}</title><style>${style}</style>` +
         `<main><div class="moon">🌙</div><h1>${site} is blocked</h1>` +
-        `<p>Start ${action} in the Focus window, then <a href="${href}">go back to ${site}</a>.</p></main>`,
+        `<p>${escape(hint)} Then <a href="${href}">go back to ${site}</a>.</p></main>`,
     )
   );
 }
-
-const blockedPageAction = (site) => (site === KID_SITE ? 'Kid mode' : 'Entertainment mode');
 
 // Kept self-contained: it is also serialised into the browser automation script.
 // The original URL rides along in a comment so the tab can be restored once the session ends.
@@ -121,11 +211,7 @@ function sessionReturnUrl(url) {
   }
 }
 
-const blockingSites = (blockedSites) => [...blockedSites.filter((site) => site !== KID_SITE), KID_SITE];
-
 const isSessionActive = (now, sessionUntil) => sessionUntil > now;
-
-const kidModeAvailable = (now, kidUsedAt) => !kidUsedAt || new Date(kidUsedAt).toDateString() !== now.toDateString();
 
 const sessionMinutesLeft = (now, sessionUntil) => Math.max(0, Math.ceil((sessionUntil - now) / 60000));
 
@@ -161,35 +247,31 @@ const appBundlePath = (procPath) => procPath.replace(/(\.app)\/Contents\/MacOS\/
 
 const sessionAllowedApps = (blockedApps) => [...blockedApps, ...SCRIPTABLE_BROWSERS, 'Focus', 'Electron'];
 
-const sessionRules = (kind, { blockedSites, blockedApps }) =>
-  kind === 'kid'
-    ? {
-        durationMs: KID_SESSION_MS,
-        sites: [KID_SITE],
-        apps: sessionAllowedApps([]),
-        page: { title: 'Kid mode', text: `Only ${KID_SITE} works until Kid mode ends.` },
-      }
+// A block mode runs without a session page: its sites and apps are simply blocked while it lasts.
+const sessionRules = (mode, durationMs = SESSION_MS) =>
+  mode.kind === 'block'
+    ? { durationMs, sites: mode.sites, apps: mode.apps, page: null }
     : {
-        durationMs: SESSION_MS,
-        sites: blockedSites,
-        apps: sessionAllowedApps(blockedApps),
+        durationMs,
+        sites: mode.sites,
+        apps: sessionAllowedApps(mode.apps),
         page: {
-          title: 'Entertainment mode',
-          text: 'Only your entertainment sites and apps work until Entertainment mode ends.',
+          title: modeLabel(mode),
+          text: `Only the ${mode.name} sites and apps work until ${modeLabel(mode)} ends.`,
         },
       };
 
 // Without a session page, blocked tabs go to the blocked page, tabs left on a session page go back to their URL, and
 // the script returns the sites it hit. With one, it does the reverse: every web page outside `sites` goes to the
 // session page.
-const enforceTabsScript = (browser, sites, sessionPage = null) => `(() => {
+const enforceTabsScript = (browser, sites, sessionPage = null, hints = {}) => `(() => {
   const isSignInUrl = ${isSignInUrl.toString()};
   const blockedSite = ${blockedSite.toString()};
   const blockedPageUrl = ${blockedPageUrl.toString()};
   const sessionPageUrl = ${sessionPageUrl.toString()};
   const sessionReturnUrl = ${sessionReturnUrl.toString()};
   const sites = ${JSON.stringify(sites)};
-  const actions = ${JSON.stringify(Object.fromEntries(sites.map((site) => [site, blockedPageAction(site)])))};
+  const hints = ${JSON.stringify(hints)};
   const style = ${JSON.stringify(PAGE_STYLE)};
   const sessionPage = ${JSON.stringify(sessionPage)};
   const windows = Application(${JSON.stringify(browser)}).windows;
@@ -202,7 +284,7 @@ const enforceTabsScript = (browser, sites, sessionPage = null) => `(() => {
       const site = blockedSite(target, sites);
       const page = sessionPage
         ? (!site && /^https?:/i.test(url || '') && !isSignInUrl(url) ? sessionPageUrl(sessionPage.title, sessionPage.text, style, url) : null)
-        : site ? blockedPageUrl(site, target, style, actions[site]) : target !== url && target;
+        : site ? blockedPageUrl(site, target, style, hints[site] || '') : target !== url && target;
       if (!page) return;
       windows[w].tabs[t].url = page;
       if (site) hits.push(site);
@@ -258,15 +340,21 @@ module.exports = {
   blockedSite,
   blockedPageUrl,
   PAGE_STYLE,
-  blockedPageAction,
   sessionPageUrl,
   sessionReturnUrl,
   SESSION_MS,
-  KID_SITE,
-  KID_SESSION_MS,
-  blockingSites,
+  ENTERTAINMENT_ID,
+  MAX_MODES,
+  SESSION_CHOICES_MIN,
+  parseModes,
+  allModes,
+  findMode,
+  modeLabel,
+  heldBack,
+  offeringMode,
+  enforcedBlocks,
+  blockedHints,
   isSessionActive,
-  kidModeAvailable,
   sessionMinutesLeft,
   logSession,
   endSessionLog,

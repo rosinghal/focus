@@ -191,7 +191,7 @@ fun ModesTab(
         )
     } else {
         if (!setupDone) {
-            Section("Welcome", "Look over Sleep and your modes, then press Save to turn protection on. Sleep locks your nights. Modes are for the day, and you start them yourself.") {}
+            Section("Welcome", "Look over Sleep and your modes, and changes save by themselves. Protection turns on once the permissions in Setup are granted. Sleep locks your nights. Modes are for the day, and you start them yourself.") {}
         }
         if (running != null) {
             Section("Running now", "${running.name} ends in ${formatCountdown(loadSessionUntil(context) - nowMs)}.") {
@@ -223,7 +223,7 @@ fun ModesTab(
                 }
                 when {
                     apps + sites == 0 -> Text("Nothing is ticked yet, so it does nothing. Tap Edit to pick apps and sites.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    !saved -> Text("Save your changes to start it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    !saved -> Text("Saving your changes… try again in a moment.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     blockedByBreak -> Text("Break: ${formatCountdown(breakLeft)} until the next one.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -311,7 +311,7 @@ fun ModesTab(
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete ${mode.name}?") },
-            text = { Text("Its apps and sites are no longer covered by it. Save to apply, with your phone lock.") },
+            text = { Text("Its apps and sites are no longer covered by it. It is removed right away and needs your phone lock.") },
             confirmButton = {
                 TextButton(onClick = {
                     onModes(modes.filter { it.id != mode.id })

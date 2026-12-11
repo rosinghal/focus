@@ -213,6 +213,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .title-link.clickable:hover, .title-link.clickable:focus-visible { color: var(--accent); }
 .timer-task:has(.title-link) { text-decoration: none; padding-bottom: 4px; }
 .timer-task { display: block; margin-top: 2px; color: var(--accent); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-app-region: no-drag; }
+.timer-break { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .timer-summary { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
 .timer-summary p + p { margin-top: 4px; }
 .review { color: var(--ok); word-wrap: break-word; }
@@ -237,3 +238,6 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .report-rows li strong { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .report-rows li.empty { color: var(--muted); }
 .report-tasks li { padding: 3px 0; font-size: 13px; overflow-wrap: anywhere; }
+
+.mode-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.mode-card .row { margin-bottom: 8px; }

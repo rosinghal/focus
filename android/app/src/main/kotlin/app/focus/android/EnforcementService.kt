@@ -256,7 +256,7 @@ class EnforcementService : Service() {
         val ended = advanceFocus(this, now) ?: return
         val (title, text) = if (ended == PomodoroPhase.FOCUS) {
             val today = loadPomodoroSummary(this)?.today
-            "Focus done" to "Take a 5-minute break." + (today?.let { " Today: ${it.count} pomodoro${if (it.count == 1) "" else "s"}." } ?: "")
+            "Focus done" to "Take a real 5-minute break: stand up, stretch, look away from the screen." + (today?.let { " Today: ${it.count} pomodoro${if (it.count == 1) "" else "s"}." } ?: "")
         } else {
             "Break is over" to "Start another pomodoro when you are ready."
         }

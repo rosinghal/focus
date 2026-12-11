@@ -27,6 +27,7 @@ const render = (next) => {
   $('time').classList.toggle('hidden', !view.until);
   showTime();
   $('task').replaceChildren(...titleNodes(view.task?.name ?? ''));
+  $('break').classList.toggle('hidden', view.mode !== 'Break');
   const { summary } = view;
   $('summary').classList.toggle('hidden', !summary);
   if (!summary) return;

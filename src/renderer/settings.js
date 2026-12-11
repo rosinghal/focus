@@ -6,12 +6,58 @@ let verifyMode = 'otp';
 let pendingAction = 'save';
 let recipient = '';
 
+const MAX_MODES = 8;
+
+const modeCard = (mode = {}) => {
+  const card = document.createElement('div');
+  card.className = 'mode-card';
+  const field = (label, control) => {
+    const wrap = document.createElement('label');
+    wrap.append(label, control);
+    return wrap;
+  };
+  const name = Object.assign(document.createElement('input'), { type: 'text', maxLength: 24, value: mode.name ?? '', placeholder: 'Work, Study…' });
+  name.className = 'mode-name';
+  const kind = document.createElement('select');
+  kind.className = 'mode-kind';
+  kind.append(new Option('Allow only', 'allow'), new Option('Block', 'block'));
+  kind.value = mode.kind === 'block' ? 'block' : 'allow';
+  const sites = Object.assign(document.createElement('textarea'), { rows: 4, spellcheck: false, value: (mode.sites ?? []).join('\n') });
+  sites.className = 'mode-sites';
+  const apps = Object.assign(document.createElement('textarea'), { rows: 4, spellcheck: false, value: (mode.apps ?? []).join('\n') });
+  apps.className = 'mode-apps';
+  const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Delete mode' });
+  remove.addEventListener('click', () => {
+    card.remove();
+    renderAddMode();
+  });
+  const top = document.createElement('div');
+  top.className = 'row';
+  top.append(field('Name', name), field('Kind', kind));
+  const bottom = document.createElement('div');
+  bottom.className = 'row';
+  bottom.append(field('Websites', sites), field('Apps', apps));
+  card.append(top, bottom, remove);
+  return card;
+};
+
+const renderAddMode = () => ($('add-mode').disabled = $('modes').children.length >= MAX_MODES);
+
+const readModes = () =>
+  [...$('modes').children].map((card) => ({
+    name: card.querySelector('.mode-name').value,
+    kind: card.querySelector('.mode-kind').value,
+    sites: card.querySelector('.mode-sites').value.split('\n').map((line) => line.trim()).filter(Boolean),
+    apps: card.querySelector('.mode-apps').value.split('\n').map((line) => line.trim()).filter(Boolean),
+  }));
+
 const readForm = () => ({
   schedule: { start: $('start').value, end: $('end').value },
   newPasscode: $('new').value,
   confirmPasscode: $('confirm').value,
   blockedSites: lines('sites'),
   blockedApps: lines('apps'),
+  modes: readModes(),
   clickupToken: $('clickup-token').value,
   clickupTeamId: $('clickup-team').value,
   clickupListId: $('clickup-list').value,
@@ -31,6 +77,8 @@ const fillForm = (settings) => {
   $('end').value = settings.schedule.end;
   $('sites').value = settings.blockedSites.join('\n');
   $('apps').value = settings.blockedApps.join('\n');
+  $('modes').replaceChildren(...(settings.modes ?? []).map(modeCard));
+  renderAddMode();
   $('new').value = $('confirm').value = $('clickup-token').value = $('ai-key').value = '';
   $('clickup-team').value = settings.clickupTeamId ?? '';
   $('clickup-list').value = settings.clickupListId ?? '';
@@ -129,9 +177,14 @@ const init = async () => {
   window.focusLock.onWhatsAppUpdate(renderWhatsApp);
   if (!settings.editable) {
     $('locked').classList.remove('hidden');
-    document.querySelectorAll('input, textarea, button:not([data-tab])').forEach((el) => (el.disabled = true));
+    document.querySelectorAll('input, textarea, select, button:not([data-tab])').forEach((el) => (el.disabled = true));
     return;
   }
+
+  $('add-mode').addEventListener('click', () => {
+    $('modes').append(modeCard());
+    renderAddMode();
+  });
 
   $('wa-link').addEventListener('click', async () => {
     renderWhatsApp({ status: 'connecting' });

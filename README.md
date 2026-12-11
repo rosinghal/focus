@@ -40,10 +40,15 @@ sessions and minutes used.
 
 <br clear="right" />
 
-### Kid mode
+### Your own modes
 
-https://stick.cafe/ is always blocked; opening it offers 31 minutes of Kid mode, once per day, where only stick.cafe
-works. End it early from the menu bar (it still counts as today's use).
+Settings › Modes lets you create modes besides Entertainment (up to 8), each with a name, websites and apps.
+**Allow only** modes work like Entertainment: their sites and apps stay blocked until you start the mode, then only
+they work and other apps are hidden. **Block** modes leave their sites and apps alone until you start the mode, then
+block them for its duration. Start any mode from the menu bar under **Start Mode** (25, 50 or 90 minutes), or by
+opening a blocked site or app of an allow-only mode. One mode runs at a time. Removing sites or apps from an
+allow-only mode, or deleting it, needs the same approval as unblocking an Entertainment site. Kid mode is gone: create
+an allow-only mode with the sites you want instead.
 
 ### Pomodoro
 
@@ -68,8 +73,8 @@ focused minutes, whether it finished, and its focus level and note — is kept i
 <img src="docs/screenshots/timer.png" alt="Pomodoro timer" width="300" />
 <img src="docs/screenshots/timer-summary.png" alt="Pomodoro summary" width="300" />
 
-So you don't forget to start one: after 10 minutes at the Mac with nothing running (no pomodoro, Entertainment or
-Kid mode, and no meeting), a small card in the top-right corner asks **Start a pomodoro?** without taking focus.
+So you don't forget to start one: after 10 minutes at the Mac with nothing running (no pomodoro, Entertainment
+or other mode, and no meeting), a small card in the top-right corner asks **Start a pomodoro?** without taking focus.
 **Not now** asks again 10 minutes later. When a meeting ends, the card shows once straight away. It never shows
 during a meeting, and meeting time, the lock screen or 5 minutes away start the count again. The menu bar shows how
 long you've gone without a mode, e.g. `○ 12m`.
@@ -98,7 +103,7 @@ after a minute with nothing running, the minutes without one (`○ 12m`).
 <img src="docs/screenshots/report.png" alt="Today's report" width="300" align="right" />
 
 **Today's Report…** in the menu bar shows how today went: time active at the Mac, pomodoro focus (count, stopped
-ones, average focus level and tasks), breaks, meetings, Entertainment and Kid mode, sleep-hours unlocks, and time
+ones, average focus level and tasks), breaks, meetings, Entertainment and your own modes, sleep-hours unlocks, and time
 active outside every mode. Time outside a mode counts only while you use the Mac. Time asleep, behind the lock
 screen, or after 5 minutes away isn't counted (except a meeting you're listening to). It starts from zero each day.
 

@@ -33,7 +33,7 @@ const trackTick = (day, { now, modes, idleSeconds, screenLocked }) => {
 const minutes = (ms) => Math.round((ms ?? 0) / 60000);
 
 // Minutes come from tracked ticks rather than the logs' start and end times, so sleep and time away don't count.
-const dailyReport = ({ day, pomodoroLog, sessionLog, now }) => {
+const dailyReport = ({ day, pomodoroLog, sessionLog, modes = [], now }) => {
   const today = day && sameDay(day.at, now) ? day : emptyDay(now);
   const { ms } = today;
   const pomodoros = pomodoroLog.filter((entry) => sameDay(entry.at, now));
@@ -57,7 +57,7 @@ const dailyReport = ({ day, pomodoroLog, sessionLog, now }) => {
       sessions: sessions.length,
       minutes: minutes(ms.entertainment),
     },
-    kidMinutes: minutes(ms.kid),
+    modes: modes.map(({ id, name }) => ({ name, minutes: minutes(ms[`mode:${id}`]) })).filter((mode) => mode.minutes > 0),
     meeting: { count: today.meetings, minutes: minutes(ms.meeting) },
     unlockedMinutes: minutes(ms.unlocked),
   };

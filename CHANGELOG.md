@@ -3,6 +3,20 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.58.0] - 2026-12-11
+
+### Added
+- macOS: your own modes. Settings › Modes creates named modes with websites and apps, either **Allow only** (held back until started, then only they work) or **Block** (blocked only while it runs). Start one from the menu bar's **Start Mode** (25, 50 or 90 minutes); the report shows time per mode.
+- Android: the Pomodoro break now tells you to take a real break (stand up, stretch, look away) instead of working on.
+- macOS: the pomodoro timer and break notification do the same.
+
+### Changed
+- Android: no more Save button. Every change saves by itself a moment after you stop editing; changes that need your phone lock ask for it and are undone if you cancel.
+- Removing sites or apps from an allow-only mode (or deleting it) needs the same approval as unblocking an Entertainment site.
+
+### Removed
+- macOS: Kid mode and the always-blocked stick.cafe. Create an allow-only mode to get the same thing.
+
 ## [1.57.0] - 2026-12-11
 
 ### Added

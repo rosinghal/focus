@@ -82,7 +82,7 @@ test('the daily report takes minutes from tracked time and counts from the logs'
     noModeMinutes: 90,
     pomodoro: { completed: 1, stopped: 1, focusMinutes: 40, breakMinutes: 10, averageReview: 6.5, tasks: ['Write'] },
     entertainment: { sessions: 2, minutes: 27 },
-    kidMinutes: 0,
+    modes: [],
     meeting: { count: 2, minutes: 45 },
     unlockedMinutes: 0,
   });

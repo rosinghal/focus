@@ -36,7 +36,7 @@ test('a short pause stops the count without resetting it', () => {
 
 test('any mode, including a meeting, resets the count', () => {
   const worked = ticks(begin(), 12);
-  for (const mode of ['focus', 'break', 'entertainment', 'kid', 'meeting', 'unlocked']) {
+  for (const mode of ['focus', 'break', 'entertainment', 'meeting', 'unlocked']) {
     assert.equal(ticks(worked, 1, { ...ACTIVE, modes: [mode] }).ms, 0, mode);
   }
 });

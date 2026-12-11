@@ -22,7 +22,7 @@ const row = ({ name, minutes, detail }) => {
   return item;
 };
 
-const rows = ({ pomodoro, entertainment, meeting, kidMinutes, unlockedMinutes, noModeMinutes }) => [
+const rows = ({ pomodoro, entertainment, meeting, modes, unlockedMinutes, noModeMinutes }) => [
   {
     name: 'Pomodoro focus',
     minutes: pomodoro.focusMinutes,
@@ -37,7 +37,7 @@ const rows = ({ pomodoro, entertainment, meeting, kidMinutes, unlockedMinutes, n
   { name: 'Breaks', minutes: pomodoro.breakMinutes },
   { name: 'Meetings', minutes: meeting.minutes, detail: plural(meeting.count, 'meeting') },
   { name: 'Entertainment mode', minutes: entertainment.minutes, detail: plural(entertainment.sessions, 'session') },
-  { name: 'Kid mode', minutes: kidMinutes },
+  ...modes.map((mode) => ({ name: `${mode.name} mode`, minutes: mode.minutes })),
   { name: 'Unlocked in sleep hours', minutes: unlockedMinutes },
   { name: 'No mode', minutes: noModeMinutes, detail: 'active, outside every mode' },
 ];

@@ -1,23 +1,17 @@
 const params = new URLSearchParams(location.search);
-const kind = ['offer', 'notice', 'used'].includes(params.get('kind')) ? params.get('kind') : 'offer';
-const kid = params.get('mode') === 'kid';
+const kind = ['offer', 'notice'].includes(params.get('kind')) ? params.get('kind') : 'offer';
 const minutes = params.get('minutes') ?? '';
-
-const offerText = kid
-  ? `Start ${minutes} minutes of Kid mode? Only stick.cafe will work, other apps are hidden, and it can be used once a day.`
-  : `Start ${minutes} minutes of Entertainment mode? Only your entertainment sites and apps will work until it ends, and other apps are hidden.`;
-const noticeText = kid
-  ? `Only stick.cafe for ${minutes} more min.`
-  : `Only your entertainment sites and apps for ${minutes} more min.`;
+const modeName = params.get('modeName') ?? 'Entertainment mode';
 
 document.getElementById(kind).classList.remove('hidden');
 document.querySelectorAll('.name').forEach((el) => (el.textContent = params.get('name') ?? 'This'));
-document.getElementById('offer-text').textContent = offerText;
-document.getElementById('start').textContent = kid ? 'Start Kid mode' : 'Start Entertainment mode';
-document.getElementById('notice-title').textContent = kid ? 'Kid mode' : 'Entertainment mode';
-document.getElementById('notice-text').textContent = noticeText;
+document.getElementById('offer-text').textContent =
+  `Start ${minutes} minutes of ${modeName}? Only its sites and apps will work until it ends, and other apps are hidden.`;
+document.getElementById('start').textContent = `Start ${modeName}`;
+document.getElementById('notice-title').textContent = modeName;
+document.getElementById('notice-text').textContent = `Only its sites and apps for ${minutes} more min.`;
 
-if (!kid && params.has('todaySessions')) {
+if (params.has('todaySessions')) {
   const sessions = Number(params.get('todaySessions'));
   const plural = sessions === 1 ? 'session' : 'sessions';
   document.querySelectorAll('.stats').forEach((el) => {

@@ -39,6 +39,7 @@ test('ignores fields from the old email-based config', () => {
     passcode: null,
     blockedSites: [],
     blockedApps: [],
+    modes: [],
     clickupToken: null,
     clickupTeamId: null,
     clickupListId: null,
@@ -192,6 +193,7 @@ test('toPublicSettings never exposes the passcode hash or the API keys', () => {
     hasPasscode: true,
     blockedSites: [],
     blockedApps: [],
+    modes: [],
     hasClickupToken: false,
     clickupTeamId: '1234567',
     clickupListId: '900000000001',
@@ -213,8 +215,7 @@ test('store round-trips config, state, history and pomodoros', () => {
     graceUsedAt: 0,
     trackingSince: 0,
     sessionUntil: 0,
-    sessionKind: 'session',
-    kidUsedAt: 0,
+    sessionMode: '',
     hiddenApps: [],
     pomodoro: null,
     pomodoroSummary: null,
@@ -232,8 +233,27 @@ test('store round-trips config, state, history and pomodoros', () => {
   store.saveConfig(configured());
   assert.deepEqual(store.loadConfig(), withDefaults(configured()));
 
-  const saved = { bypassUntil: 123, graceUsedAt: 45, trackingSince: 6, sessionUntil: 7, sessionKind: 'kid', kidUsedAt: 8, hiddenApps: ['Notes'], pomodoro: null, pomodoroSummary: null, sessionLog: [], morningPromptedAt: 9, today: { at: 10, ms: { none: 11 }, meetings: 0, inMeeting: false } };
+  const saved = { bypassUntil: 123, graceUsedAt: 45, trackingSince: 6, sessionUntil: 7, sessionMode: 'kids', hiddenApps: ['Notes'], pomodoro: null, pomodoroSummary: null, sessionLog: [], morningPromptedAt: 9, today: { at: 10, ms: { none: 11 }, meetings: 0, inMeeting: false } };
   store.saveState(saved);
   assert.deepEqual(store.loadState(), saved);
   fs.rmSync(dir, { recursive: true });
+});
+
+test('custom modes are validated and saved; dropping an allow mode or its sites needs approval, dropping a block mode does not', () => {
+  const modes = [
+    { name: 'Study', kind: 'allow', sites: ['stick.cafe', 'khanacademy.org'], apps: ['Anki'] },
+    { name: 'Work', kind: 'block', sites: ['x.com'], apps: [] },
+  ];
+  const base = configured();
+  const { config, errors } = applySettings(base, { schedule, modes }, 's');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(config.modes.map((mode) => mode.id), ['study', 'work']);
+  assert.equal(applySettings(configured(), { schedule, modes: [{ name: 'Entertainment' }] }, 's').errors.length, 1);
+  assert.deepEqual(restrictionChanges(base, config), []);
+  const trimmed = applySettings(config, { schedule, modes: [{ ...modes[0], sites: ['stick.cafe'], apps: [] }, modes[1]] }, 's').config;
+  assert.deepEqual(restrictionChanges(config, trimmed), ['Unblock sites: khanacademy.org', 'Unblock apps: Anki']);
+  const gone = applySettings(config, { schedule, modes: [modes[0]] }, 's').config;
+  assert.deepEqual(restrictionChanges(config, gone), []);
+  const none = applySettings(config, { schedule, modes: [modes[1]] }, 's').config;
+  assert.equal(restrictionChanges(config, none).length, 2);
 });

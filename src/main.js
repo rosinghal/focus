@@ -67,8 +67,7 @@ let state = {
   graceUsedAt: 0,
   trackingSince: 0,
   sessionUntil: 0,
-  sessionKind: 'session',
-  kidUsedAt: 0,
+  sessionMode: '',
   hiddenApps: [],
   pomodoro: null,
   pomodoroSummary: null,
@@ -128,8 +127,10 @@ const isReminderSender = (event) => reminderWindow?.webContents === event.sender
 const isNudgeSender = (event) => nudgeWindow?.webContents === event.sender;
 const isReportSender = (event) => reportWindow?.webContents === event.sender;
 const inSession = () => blocklist.isSessionActive(Date.now(), state.sessionUntil);
-const isKidSession = () => state.sessionKind === 'kid';
-const sessionRules = () => blocklist.sessionRules(state.sessionKind, config);
+const runningMode = () => (inSession() ? blocklist.findMode(config, state.sessionMode) : null);
+const sessionRules = () => blocklist.sessionRules(runningMode() ?? blocklist.findMode(config, blocklist.ENTERTAINMENT_ID));
+const modeLabel = () =>
+  blocklist.modeLabel(blocklist.findMode(config, state.sessionMode) ?? blocklist.findMode(config, blocklist.ENTERTAINMENT_ID));
 const pomodoroActive = () => pomodoro.isPomodoroActive(state.pomodoro, Date.now());
 const focusing = () => pomodoro.isFocusing(state.pomodoro, Date.now());
 
@@ -309,7 +310,7 @@ const openReport = () => {
 
 const currentModes = (now) => [
   ...(focusing() ? ['focus'] : pomodoroActive() ? ['break'] : []),
-  ...(inSession() ? [isKidSession() ? 'kid' : 'entertainment'] : []),
+  ...(inSession() ? [state.sessionMode === blocklist.ENTERTAINMENT_ID ? 'entertainment' : `mode:${state.sessionMode}`] : []),
   ...(meetingState.kind ? ['meeting'] : []),
   ...(isInBlockWindow(now, config.schedule) && isBypassActive(now.getTime(), state.bypassUntil) ? ['unlocked'] : []),
 ];
@@ -331,6 +332,7 @@ const todayReport = () => {
     day: state.today,
     pomodoroLog,
     sessionLog: state.sessionLog,
+    modes: config.modes,
     now,
   });
 };
@@ -516,7 +518,7 @@ const advancePomodoro = () => {
   if (ended === 'focus') finishFocus(true);
   updateState({ pomodoro: next });
   updateTimer();
-  if (ended === 'focus') notify(`Pomodoro done: ${state.pomodoro.task.name}. Take a ${pomodoro.BREAK_MS / 60000}-minute break.`);
+  if (ended === 'focus') notify(`Pomodoro done: ${state.pomodoro.task.name}. Take a real ${pomodoro.BREAK_MS / 60000}-minute break: stand up, stretch, look away from the screen.`);
   else {
     notify('Break is over. Start another pomodoro when you are ready.');
     showPomodoro();
@@ -609,12 +611,25 @@ const updateTray = (now) => {
         ? [
             { type: 'separator' },
             {
-              label: `${isKidSession() ? 'Kid mode' : 'Entertainment mode'} until ${clockTime(state.sessionUntil)}`,
+              label: `${modeLabel()} until ${clockTime(state.sessionUntil)}`,
               enabled: false,
             },
-            { label: isKidSession() ? 'End Kid Mode' : 'End Entertainment Mode', click: endSession },
+            { label: `End ${modeLabel()}`, click: endSession },
           ]
-        : []),
+        : [
+            { type: 'separator' },
+            {
+              label: 'Start Mode',
+              enabled: isConfigured(config) && !focusing(),
+              submenu: blocklist.allModes(config).map((mode) => ({
+                label: `${mode.name} (${mode.kind === 'block' ? 'blocks' : 'allows only'})`,
+                submenu: blocklist.SESSION_CHOICES_MIN.map((minutes) => ({
+                  label: `${minutes} minutes`,
+                  click: () => startModeSession(mode.id, minutes),
+                })),
+              })),
+            },
+          ]),
       ...(meetingState.kind
         ? [
             { type: 'separator' },
@@ -676,54 +691,59 @@ const sessionStatsQuery = () => {
   return { todaySessions: String(sessions), todayMinutes: String(minutes) };
 };
 
-const offerSession = (name, appPath = null) => {
-  if (name !== blocklist.KID_SITE) {
-    sessionOffer = { kind: 'session', appPath };
-    showBlockedWindow({
-      kind: 'offer',
-      mode: 'session',
-      name,
-      minutes: String(blocklist.SESSION_MS / 60000),
-      ...sessionStatsQuery(),
-    });
-  } else if (blocklist.kidModeAvailable(new Date(), state.kidUsedAt)) {
-    sessionOffer = { kind: 'kid', appPath };
-    showBlockedWindow({ kind: 'offer', mode: 'kid', name, minutes: String(blocklist.KID_SESSION_MS / 60000) });
-  } else {
-    sessionOffer = null;
-    showBlockedWindow({ kind: 'used', name });
-  }
+const offerSession = (mode, name, appPath = null) => {
+  sessionOffer = { modeId: mode.id, appPath };
+  showBlockedWindow({
+    kind: 'offer',
+    name,
+    modeName: blocklist.modeLabel(mode),
+    minutes: String(blocklist.SESSION_MS / 60000),
+    ...(mode.id === blocklist.ENTERTAINMENT_ID ? sessionStatsQuery() : {}),
+  });
 };
 
-const startSession = () => {
-  const { kind, appPath } = sessionOffer;
+const beginSession = (mode, minutes, appPath = null) => {
   const now = Date.now();
-  const { durationMs } = blocklist.sessionRules(kind, config);
+  const durationMs = minutes * 60 * 1000;
   updateState({
     sessionUntil: now + durationMs,
-    sessionKind: kind,
-    ...(kind === 'kid'
-      ? { kidUsedAt: now }
-      : { sessionLog: blocklist.logSession(state.sessionLog, now, now + durationMs) }),
+    sessionMode: mode.id,
+    ...(mode.id === blocklist.ENTERTAINMENT_ID ? { sessionLog: blocklist.logSession(state.sessionLog, now, now + durationMs) } : {}),
   });
   if (appPath) run('open', [appPath]).catch(() => {});
   sessionOffer = null;
   tick();
 };
 
+const startSession = () => {
+  const mode = blocklist.findMode(config, sessionOffer.modeId);
+  if (mode) beginSession(mode, blocklist.SESSION_MS / 60000, sessionOffer.appPath);
+};
+
+const startModeSession = (id, minutes) => {
+  const mode = blocklist.findMode(config, id);
+  if (!mode || inSession() || focusing() || !isConfigured(config)) return;
+  blockedWindow?.destroy();
+  beginSession(mode, minutes);
+};
+
 const endSession = () => {
-  const kid = isKidSession();
-  updateState({ sessionUntil: 0, ...(kid ? {} : { sessionLog: blocklist.endSessionLog(state.sessionLog, Date.now()) }) });
+  const label = modeLabel();
+  updateState({
+    sessionUntil: 0,
+    ...(state.sessionMode === blocklist.ENTERTAINMENT_ID ? { sessionLog: blocklist.endSessionLog(state.sessionLog, Date.now()) } : {}),
+  });
   offersPaused = true;
-  notify(kid ? 'Kid mode is over for today.' : 'Entertainment mode is over. Your entertainment sites and apps are blocked again.');
+  notify(`${label} is over. Its sites and apps are back to normal.`);
   tick();
 };
 
 const quitBlockedApps = (processes, offer) =>
-  blocklist.blockedProcesses(processes, config.blockedApps).forEach((proc) => {
+  blocklist.blockedProcesses(processes, blocklist.enforcedBlocks(config, runningMode()).apps).forEach((proc) => {
     try {
       process.kill(proc.pid);
-      if (offer) offerSession(proc.name, blocklist.appBundlePath(proc.path));
+      const mode = blocklist.offeringMode(config, 'app', proc.name);
+      if (offer && mode) offerSession(mode, proc.name, blocklist.appBundlePath(proc.path));
     } catch {}
   });
 
@@ -736,9 +756,9 @@ const hideOtherApps = async () => {
   const minutes = blocklist.sessionMinutesLeft(Date.now(), state.sessionUntil);
   showBlockedWindow({
     kind: 'notice',
-    mode: state.sessionKind,
+    modeName: modeLabel(),
     minutes: String(minutes),
-    ...(isKidSession() ? {} : sessionStatsQuery()),
+    ...(state.sessionMode === blocklist.ENTERTAINMENT_ID ? sessionStatsQuery() : {}),
   });
 };
 
@@ -751,16 +771,19 @@ const unhideApps = async () => {
 };
 
 const enforceTabs = async (processes, session, offer) => {
+  const running = runningMode();
   const { sites, page } = session
     ? sessionRules()
-    : { sites: blocklist.blockingSites(config.blockedSites), page: null };
+    : { sites: blocklist.enforcedBlocks(config, running).sites, page: null };
+  const hints = session ? {} : blocklist.blockedHints(config, running, sites);
   for (const browser of blocklist.runningBrowsers(processes)) {
-    const script = blocklist.enforceTabsScript(browser, sites, page);
+    const script = blocklist.enforceTabsScript(browser, sites, page, hints);
     const { stdout } = await run('osascript', ['-l', 'JavaScript', '-e', script], {
       timeout: BLOCK_SCRIPT_TIMEOUT_MS,
     }).catch(() => ({ stdout: '' }));
     const [site] = blocklist.parseScriptList(stdout);
-    if (site && offer) offerSession(site);
+    const mode = site && blocklist.offeringMode(config, 'site', site);
+    if (mode && offer) offerSession(mode, site);
   }
 };
 
@@ -944,11 +967,11 @@ const watchMeeting = async (processes) => {
 const enforceBlocklist = async () => {
   if (enforcingBlocklist || process.platform !== 'darwin' || !isConfigured(config)) return;
   enforcingBlocklist = true;
-  const session = inSession();
+  const session = runningMode()?.kind === 'allow';
   try {
     const { stdout } = await run('ps', ['-axo', 'pid=,comm=']);
     const processes = blocklist.runningApps(stdout);
-    const offer = !session && !offersPaused && !focusing();
+    const offer = !inSession() && !offersPaused && !focusing();
     if (session) await hideOtherApps().catch(() => {});
     else {
       quitBlockedApps(processes, offer);
@@ -967,7 +990,7 @@ const enforceBlocklist = async () => {
 
 const tick = () => {
   const now = new Date();
-  if (state.sessionUntil && !inSession()) endSession();
+  if ((state.sessionUntil && !inSession()) || (inSession() && !runningMode())) endSession();
   advancePomodoro();
   const locked =
     isConfigured(config) && shouldLock({ now, schedule: config.schedule, bypassUntil: state.bypassUntil });
@@ -1123,7 +1146,6 @@ const registerIpc = () => {
 
   ipcMain.handle('blocked:start-session', (event) => {
     if (!isBlockedSender(event) || inSession() || focusing() || !sessionOffer) return { ok: false };
-    if (sessionOffer.kind === 'kid' && !blocklist.kidModeAvailable(new Date(), state.kidUsedAt)) return { ok: false };
     startSession();
     return { ok: true };
   });
