@@ -311,7 +311,7 @@ fun SettingsScreen(
             StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 1 }
         }
         ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            listOf("Modes", "Setup", "Report").forEachIndexed { index, title ->
+            listOf("Modes", "Setup", "Pomodoro", "Report").forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { if (tab == index) editingMode = null; tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
             }
         }
@@ -407,6 +407,7 @@ fun SettingsScreen(
                 }
 
                 }
+                2 -> PomodoroTab()
                 else -> {
                 ReportCard(saved.schedule, appMs, labels)
 

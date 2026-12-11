@@ -30,6 +30,9 @@ import app.focus.core.buildPlan
 import app.focus.core.planVerdict
 import app.focus.core.isConfigured
 import app.focus.core.isLockShown
+import app.focus.core.PomodoroPhase
+import app.focus.core.isFocusing
+import app.focus.core.isPomodoroActive
 import app.focus.core.lockCovers
 import app.focus.core.sleepBlockedPackages
 import app.focus.core.Verdict
@@ -40,6 +43,8 @@ private const val CHANNEL = "enforcement"
 private const val NOTIFICATION_ID = 1
 private const val WIND_DOWN_ID = 2
 private const val WIND_DOWN_CHANNEL = "wind_down"
+private const val POMODORO_CHANNEL = "pomodoro"
+private const val POMODORO_ALERT_ID = 3
 private const val TICK_MS = 250L
 private const val RELAUNCH_GAP_MS = 1500L
 private const val CACHE_MS = 30_000L
@@ -47,9 +52,10 @@ private const val BEAT_MS = 30_000L
 private const val INITIAL_LOOKBACK_MS = 6 * 60 * 60_000L
 private const val ACTION_END = "app.focus.android.END_SESSION"
 private const val ACTION_LOCK = "app.focus.android.LOCK_NOW"
+private const val ACTION_POMODORO = "app.focus.android.STOP_POMODORO"
 
 data class Banner(val kind: Kind, val until: Long, val label: String = "", val endable: Boolean = true) {
-    enum class Kind { IDLE, SESSION, UNLOCKED }
+    enum class Kind { IDLE, SESSION, UNLOCKED, POMODORO }
 }
 
 class EnforcementService : Service() {
@@ -86,6 +92,7 @@ class EnforcementService : Service() {
             .apply {
                 createNotificationChannel(NotificationChannel(CHANNEL, "Focus", NotificationManager.IMPORTANCE_LOW))
                 createNotificationChannel(NotificationChannel(WIND_DOWN_CHANNEL, "Sleep hours reminder", NotificationManager.IMPORTANCE_DEFAULT))
+                createNotificationChannel(NotificationChannel(POMODORO_CHANNEL, "Pomodoro", NotificationManager.IMPORTANCE_HIGH))
             }
         startForeground(NOTIFICATION_ID, notification(Banner(Banner.Kind.IDLE, 0L)))
         logEvent(this, "service created")
@@ -166,6 +173,8 @@ class EnforcementService : Service() {
     private fun enforce() {
         val now = System.currentTimeMillis()
         val config = loadConfig(this)
+        pomodoroTick(now)
+        val pomodoro = loadPomodoro(this)?.takeIf { isPomodoroActive(it, now) }
         val sessionUntil = loadSessionUntil(this)
         val active = activeMode(config.modes, loadSessionMode(this), now, sessionUntil)
         val bypassUntil = loadLockState(this).bypassUntil
@@ -174,6 +183,7 @@ class EnforcementService : Service() {
             when {
                 unlocked -> Banner(Banner.Kind.UNLOCKED, bypassUntil)
                 active != null -> Banner(Banner.Kind.SESSION, sessionUntil, active.name, endable = active.kind == ModeKind.ALLOW_ONLY)
+                pomodoro != null -> Banner(Banner.Kind.POMODORO, pomodoro.until, if (pomodoro.phase == PomodoroPhase.FOCUS) "Focus" else "Break")
                 else -> Banner(Banner.Kind.IDLE, 0L)
             },
         )
@@ -206,7 +216,9 @@ class EnforcementService : Service() {
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
         val target = if (lockNeeded) LockActivity::class.java else BlockActivity::class.java
-        val kind = if (verdict == Verdict.NOTICE) BlockActivity.KIND_NOTICE else BlockActivity.KIND_OFFER
+        val focusing = isFocusing(loadPomodoro(this), now)
+        // A notice with no running mode sends the app home without a prompt, so offers stay quiet while focusing.
+        val kind = if (verdict == Verdict.NOTICE || (focusing && !lockNeeded)) BlockActivity.KIND_NOTICE else BlockActivity.KIND_OFFER
         logEvent(this, "launching ${target.simpleName} over $foreground")
         runCatching {
             startActivity(
@@ -217,6 +229,26 @@ class EnforcementService : Service() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
+    }
+
+    private fun pomodoroTick(now: Long) {
+        val ended = advanceFocus(this, now) ?: return
+        val (title, text) = if (ended == PomodoroPhase.FOCUS) {
+            val today = loadPomodoroSummary(this)?.today
+            "Focus done" to "Take a 5-minute break." + (today?.let { " Today: ${it.count} pomodoro${if (it.count == 1) "" else "s"}." } ?: "")
+        } else {
+            "Break is over" to "Start another pomodoro when you are ready."
+        }
+        getSystemService(NotificationManager::class.java).notify(
+            POMODORO_ALERT_ID,
+            Notification.Builder(this, POMODORO_CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+                .build(),
+        )
     }
 
     private fun windDown(config: Config) {
@@ -258,6 +290,9 @@ class EnforcementService : Service() {
             Banner.Kind.UNLOCKED -> builder.setContentTitle("Unlocked for sleep hours")
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
                 .addAction(action("Lock now", 1, ACTION_LOCK))
+            Banner.Kind.POMODORO -> builder.setContentTitle(banner.label)
+                .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
+                .addAction(action(if (banner.label == "Focus") "Stop" else "End break", 2, ACTION_POMODORO))
             Banner.Kind.IDLE -> builder.setContentTitle("Focus is on")
         }
         return builder.build()
@@ -272,7 +307,10 @@ class EnforcementService : Service() {
 
 class EndSessionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_LOCK) {
+        if (intent.action == ACTION_POMODORO) {
+            stopFocus(context)
+            logEvent(context, "pomodoro stopped from the notification")
+        } else if (intent.action == ACTION_LOCK) {
             saveLockState(context, loadLockState(context).copy(bypassUntil = 0))
             endEvent(context, setOf(EventKind.UNLOCK, EventKind.GRACE, EventKind.SKIP), System.currentTimeMillis())
             logEvent(context, "unlock ended early from the notification")

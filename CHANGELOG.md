@@ -3,6 +3,19 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.56.0] - 2026-12-11
+
+### Added
+
+- Android: a **Pomodoro** tab, like the Mac app. Type a goal (or pick one of your ClickUp tasks due today, or search
+  your assigned tasks), then Start: 25 minutes of focus and a 5-minute break, counted down in the notification with a
+  Stop / End break button and an alert when each phase ends. While focusing, apps held back by your modes close quietly
+  instead of offering a session, and a pomodoro can't start during a running mode. A summary shows what you focused on
+  with today's totals and a **Mark task complete** button, and the tab lists today's pomodoros (kept 90 days).
+  ClickUp is optional (token, workspace and list in the same tab): tasks can be marked done, moved to tomorrow, starred
+  or opened, and a goal with #tags creates a new task due today. The AI focus review, the morning prompt and the
+  start-a-pomodoro nudge stay Mac-only for now.
+
 ## [1.55.3] - 2026-12-11
 
 ### Fixed

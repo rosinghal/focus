@@ -16,6 +16,16 @@ import app.focus.core.encodeEvent
 import app.focus.core.endActiveEvent
 import app.focus.core.LockState
 import app.focus.core.Schedule
+import app.focus.core.Pomodoro
+import app.focus.core.PomodoroEntry
+import app.focus.core.PomodoroSummary
+import app.focus.core.decodeEntry
+import app.focus.core.decodePomodoro
+import app.focus.core.decodeSummary
+import app.focus.core.encodeEntry
+import app.focus.core.encodePomodoro
+import app.focus.core.encodeSummary
+import app.focus.core.isValidToken
 
 private fun prefs(context: Context) = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
@@ -205,4 +215,36 @@ fun loadWindDownKey(context: Context): String = prefs(context).getString("windDo
 
 fun saveWindDownKey(context: Context, key: String) {
     prefs(context).edit().putString("windDownKey", key).apply()
+}
+
+data class ClickUpConfig(val token: String = "", val teamId: String = "", val listId: String = "") {
+    val ready get() = isValidToken(token) && teamId.isNotEmpty()
+}
+
+fun loadClickUp(context: Context): ClickUpConfig {
+    val p = prefs(context)
+    return ClickUpConfig(p.getString("clickupToken", "").orEmpty(), p.getString("clickupTeam", "").orEmpty(), p.getString("clickupList", "").orEmpty())
+}
+
+fun saveClickUp(context: Context, config: ClickUpConfig) {
+    prefs(context).edit().putString("clickupToken", config.token).putString("clickupTeam", config.teamId).putString("clickupList", config.listId).apply()
+}
+
+fun loadPomodoro(context: Context): Pomodoro? = prefs(context).getString("pomodoro", null)?.let(::decodePomodoro)
+
+fun savePomodoro(context: Context, pomodoro: Pomodoro?) {
+    prefs(context).edit().apply { if (pomodoro == null) remove("pomodoro") else putString("pomodoro", encodePomodoro(pomodoro)) }.apply()
+}
+
+fun loadPomodoroSummary(context: Context): PomodoroSummary? = prefs(context).getString("pomodoroSummary", null)?.let(::decodeSummary)
+
+fun savePomodoroSummary(context: Context, summary: PomodoroSummary?) {
+    prefs(context).edit().apply { if (summary == null) remove("pomodoroSummary") else putString("pomodoroSummary", encodeSummary(summary)) }.apply()
+}
+
+fun loadPomodoroLog(context: Context): List<PomodoroEntry> =
+    prefs(context).getStringSet("pomodoroLog", emptySet()).orEmpty().mapNotNull(::decodeEntry).sortedBy { it.at }
+
+fun savePomodoroLog(context: Context, log: List<PomodoroEntry>) {
+    prefs(context).edit().putStringSet("pomodoroLog", log.map(::encodeEntry).toSet()).apply()
 }
