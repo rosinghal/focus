@@ -1,9 +1,13 @@
 package app.focus.android
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,7 +38,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.focus.core.ClickUpTask
+import app.focus.core.FOCUS_MS
 import app.focus.core.MIN_GOAL_LENGTH
+import app.focus.core.ModeKind
+import app.focus.core.breakUntilMs
 import app.focus.core.Pomodoro
 import app.focus.core.PomodoroPhase
 import app.focus.core.PomodoroSummary
@@ -62,8 +70,17 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-fun startFocus(context: Context, task: PomodoroTask, now: Long = System.currentTimeMillis()) {
-    savePomodoro(context, startPomodoro(task, now))
+private fun Context.findActivity(): Activity? {
+    var current = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
+fun startFocus(context: Context, task: PomodoroTask, mode: String = "", now: Long = System.currentTimeMillis()) {
+    savePomodoro(context, startPomodoro(task, now, mode))
     savePomodoroSummary(context, null)
     logEvent(context, "pomodoro started: ${task.name}")
 }
@@ -78,7 +95,15 @@ private fun recordFocus(context: Context, pomodoro: Pomodoro, now: Long, complet
 /** Stops the focus (logging what was done) or ends the break; no break follows a stopped focus. */
 fun stopFocus(context: Context, now: Long = System.currentTimeMillis()) {
     val pomodoro = loadPomodoro(context) ?: return
-    if (pomodoro.phase == PomodoroPhase.FOCUS) recordFocus(context, pomodoro, now, false)
+    if (pomodoro.phase == PomodoroPhase.FOCUS) {
+        recordFocus(context, pomodoro, now, false)
+        // Only an allow-only mode ends with the pomodoro: ending a block mode early needs the phone lock.
+        val config = loadConfig(context)
+        val running = activeMode(config.modes, loadSessionMode(context), now, loadSessionUntil(context))
+        if (pomodoro.mode.isNotEmpty() && running?.id == pomodoro.mode && running.kind == ModeKind.ALLOW_ONLY) {
+            endSession(context, "pomodoro stopped")
+        }
+    }
     savePomodoro(context, null)
 }
 
@@ -141,13 +166,21 @@ fun PomodoroTab() {
             }
         }
     }
+    var morning by remember { mutableStateOf(loadMorningPromptOn(context)) }
+    Section("Morning prompt") {
+        ToggleRow("Open this tab each morning", "The first time you pick up your phone after sleep hours end, Focus opens the Pomodoro tab so you can pick the day's first task.", morning) {
+            morning = it
+            saveMorningPromptOn(context, it)
+        }
+    }
     ClickUpSection(cfg) { cfg = it; saveClickUp(context, it) }
 }
 
 @Composable
 private fun RunningSection(context: Context, pomodoro: Pomodoro, summary: PomodoroSummary?, cfg: ClickUpConfig, now: Long, onChanged: () -> Unit) {
     val focus = pomodoro.phase == PomodoroPhase.FOCUS
-    Section(if (focus) "Focus" else "Break", pomodoro.task.name.ifEmpty { null }) {
+    val modeName = loadConfig(context).modes.firstOrNull { it.id == pomodoro.mode }?.name
+    Section(if (focus) "Focus" else "Break", listOfNotNull(pomodoro.task.name.ifEmpty { null }, modeName?.let { "with $it" }).joinToString(" · ").ifEmpty { null }) {
         Text(
             formatCountdown((pomodoro.until - now).coerceAtLeast(0)),
             style = MaterialTheme.typography.displayLarge,
@@ -211,6 +244,8 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableStateOf(0) }
     val client = remember(cfg) { ClickUpClient(cfg.token, cfg.teamId, cfg.listId) }
+    val modes = remember { loadConfig(context).modes }
+    var modeChoice by rememberSaveable { mutableStateOf("") }
     val parsed = parseTaskTitle(goal)
     val goalValid = parsed.name.length >= MIN_GOAL_LENGTH
     val canCreate = cfg.ready && cfg.listId.isNotEmpty()
@@ -231,6 +266,8 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
     val chosen = if (selection == NEW_TASK) null else tasks.firstOrNull { it.id == (selection ?: tasks.firstOrNull()?.id) }
     val creating = chosen == null && goalValid && canCreate
     val canStart = blockedBy == null && !starting && (chosen != null || goalValid)
+    LaunchedEffect(chosen?.id) { chosen?.let { modeChoice = loadTaskMode(context, it.id) } }
+    val mode = modes.firstOrNull { it.id == modeChoice }
 
     Section("Pomodoro", "25 minutes of focus, then a 5-minute break. Apps held back by your modes stay closed while you focus.") {
         if (blockedBy != null) {
@@ -297,8 +334,25 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
                 Text("Set a list in the ClickUp section below to create tasks from here. This pomodoro will use your goal as its name.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (modes.isNotEmpty()) {
+            Text("Mode for this pomodoro (optional)", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = mode == null, onClick = { modeChoice = "" }, label = { Text("None") })
+                modes.forEach { option ->
+                    FilterChip(selected = mode?.id == option.id, onClick = { modeChoice = option.id }, label = { Text(option.name) })
+                }
+            }
+            if (mode != null) {
+                Text(
+                    if (mode.kind == ModeKind.ALLOW_ONLY) "${mode.name} runs for the 25 minutes: only its apps and sites open. Starting it asks for your phone lock."
+                    else "${mode.name} runs for the 25 minutes: its apps and sites are blocked.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        BigButton(if (creating) "Create and start" else "Start", {
+        val begin = {
             scope.launch {
                 starting = true
                 error = ""
@@ -311,13 +365,29 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
                         }
                     }
                 }
-                result.onSuccess {
-                    startFocus(context, it)
+                result.onSuccess { task ->
+                    startFocus(context, task, mode?.id.orEmpty())
+                    if (mode != null) beginSession(context, mode, (FOCUS_MS / 60_000).toInt())
+                    if (task.id.isNotEmpty()) saveTaskMode(context, task.id, mode?.id.orEmpty())
                     goal = ""
                     selection = null
                     onStarted()
                 }.onFailure { error = "Couldn't create the task in ClickUp. Check the token and list below." }
                 starting = false
+            }
+            Unit
+        }
+        BigButton(if (creating) "Create and start" else "Start", {
+            val gate = mode
+            if (gate == null || gate.kind != ModeKind.ALLOW_ONLY) return@BigButton begin()
+            val gateIds = loadConfig(context).modes.filter { it.kind == ModeKind.ALLOW_ONLY }.map { it.id }.toSet()
+            val activity = context.findActivity()
+            when {
+                breakUntilMs(loadHistory(context), gateIds) > System.currentTimeMillis() -> error = "Take your break first."
+                !authAvailable(context) || activity == null -> error = "Set up a screen lock or fingerprint in Android settings first."
+                else -> confirmWithPhoneLock(activity, "Start ${gate.name}", "Pomodoro, 25 min") { ok ->
+                    if (ok) begin() else error = "Not confirmed."
+                }
             }
         }, enabled = canStart)
     }

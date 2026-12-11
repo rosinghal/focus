@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         installed = launchableApps(this)
+        TabRequest.tab = intent.getIntExtra(EXTRA_TAB, -1)
         setContent {
             val labels = remember(installed) { installed.associate { it.packageName to appLabel(this, it.packageName) } }
             ScreenRoot {
@@ -154,6 +155,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        TabRequest.tab = intent.getIntExtra(EXTRA_TAB, -1)
     }
 
     override fun onResume() {
@@ -302,6 +309,10 @@ fun SettingsScreen(
 
     var tab by rememberSaveable { mutableStateOf(0) }
     val tabTitles = listOf("Modes", "Setup", "Pomodoro", "Report")
+    LaunchedEffect(TabRequest.tab) {
+        if (TabRequest.tab in tabTitles.indices) tab = TabRequest.tab
+        TabRequest.tab = -1
+    }
     val hasSettings = tab <= 1
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
@@ -914,3 +925,11 @@ private fun UpdateSection() {
 }
 
 private const val SWIPE_DISTANCE_PX = 140f
+
+const val EXTRA_TAB = "tab"
+const val POMODORO_TAB = 2
+
+/** The tab another part of the app (the morning prompt) wants shown next. */
+object TabRequest {
+    var tab by mutableStateOf(-1)
+}

@@ -1,7 +1,9 @@
 package app.focus.android
 
 import android.app.Notification
+import android.app.KeyguardManager
 import android.app.NotificationChannel
+import android.os.PowerManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -30,6 +32,7 @@ import app.focus.core.buildPlan
 import app.focus.core.planVerdict
 import app.focus.core.isConfigured
 import app.focus.core.isLockShown
+import app.focus.core.isMorningPromptDue
 import app.focus.core.PomodoroPhase
 import app.focus.core.isFocusing
 import app.focus.core.isPomodoroActive
@@ -211,6 +214,7 @@ class EnforcementService : Service() {
         val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = planVerdict(foreground, plan)
         val covered = if (lockNeeded) lockCovers(foreground, sleepBlocked, essential) else verdict != Verdict.ALLOW
+        morningPrompt(now, clock, config, lockNeeded || active != null || isPomodoroActive(loadPomodoro(this), now))
         val decision = "fg=$foreground lock=$lockNeeded gatedBy=${plan.gatedBy[foreground]} inAllowed=${foreground in allowed} session=${active?.id} covered=$covered verdict=$verdict"
         if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
@@ -229,6 +233,23 @@ class EnforcementService : Service() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
+    }
+
+    private fun morningPrompt(now: Long, clock: LocalDateTime, config: Config, busy: Boolean) {
+        if (!isConfigured(config) || !loadMorningPromptOn(this)) return
+        val prompted = loadMorningPromptedAt(this)
+        // The first run only records the time, so installing mid-day doesn't open it.
+        if (prompted == 0L) return saveMorningPromptedAt(this, now)
+        val inUse = getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (!isMorningPromptDue(clock, ZoneId.systemDefault(), config.schedule, prompted, inUse, busy)) return
+        saveMorningPromptedAt(this, now)
+        logEvent(this, "morning prompt")
+        runCatching {
+            startActivity(
+                Intent(this, MainActivity::class.java).putExtra(EXTRA_TAB, POMODORO_TAB)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }.onFailure { logEvent(this, "ERROR morning prompt: $it") }
     }
 
     private fun pomodoroTick(now: Long) {

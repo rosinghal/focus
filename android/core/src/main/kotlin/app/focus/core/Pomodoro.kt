@@ -14,7 +14,8 @@ enum class PomodoroPhase { FOCUS, BREAK }
 /** A task id is empty for a goal that was never linked to ClickUp. */
 data class PomodoroTask(val id: String, val name: String)
 
-data class Pomodoro(val phase: PomodoroPhase, val startedAt: Long, val until: Long, val task: PomodoroTask)
+/** `mode` is the id of the mode started together with the pomodoro, or empty. */
+data class Pomodoro(val phase: PomodoroPhase, val startedAt: Long, val until: Long, val task: PomodoroTask, val mode: String = "")
 
 data class PomodoroEntry(
     val at: Long,
@@ -42,7 +43,7 @@ data class PomodoroAdvance(val pomodoro: Pomodoro?, val ended: PomodoroPhase?)
 
 data class PomodoroFinish(val log: List<PomodoroEntry>, val summary: PomodoroSummary)
 
-fun startPomodoro(task: PomodoroTask, now: Long) = Pomodoro(PomodoroPhase.FOCUS, now, now + FOCUS_MS, task)
+fun startPomodoro(task: PomodoroTask, now: Long, mode: String = "") = Pomodoro(PomodoroPhase.FOCUS, now, now + FOCUS_MS, task, mode)
 
 fun isPomodoroActive(pomodoro: Pomodoro?, now: Long) = pomodoro != null && pomodoro.until > now
 
@@ -98,13 +99,13 @@ fun decodeEntry(text: String): PomodoroEntry? {
     )
 }
 
-fun encodePomodoro(p: Pomodoro) = listOf(p.phase.name, p.startedAt, p.until, enc(p.task.id), enc(p.task.name)).joinToString(",")
+fun encodePomodoro(p: Pomodoro) = listOf(p.phase.name, p.startedAt, p.until, enc(p.task.id), enc(p.task.name), enc(p.mode)).joinToString(",")
 
 fun decodePomodoro(text: String): Pomodoro? {
     val p = text.split(",")
-    if (p.size != 5) return null
+    if (p.size != 5 && p.size != 6) return null
     val phase = runCatching { PomodoroPhase.valueOf(p[0]) }.getOrNull() ?: return null
-    return Pomodoro(phase, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, PomodoroTask(dec(p[3]), dec(p[4])))
+    return Pomodoro(phase, p[1].toLongOrNull() ?: return null, p[2].toLongOrNull() ?: return null, PomodoroTask(dec(p[3]), dec(p[4])), p.getOrNull(5)?.let(::dec).orEmpty())
 }
 
 fun encodeSummary(s: PomodoroSummary) = listOf(

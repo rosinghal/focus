@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.57.0] - 2026-12-11
+
+### Added
+- Android: morning prompt. The first time the phone is in use after sleep hours end, the Pomodoro tab opens, once per morning. It is skipped while a pomodoro, mode or lock is active, and can be turned off in the Pomodoro tab.
+- Android: starting a pomodoro can run a mode with it (optional chips). The mode lasts the 25 focus minutes, an allow-only mode needs the phone lock, the last mode used is remembered per task, and Stop ends allow-only modes only.
+
 ## [1.56.1] - 2026-12-11
 
 ### Added

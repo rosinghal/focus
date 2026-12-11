@@ -248,3 +248,25 @@ fun loadPomodoroLog(context: Context): List<PomodoroEntry> =
 fun savePomodoroLog(context: Context, log: List<PomodoroEntry>) {
     prefs(context).edit().putStringSet("pomodoroLog", log.map(::encodeEntry).toSet()).apply()
 }
+
+fun loadMorningPromptedAt(context: Context): Long = prefs(context).getLong("morningPromptedAt", 0)
+
+fun saveMorningPromptedAt(context: Context, at: Long) {
+    prefs(context).edit().putLong("morningPromptedAt", at).apply()
+}
+
+fun loadMorningPromptOn(context: Context): Boolean = prefs(context).getBoolean("morningPrompt", true)
+
+fun saveMorningPromptOn(context: Context, on: Boolean) {
+    prefs(context).edit().putBoolean("morningPrompt", on).apply()
+}
+
+/** The mode last started with a task, so the same task offers it again. */
+fun loadTaskMode(context: Context, key: String): String =
+    prefs(context).getStringSet("taskModes", emptySet()).orEmpty().firstOrNull { it.startsWith("$key=") }?.substringAfter("=").orEmpty()
+
+fun saveTaskMode(context: Context, key: String, modeId: String) {
+    val kept = prefs(context).getStringSet("taskModes", emptySet()).orEmpty().filterNot { it.startsWith("$key=") }
+    val next = if (modeId.isEmpty()) kept else kept + "$key=$modeId"
+    prefs(context).edit().putStringSet("taskModes", next.takeLast(200).toSet()).apply()
+}

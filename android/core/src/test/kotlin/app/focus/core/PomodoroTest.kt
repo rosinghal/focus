@@ -100,4 +100,29 @@ class PomodoroTest {
         assertEquals("complete", closingStatus(listOf("open" to "open", "complete" to "closed", "done" to "done")))
         assertEquals("done", closingStatus(listOf("open" to "open", "done" to "done")))
     }
+
+    @Test
+    fun `the mode started with a pomodoro is remembered`() {
+        val p = startPomodoro(task, t0, "work")
+        assertEquals("work", p.mode)
+        assertEquals(p, decodePomodoro(encodePomodoro(p)))
+        assertEquals("", decodePomodoro("FOCUS,1,2,a,b")?.mode)
+    }
+
+    @Test
+    fun `the morning prompt comes once after sleep hours end`() {
+        val night = Schedule("20:00", "08:00")
+        fun at(day: Int, hour: Int, minute: Int = 0) = java.time.LocalDateTime.of(2026, 12, day, hour, minute)
+        val yesterdayNoon = epochMs(at(9, 12), zone)
+        assertNull(lastSleepEnd(at(10, 3), night))
+        assertEquals(at(10, 8), lastSleepEnd(at(10, 9), night))
+        assertEquals(at(10, 8), lastSleepEnd(at(10, 19), night))
+        assertFalse(isMorningPromptDue(at(10, 3), zone, night, yesterdayNoon, inUse = true, busy = false))
+        assertTrue(isMorningPromptDue(at(10, 8, 5), zone, night, yesterdayNoon, inUse = true, busy = false))
+        assertFalse(isMorningPromptDue(at(10, 8, 5), zone, night, yesterdayNoon, inUse = false, busy = false))
+        assertFalse(isMorningPromptDue(at(10, 8, 5), zone, night, yesterdayNoon, inUse = true, busy = true))
+        val shown = epochMs(at(10, 8, 6), zone)
+        assertFalse(isMorningPromptDue(at(10, 12), zone, night, shown, inUse = true, busy = false))
+        assertTrue(isMorningPromptDue(at(11, 8, 1), zone, night, shown, inUse = true, busy = false))
+    }
 }
