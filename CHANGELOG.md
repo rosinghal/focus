@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.55.0] - 2026-12-11
+
+### Added
+
+- Android: **More allowed apps** on the sleep lock screen lists every app Sleep doesn't block that isn't already on the
+  home screen, so you can see and open them during sleep hours.
+
 ## [1.54.0] - 2026-12-11
 
 ### Changed

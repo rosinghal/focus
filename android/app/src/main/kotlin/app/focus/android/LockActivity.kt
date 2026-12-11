@@ -96,6 +96,12 @@ class LockActivity : ComponentActivity() {
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
         val allowedApps = remember { sleepHomeApps(this, sleepBlockedPackages(launchableApps(this), config, essentialApps(this)), config.homeApps, config.homeNames) }
+        val moreApps = remember {
+            val everything = launchableApps(this).map { it.packageName }.toSet()
+            val blocked = sleepBlockedPackages(launchableApps(this), config, essentialApps(this))
+            sleepHomeApps(this, blocked, everything - config.homeApps, config.homeNames)
+        }
+        var moreOpen by remember { mutableStateOf(false) }
         val defaults = remember {
             defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }
         }
@@ -151,7 +157,7 @@ class LockActivity : ComponentActivity() {
         }
 
         val delayMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
-        val home = !entering && !choosingSkip
+        val home = !entering && !choosingSkip && !moreOpen
         val skipLeftMs = skipRemainingMs(loadHistory(this), clock, config.schedule, zone)
         LaunchedEffect(entering, delayMs <= 0) {
             if (entering && delayMs <= 0) scan()
@@ -200,6 +206,11 @@ class LockActivity : ComponentActivity() {
                             AppName(app.label, large = false) { launchApp(app.packageName) }
                         }
                     }
+                    if (moreApps.isNotEmpty()) {
+                        TextButton(onClick = { moreOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("More allowed apps (${moreApps.size})", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DockButton("Phone", DockIcon.PHONE, Modifier.weight(1f)) { openDefault(DefaultAction.PHONE, defaults.phone) }
                         if (config.showMessages) {
@@ -227,6 +238,13 @@ class LockActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Skip sleep mode", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
+            } else if (moreOpen) {
+                Text("Allowed in sleep hours", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                Text("Everything else is blocked until ${config.schedule.end}.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
+                    items(moreApps) { app -> AppName(app.label, large = false) { launchApp(app.packageName) } }
+                }
+                QuietButton("Back", { moreOpen = false })
             } else if (choosingSkip) {
                 val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)
                 Spacer(Modifier.weight(1f))
