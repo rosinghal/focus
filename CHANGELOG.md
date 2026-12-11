@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.62.1] - 2026-12-11
+
+### Changed
+- Android: adding a website is now inside a mode's **Choose apps and websites** modal, above the category list, instead of below it in the editor.
+
 ## [1.62.0] - 2026-12-11
 
 ### Added
