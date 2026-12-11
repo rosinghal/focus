@@ -146,6 +146,7 @@ class EnforcementService : Service() {
         val scan = foregroundApp(this, from, now, visible)
         visible = scan.visible
         val found = scan.latest ?: return
+        if (isCredentialPrompt(found.packageName, found.className)) return
         val isOwnSettings = found.packageName == packageName && !found.className.endsWith("LockActivity")
         val next = if (isOwnSettings) "$packageName/ui" else found.packageName
         if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
@@ -153,10 +154,14 @@ class EnforcementService : Service() {
         foregroundPackage = next
     }
 
-    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage }.map { activity ->
+    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage && !isCredentialPrompt(it.substringBefore('/'), it.substringAfter('/')) }.map { activity ->
         val pkg = activity.substringBefore('/')
         if (pkg == packageName && !activity.endsWith("LockActivity")) "$pkg/ui" else pkg
     }.distinct()
+
+    // Fingerprint and PIN prompts (Google Pay, banking apps) are drawn by Settings, which Sleep may block.
+    private fun isCredentialPrompt(pkg: String, activity: String) =
+        pkg == "com.android.settings" && activity.substringAfterLast('.').startsWith("ConfirmDeviceCredential")
 
     private fun enforce() {
         val now = System.currentTimeMillis()

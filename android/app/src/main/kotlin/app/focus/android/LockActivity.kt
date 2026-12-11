@@ -52,16 +52,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.focus.core.LockState
 import app.focus.core.formatCountdown
-import app.focus.core.graceAvailable
 import app.focus.core.EventKind
-import app.focus.core.GRACE_MS
-import app.focus.core.grantGrace
 import app.focus.core.UnlockResult
-import app.focus.core.grantUnlock
 import app.focus.core.sleepBlockedPackages
 import app.focus.core.isConfigured
 import app.focus.core.requestUnlock
-import app.focus.core.unlockAvailable
 import app.focus.core.unlockDelayRemainingMs
 import app.focus.core.SKIP_MIN_MINUTES
 import app.focus.core.SKIP_PRESET_MINUTES
@@ -132,24 +127,17 @@ class LockActivity : ComponentActivity() {
             if (scanning) return
             scanning = true
             val skip = pendingSkip
-            val title = if (skip > 0) "Skip sleep mode for $skip minutes" else "Unlock for 15 minutes"
-            confirmWithPhoneLock(this, title, if (skip > 0) "Up to 4 hours a night" else "Once a night") { ok ->
+            confirmWithPhoneLock(this, "Skip sleep mode for $skip minutes", "Up to 2 hours a night") { ok ->
                 scanning = false
                 if (!ok) {
                     message = "Not confirmed."
                     return@confirmWithPhoneLock
                 }
                 val now = System.currentTimeMillis()
-                val result = if (skip > 0) {
-                    grantSkip(state, now, skip, skipRemainingMs(loadHistory(this), LocalDateTime.now(), config.schedule, zone))
-                } else {
-                    grantUnlock(state, now)
-                }
-                when (result) {
+                when (val result = grantSkip(state, now, skip, skipRemainingMs(loadHistory(this), LocalDateTime.now(), config.schedule, zone))) {
                     is UnlockResult.Granted -> {
                         update(result.state)
-                        if (skip > 0) recordEvent(this, EventKind.SKIP, now, result.state.bypassUntil)
-                        else recordEvent(this, EventKind.UNLOCK, result.state.unlockUsedAt, result.state.bypassUntil)
+                        recordEvent(this, EventKind.SKIP, now, result.state.bypassUntil)
                         finish()
                     }
                     is UnlockResult.TooSoon -> message = "Wait ${formatCountdown(result.waitMs)}"
@@ -221,8 +209,6 @@ class LockActivity : ComponentActivity() {
                             DockButton("Camera", DockIcon.CAMERA, Modifier.weight(1f)) { openDefault(DefaultAction.CAMERA, defaults.camera) }
                         }
                     }
-                    val canGrace = graceAvailable(clock, zone, config.schedule, state)
-                    val canUnlock = unlockAvailable(clock, zone, config.schedule, state)
                     if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
                         TextButton(
                             onClick = {
@@ -231,23 +217,6 @@ class LockActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         ) { Text("End preview", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    } else if (canGrace || canUnlock) {
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
-                            if (canGrace) {
-                                TextButton(onClick = {
-                                    update(grantGrace(state, nowMs))
-                                    recordEvent(this@LockActivity, EventKind.GRACE, nowMs, nowMs + GRACE_MS)
-                                    finish()
-                                }) { Text("One more minute", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            }
-                            if (canUnlock) {
-                                TextButton(onClick = {
-                                    pendingSkip = 0
-                                    update(requestUnlock(state, nowMs))
-                                    entering = true
-                                }) { Text("Unlock for 15 min", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            }
-                        }
                     }
                     if (skipAvailable(skipLeftMs) && !isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
                         TextButton(
@@ -263,7 +232,7 @@ class LockActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 Text("Skip sleep mode", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 Text(
-                    "Up to 4 hours a night. ${maxMinutes} minutes left tonight. You will wait 30 seconds, then confirm with your phone lock.",
+                    "Up to 2 hours a night. ${maxMinutes} minutes left tonight. You will wait 30 seconds, then confirm with your phone lock.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -303,7 +272,7 @@ class LockActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 if (delayMs > 0) {
                     Text(formatCountdown(delayMs), style = MaterialTheme.typography.displayMedium)
-                    Text(if (pendingSkip > 0) "Take a breath. You can skip when this ends." else "Take a breath. You can unlock when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Text("Take a breath. You can skip when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                 } else {
                     Text("Confirm it is you", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)

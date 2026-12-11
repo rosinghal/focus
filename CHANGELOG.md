@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.54.0] - 2026-12-11
+
+### Changed
+
+- Android: the sleep lock screen no longer offers One More Minute or the 15-minute unlock. **Skip sleep mode** is the
+  only way out, now 5 minutes up to 2 hours per night (was 15 minutes up to 4 hours).
+
+### Fixed
+
+- Android: the fingerprint prompt that Google Pay and other apps show (drawn by Settings on some phones, e.g. OnePlus)
+  no longer triggers the sleep lock, which used to jump back to the lock screen as soon as the prompt appeared.
+
 ## [1.53.4] - 2026-12-10
 
 ### Fixed

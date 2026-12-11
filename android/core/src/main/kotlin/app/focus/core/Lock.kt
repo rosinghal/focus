@@ -56,9 +56,9 @@ fun grantUnlock(state: LockState, nowMs: Long): UnlockResult {
 fun lockCovers(foreground: String, sleepBlocked: Set<String>, essential: Set<String>): Boolean =
     foreground in sleepBlocked && foreground !in essential
 
-const val SKIP_BUDGET_MS = 4 * 60 * 60_000L
-const val SKIP_MIN_MINUTES = 15
-val SKIP_PRESET_MINUTES = listOf(30, 60, 120, 240)
+const val SKIP_BUDGET_MS = 2 * 60 * 60_000L
+const val SKIP_MIN_MINUTES = 5
+val SKIP_PRESET_MINUTES = listOf(15, 30, 60, 120)
 
 /** Skipped time already used in this night, counting a running skip in full until it is ended early. */
 fun skipUsedMs(events: List<HistoryEvent>, now: LocalDateTime, schedule: Schedule, zone: ZoneId): Long {

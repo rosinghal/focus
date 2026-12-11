@@ -91,7 +91,7 @@ class LockTest {
     }
 
     @Test
-    fun `skip budget is four hours per night and resets next night`() {
+    fun `skip budget is two hours per night and resets next night`() {
         val night1 = at(6, 22)
         val full = skipRemainingMs(emptyList(), night1, this.night, zone)
         assertEquals(SKIP_BUDGET_MS, full)
@@ -118,7 +118,7 @@ class LockTest {
         assertIs<UnlockResult.TooSoon>(grantSkip(requested, now + 1_000, 30, remaining))
         val later = now + UNLOCK_DELAY_MS
         assertIs<UnlockResult.Invalid>(grantSkip(requested, later, 101, remaining))
-        assertIs<UnlockResult.Invalid>(grantSkip(requested, later, 5, remaining))
+        assertIs<UnlockResult.Invalid>(grantSkip(requested, later, SKIP_MIN_MINUTES - 1, remaining))
         val granted = assertIs<UnlockResult.Granted>(grantSkip(requested, later, 100, remaining))
         assertEquals(later + 100 * 60_000L, granted.state.bypassUntil)
         assertEquals(null, granted.state.unlockUsedAt.takeIf { it > 0 })
