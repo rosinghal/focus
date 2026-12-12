@@ -50,7 +50,6 @@ class FocusVpnService : VpnService() {
     private var modes = emptyList<Mode>()
     private var definitions = Entertainment()
     private var anySites = false
-    private var lastOfferAt = 0L
     private var browsers = emptySet<String>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -144,6 +143,7 @@ class FocusVpnService : VpnService() {
     /** Remembers sites opened in a browser; one you keep coming back to has to be given a category. */
     private fun noteVisit(host: String) {
         val now = System.currentTimeMillis()
+        if (addressBarWatched(this)) return
         val browser = foregroundPackage?.takeIf { it in browsers } ?: return
         val site = visitedSite(host) ?: return
         if (site in definitions.knownSites || siteCategoryOf(site, definitions) != null) return
@@ -169,25 +169,9 @@ class FocusVpnService : VpnService() {
     }
 
     private fun offerSession(host: String) {
-        val now = System.currentTimeMillis()
+        if (addressBarWatched(this)) return
         val browser = foregroundPackage?.takeIf { it in browsers } ?: return
-        if (now - lastOfferAt < OFFER_GAP_MS) return
-        val config = loadConfig(this)
-        if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))) return
-        lastOfferAt = now
-        val active = activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this))
-        val offer = if (active == null) siteOfferMode(host, config.modes, config.definitions) else null
-        logEvent(this, "blocked $host in $browser")
-        runCatching {
-            startActivity(
-                Intent(this, BlockActivity::class.java)
-                    .putExtra(BlockActivity.EXTRA_PACKAGE, browser)
-                    .putExtra(BlockActivity.EXTRA_LABEL, host.removePrefix("www."))
-                    .putExtra(BlockActivity.EXTRA_KIND, if (active == null) BlockActivity.KIND_OFFER else BlockActivity.KIND_NOTICE)
-                    .putExtra(BlockActivity.EXTRA_MODE, offer?.id)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
-            )
-        }.onFailure { logEvent(this, "ERROR offer: $it") }
+        offerBlockedSite(this, host, browser)
     }
 
     private fun upstream(): android.net.Network? {
@@ -244,4 +228,30 @@ class FocusVpnService : VpnService() {
             context.stopService(Intent(context, FocusVpnService::class.java))
         }
     }
+}
+
+private var lastOfferAt = 0L
+
+/** With the address-bar watcher on, the offer follows the page in front, so DNS lookups a browser makes by itself are never mistaken for a visit. */
+fun addressBarWatched(context: Context): Boolean = loadSiteWatcherOn(context) && (canWriteSecureSettings(context) || siteWatcherEnabled(context))
+
+fun offerBlockedSite(context: Context, host: String, browser: String) {
+    val now = System.currentTimeMillis()
+    if (now - lastOfferAt < OFFER_GAP_MS) return
+    val config = loadConfig(context)
+    if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(context), isConfigured(config), loadPreviewUntil(context))) return
+    lastOfferAt = now
+    val active = activeMode(config.modes, loadSessionMode(context), now, loadSessionUntil(context))
+    val offer = if (active == null) siteOfferMode(host, config.modes, config.definitions) else null
+    logEvent(context, "blocked $host in $browser")
+    runCatching {
+        context.startActivity(
+            Intent(context, BlockActivity::class.java)
+                .putExtra(BlockActivity.EXTRA_PACKAGE, browser)
+                .putExtra(BlockActivity.EXTRA_LABEL, host.removePrefix("www."))
+                .putExtra(BlockActivity.EXTRA_KIND, if (active == null) BlockActivity.KIND_OFFER else BlockActivity.KIND_NOTICE)
+                .putExtra(BlockActivity.EXTRA_MODE, offer?.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+        )
+    }.onFailure { logEvent(context, "ERROR offer: $it") }
 }

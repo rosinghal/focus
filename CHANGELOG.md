@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.70.0] - 2026-12-12
+
+### Changed
+- Android: with "Measure time on websites" on, the block offer and the visit-based category prompt follow the page in the browser's address bar (checked every 3 s) instead of DNS lookups, so a browser's own background lookups can no longer trigger them. The site is still blocked at DNS level straight away; the offer appears within a few seconds. With the watcher off, offers still come from DNS lookups, ignoring Chrome's known background hosts.
+
 ## [1.69.2] - 2026-12-12
 
 ### Fixed

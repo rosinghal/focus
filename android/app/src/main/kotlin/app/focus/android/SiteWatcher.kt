@@ -13,7 +13,9 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import app.focus.core.SITE_SNOOZE_MS
+import app.focus.core.activeMode
 import app.focus.core.addSiteTime
+import app.focus.core.siteBlockedHere
 import app.focus.core.hostOf
 import app.focus.core.isConfigured
 import app.focus.core.isLockShown
@@ -22,7 +24,7 @@ import app.focus.core.visitedSite
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-private const val POLL_MS = 5_000L
+private const val POLL_MS = 3_000L
 private const val CATEGORY_GAP_MS = 60_000L
 
 /** Read-only: while a browser is in front it reads the address bar every few seconds and adds up time per site. */
@@ -64,9 +66,12 @@ class SiteWatcher : AccessibilityService() {
         val browser = foregroundPackage ?: return
         if (!getSystemService(PowerManager::class.java).isInteractive) return
         if (browser !in browserPackages(this)) return
-        val site = addressBarText(browser)?.let(::hostOf)?.let(::visitedSite) ?: return
+        val host = addressBarText(browser)?.let(::hostOf) ?: return
+        val site = visitedSite(host) ?: return
         val config = loadConfig(this)
         if (!isConfigured(config)) return
+        val active = activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this))
+        if (siteBlockedHere(host, config.modes, config.definitions, active)) return offerBlockedSite(this, host, browser)
         times = addSiteTime(times, site, now, delta)
         saveSiteTimes(this, times)
         if (now - lastAskAt < CATEGORY_GAP_MS) return
