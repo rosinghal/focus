@@ -509,6 +509,10 @@ fun SettingsScreen(
                     running = siteWatcherEnabled(context),
                     onOpenAccessibility = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                 )
+                HomeScreenSection(
+                    isHome = remember(resumes) { launcherPackage(context) == context.packageName },
+                    onChoose = { context.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) },
+                )
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

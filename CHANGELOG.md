@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.71.0] - 2026-12-12
+
+### Added
+- Android: Focus can be your home screen (optional). Apps are listed by category on the left, **Focus settings** is the first app, swipe right opens the Google app, and swipe down (from the top of the list) opens the notifications. During sleep hours it shows the lock like any other Focus screen. Choose it from **Home screen** in Setup, which opens Android's default home app setting.
+
 ## [1.70.0] - 2026-12-12
 
 ### Changed

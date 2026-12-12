@@ -533,6 +533,21 @@ fun SiteWatcherSection(on: Boolean, onToggle: (Boolean) -> Unit, canWriteSecure:
     }
 }
 
+@Composable
+fun HomeScreenSection(isHome: Boolean, onChoose: () -> Unit) {
+    Section(
+        "Home screen",
+        "Optional. Use Focus as your home screen: your apps by category on the left, Focus settings as the first app, swipe right for Google and swipe down for notifications. During sleep hours it shows the lock like any other screen.",
+    ) {
+        Text(
+            if (isHome) "Focus is your home screen." else "Another app is your home screen.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onChoose, shape = MaterialTheme.shapes.medium) { Text(if (isHome) "Change home app" else "Choose Focus as home app") }
+    }
+}
+
 fun websiteStatus(modes: List<Mode>, definitions: Entertainment, siteBlockingOn: Boolean, websiteBlocking: Boolean): String {
     val sites = modes.sumOf { modeSites(it, definitions).size }
     return when {
