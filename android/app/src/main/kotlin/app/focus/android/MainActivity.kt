@@ -440,7 +440,7 @@ fun SettingsScreen(
                                 onMode = { sleep = selectionOf(it) },
                                 defs = definitions,
                                 onDefs = { definitions = definitions.copy(categoryOverrides = it.categoryOverrides) },
-                                installed = installed.filter { it.packageName !in extraAllowed },
+                                installed = installed.filter { it.packageName !in extraAllowed && it.packageName !in essential },
                                 labels = labels,
                                 usage = appMs,
                                 expanded = sleepExpanded,
@@ -593,8 +593,8 @@ fun SettingsScreen(
     }
     if (pickingAllowed) {
         ListPickerModal(
-            "Always allowed apps", "These apps are never covered by the lock and never blocked by any mode.", "allowed",
-            installed, labels, definitions, { definitions = it }, appMs, expanded, { expanded = it },
+            "Always allowed apps", "Your own apps that are never covered by the lock and never blocked by any mode. Essential apps like Phone and Messages are already allowed and not listed.", "allowed",
+            installed.filter { it.packageName !in essential }, labels, definitions, { definitions = it }, appMs, expanded, { expanded = it },
             { creatingCategory = true }, { deleting = it }, extraAllowed, { extraAllowed = it },
             onDone = { pickingAllowed = false },
         )

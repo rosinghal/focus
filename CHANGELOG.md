@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.67.0] - 2026-12-12
+
+### Added
+
+- Android: an **Essential apps** box under Always allowed apps on the Modes tab lists the apps Focus always keeps open (Phone, Messages, Contacts, Clock, Camera, payments and so on), with a plain explanation.
+
+### Changed
+
+- Android: essential apps are hidden from every app picker (mode editors, Sleep, Always allowed), as they can never be blocked. The Always allowed row now reads "None added yet" or "N added" and the texts say these are your own additions.
+
 ## [1.66.2] - 2026-12-12
 
 ### Fixed

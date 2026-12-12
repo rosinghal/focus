@@ -241,8 +241,16 @@ fun ModesTab(
         if (modes.size < MAX_MODES) {
             OutlinedButton(onClick = { creating = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("+ New mode") }
         }
-        Section("Always allowed apps", "Never blocked by any mode or by Sleep, and open during every session.") {
-            LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "Essentials only" else "${extraAllowed.size} added to the essentials", onPickAllowed)
+        Section("Always allowed apps", "Your own apps that are never blocked by any mode or by Sleep, and open during every session.") {
+            LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "None added yet" else "${extraAllowed.size} added", onPickAllowed)
+        }
+        val essentialNames = remember(essential, labels) { essential.mapNotNull { labels[it]?.takeIf(String::isNotBlank) }.distinct().sortedBy { it.lowercase() } }
+        Section("Essential apps", "Always open, during sleep hours and in every mode, so you can call, text, pay and find your way. Focus decides these itself; add more under Always allowed apps.") {
+            Text(
+                if (essentialNames.isEmpty()) "Phone, Messages, Contacts, Clock, Camera, payments and system screens." else essentialNames.joinToString("  ·  ") + "  ·  and system screens",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Section("Website blocking") {
             Text(websiteStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -420,7 +428,7 @@ private fun ModeEditor(
                 onMode = { onMode(mode.copy(selection = selectionOf(it))) },
                 defs = definitions,
                 onDefs = { onDefinitions(definitions.copy(categoryOverrides = it.categoryOverrides)) },
-                installed = installed.filter { it.packageName !in browsers && it.packageName !in extraAllowed },
+                installed = installed.filter { it.packageName !in browsers && it.packageName !in extraAllowed && it.packageName !in essential },
                 labels = labels,
                 usage = usage,
                 expanded = expanded,
