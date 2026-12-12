@@ -307,3 +307,13 @@ fun loadSiteTimes(context: Context): Map<String, Map<Long, Long>> =
 fun saveSiteTimes(context: Context, times: Map<String, Map<Long, Long>>) {
     prefs(context).edit().putStringSet("siteTimes", times.map { (site, slots) -> "$site=" + slots.entries.joinToString(",") { "${it.key}:${it.value}" } }.toSet()).apply()
 }
+
+private const val FOCUS_SETTINGS_ENTRY = "focus:settings"
+
+/** Apps shown on the home screen, in order; `focus:settings` is Focus's own settings. */
+fun loadHomeFavorites(context: Context): List<String> =
+    prefs(context).getString("homeFavorites", null)?.split(',')?.filter { it.isNotBlank() } ?: listOf(FOCUS_SETTINGS_ENTRY)
+
+fun saveHomeFavorites(context: Context, favorites: List<String>) {
+    prefs(context).edit().putString("homeFavorites", favorites.joinToString(",")).apply()
+}

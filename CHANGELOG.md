@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.72.0] - 2026-12-12
+
+### Changed
+- Android home screen reworked to work like a minimalist launcher: the home page is just the clock, a short plain-text list of favourite apps (Focus settings by default) and Phone and Camera at the bottom. Swipe left for every app (categories on the left, search on top, Focus settings first), swipe right for Google, swipe down for notifications. Hold an app in the list to put it on the home screen, hold it on the home screen to remove it. Back goes to the home page.
+
 ## [1.71.0] - 2026-12-12
 
 ### Added
