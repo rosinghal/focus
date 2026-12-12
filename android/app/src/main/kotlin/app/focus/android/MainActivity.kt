@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
     private var authOk by mutableStateOf(false)
     private var siteBlockingOn by mutableStateOf(false)
     private var blockingSwitch by mutableStateOf(true)
+    private var resumes by mutableStateOf(0)
 
     private fun turnOnBlocking() {
         saveConfig(this, loadConfig(this).copy(websiteBlocking = true))
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
                     authOk = authOk,
                     siteBlockingOn = siteBlockingOn,
                     blockingSwitch = blockingSwitch,
+                    resumes = resumes,
                     onTurnOnBlocking = {
                         VpnService.prepare(this)?.let { vpnConsent.launch(it) } ?: turnOnBlocking()
                     },
@@ -179,6 +181,7 @@ class MainActivity : ComponentActivity() {
         authOk = authAvailable(this)
         siteBlockingOn = vpnPermitted(this)
         blockingSwitch = loadConfig(this).websiteBlocking
+        resumes++
         EnforcementService.start(this)
     }
 
@@ -270,6 +273,7 @@ fun SettingsScreen(
     authOk: Boolean,
     siteBlockingOn: Boolean,
     blockingSwitch: Boolean,
+    resumes: Int,
     onSetupLock: () -> Unit,
     onTurnOnBlocking: () -> Unit,
     onCopyLog: () -> Unit,
@@ -310,6 +314,13 @@ fun SettingsScreen(
     LaunchedEffect(blockingSwitch) {
         websiteBlocking = blockingSwitch
         baseline = baseline.copy(websiteBlocking = blockingSwitch)
+    }
+    LaunchedEffect(resumes) {
+        if (resumes == 0) return@LaunchedEffect
+        val fresh = loadConfig(context).definitions
+        fun synced(d: Entertainment) = d.copy(knownSites = fresh.knownSites, siteCategories = fresh.siteCategories, categoryOverrides = fresh.categoryOverrides)
+        definitions = synced(definitions)
+        baseline = baseline.copy(definitions = synced(baseline.definitions))
     }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
     val form = Form(Schedule(start, end), definitions, modes, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking)

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.69.1] - 2026-12-12
+
+### Fixed
+- Android: a category you pick for an app or website when Focus asks now shows up in the Categories list right away. Settings used to keep its old copy and could overwrite your choice on the next change.
+
 ## [1.69.0] - 2026-12-12
 
 ### Added
