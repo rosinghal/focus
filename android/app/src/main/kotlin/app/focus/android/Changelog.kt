@@ -17,13 +17,13 @@ import app.focus.core.parseChangelog
 fun loadChangelog(context: Context): List<ChangeEntry> =
     runCatching { context.assets.open("CHANGELOG.md").bufferedReader().use { parseChangelog(it.readText()) } }.getOrDefault(emptyList())
 
-fun installedVersion(context: Context): String =
+fun versionNameOf(context: Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
 
 @Composable
 fun ChangelogModal(context: Context, onDone: () -> Unit) {
     val entries = remember { loadChangelog(context) }
-    val current = remember { installedVersion(context) }
+    val current = remember { versionNameOf(context) }
     FullScreenModal("What's new", onDone) {
         Text(
             if (current.isEmpty()) "Everything that changed in Focus." else "You have version $current. Newest changes first.",

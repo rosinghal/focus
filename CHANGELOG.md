@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.68.1] - 2026-12-12
+
+### Fixed
+
+- Android: fixes the build of 1.68.0 (a helper name clashed with the updater). 1.68.0 had no APK; this version includes the **What's new** screen.
+
 ## [1.68.0] - 2026-12-12
 
 ### Added
