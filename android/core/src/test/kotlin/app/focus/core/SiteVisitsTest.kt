@@ -44,3 +44,26 @@ class SiteVisitsTest {
         assertFalse(siteNeedsCategory(visits, "a.com", now, assignSiteCategory(defs, "a.com", AppCategory.VIDEO), 0))
     }
 }
+
+class SiteTimeTest {
+    private val t0 = 1_800_000_000_000L
+
+    @Test
+    fun `five minutes in 24 hours needs a category until sorted or snoozed`() {
+        var times = emptyMap<String, Map<Long, Long>>()
+        times = addSiteTime(times, "a.com", t0, 3 * 60_000L)
+        assertFalse(siteTimeNeedsCategory(times, "a.com", t0, Entertainment(), 0))
+        times = addSiteTime(times, "a.com", t0 + SITE_TIME_SLOT_MS, 2 * 60_000L)
+        assertEquals(5 * 60_000L, siteTimeMs(times, "a.com", t0 + SITE_TIME_SLOT_MS))
+        assertTrue(siteTimeNeedsCategory(times, "a.com", t0 + SITE_TIME_SLOT_MS, Entertainment(), 0))
+        assertFalse(siteTimeNeedsCategory(times, "a.com", t0 + SITE_TIME_SLOT_MS, Entertainment(), t0 + VISIT_WINDOW_MS))
+        assertFalse(siteTimeNeedsCategory(times, "a.com", t0 + SITE_TIME_SLOT_MS, assignSiteCategory(Entertainment(), "a.com", AppCategory.VIDEO), 0))
+    }
+
+    @Test
+    fun `time older than a day is forgotten`() {
+        val times = addSiteTime(addSiteTime(emptyMap(), "a.com", t0, 6 * 60_000L), "b.com", t0 + VISIT_WINDOW_MS + 2 * SITE_TIME_SLOT_MS, 1_000)
+        assertFalse("a.com" in times)
+        assertEquals(0, siteTimeMs(times, "a.com", t0 + VISIT_WINDOW_MS + 2 * SITE_TIME_SLOT_MS))
+    }
+}

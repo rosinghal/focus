@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.66.0] - 2026-12-12
+
+### Added
+
+- Android: optional **Measure time on websites** (Setup). A read-only accessibility service (`SiteWatcher`) reads only the browser address bar every 5 seconds and adds up time per site, so a site used for more than 5 minutes in 24 hours has to be given a category. After a one-time `adb shell pm grant app.focus.android android.permission.WRITE_SECURE_SETTINGS`, Focus switches the service on by itself and off while Google Pay, Wallet or Samsung Pay is open (they refuse to run next to an accessibility service). Without the grant you can still turn it on in Accessibility settings. Without the service, the visit-count prompt from 1.65.0 stays.
+
 ## [1.65.0] - 2026-12-12
 
 ### Added

@@ -455,6 +455,11 @@ fun SetupTab(
     websiteBlocking: Boolean,
     onWebsiteBlocking: (Boolean) -> Unit,
     onTurnOnBlocking: () -> Unit,
+    siteWatcherOn: Boolean = false,
+    onSiteWatcher: (Boolean) -> Unit = {},
+    canWriteSecure: Boolean = false,
+    watcherRunning: Boolean = false,
+    onOpenAccessibility: () -> Unit = {},
 ) {
     val on = usageGranted && overlayGranted && setupDone
     Section(
@@ -496,6 +501,27 @@ fun SetupTab(
         }
         val sites = modes.sumOf { modeSites(it, definitions).size }
         Text("$sites sites across ${modes.count { modeSites(it, definitions).isNotEmpty() }} modes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+fun SiteWatcherSection(on: Boolean, onToggle: (Boolean) -> Unit, canWriteSecure: Boolean, running: Boolean, onOpenAccessibility: () -> Unit) {
+    Section(
+        "Time on websites",
+        "Optional. Reads only the address bar of your browsers to add up time per site, so Focus asks for a category once you have used a site for more than 5 minutes in 24 hours. Without it, Focus asks after you have opened a site on three separate occasions.",
+    ) {
+        ToggleRow("Measure time on websites", if (on) (if (running) "On" else "Waiting for the accessibility service") else "Off", on, onToggle)
+        if (on && !canWriteSecure) {
+            Text(
+                "To switch itself on, and off while Google Pay or Wallet is open (they refuse to run next to an accessibility service), Focus needs one permission granted once from a computer with USB debugging:",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("adb shell pm grant app.focus.android android.permission.WRITE_SECURE_SETTINGS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Or turn it on in Accessibility settings") }
+        } else if (on) {
+            Text("Focus switches it on by itself, and off while a payment app is open.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

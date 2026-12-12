@@ -290,3 +290,20 @@ fun loadSiteSnoozedUntil(context: Context, site: String): Long = prefs(context).
 fun saveSiteSnoozedUntil(context: Context, site: String, until: Long) {
     prefs(context).edit().putLong("siteSnooze.$site", until).apply()
 }
+
+fun loadSiteWatcherOn(context: Context): Boolean = prefs(context).getBoolean("siteWatcherOn", false)
+
+fun saveSiteWatcherOn(context: Context, on: Boolean) {
+    prefs(context).edit().putBoolean("siteWatcherOn", on).apply()
+}
+
+fun loadSiteTimes(context: Context): Map<String, Map<Long, Long>> =
+    prefs(context).getStringSet("siteTimes", emptySet()).orEmpty().mapNotNull { entry ->
+        entry.split("=", limit = 2).takeIf { it.size == 2 }?.let { (site, slots) ->
+            site to slots.split(",").mapNotNull { slot -> slot.split(":").takeIf { it.size == 2 }?.let { (a, b) -> a.toLongOrNull()?.let { s -> b.toLongOrNull()?.let { ms -> s to ms } } } }.toMap()
+        }
+    }.toMap()
+
+fun saveSiteTimes(context: Context, times: Map<String, Map<Long, Long>>) {
+    prefs(context).edit().putStringSet("siteTimes", times.map { (site, slots) -> "$site=" + slots.entries.joinToString(",") { "${it.key}:${it.value}" } }.toSet()).apply()
+}

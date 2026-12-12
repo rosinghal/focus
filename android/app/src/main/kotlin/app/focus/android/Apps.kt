@@ -73,6 +73,13 @@ fun foregroundApp(context: Context, fromMs: Long, nowMs: Long, visible: Set<Stri
     return ForegroundScan(latest, seen)
 }
 
+val PAYMENT_PACKAGES = setOf(
+    "com.google.android.apps.walletnfcrel",
+    "com.google.android.apps.nbu.paisa.user",
+    "com.samsung.android.spay",
+    "com.samsung.android.samsungpay.gear",
+)
+
 private val ESSENTIAL_PACKAGES = setOf(
     "android",
     "com.android.systemui",

@@ -211,6 +211,7 @@ class EnforcementService : Service() {
             plan = buildPlan(apps, config.modes, config.definitions, active, neverCover + browsers, exempt + browsers)
         }
         trackForeground(now)
+        if (loadSiteWatcherOn(this)) setSiteWatcher(this, current?.substringBefore('/') !in PAYMENT_PACKAGES)
         val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))

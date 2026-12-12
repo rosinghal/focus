@@ -483,6 +483,18 @@ fun SettingsScreen(
                 )
                 2 -> {
                 SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
+                var siteWatcherOn by remember { mutableStateOf(loadSiteWatcherOn(context)) }
+                SiteWatcherSection(
+                    on = siteWatcherOn,
+                    onToggle = {
+                        siteWatcherOn = it
+                        saveSiteWatcherOn(context, it)
+                        setSiteWatcher(context, it)
+                    },
+                    canWriteSecure = canWriteSecureSettings(context),
+                    running = siteWatcherEnabled(context),
+                    onOpenAccessibility = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                )
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
