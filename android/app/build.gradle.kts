@@ -36,6 +36,15 @@ android {
     }
 }
 
+// The repo's CHANGELOG.md ships inside the app for the What's new screen.
+val changelogDir = layout.buildDirectory.dir("generated/changelog")
+val copyChangelog = tasks.register<Copy>("copyChangelog") {
+    from(rootDir.parentFile.resolve("CHANGELOG.md"))
+    into(changelogDir)
+}
+android.sourceSets.getByName("main").assets.srcDir(changelogDir)
+tasks.named("preBuild") { dependsOn(copyChangelog) }
+
 dependencies {
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2025.06.00"))

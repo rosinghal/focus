@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.68.0] - 2026-12-12
+
+### Added
+
+- Android: an **i** button next to the title opens **What's new**, the full change list (newest first, your installed version marked). The app ships the repo's `CHANGELOG.md`, so it works offline.
+
 ## [1.67.1] - 2026-12-12
 
 ### Fixed

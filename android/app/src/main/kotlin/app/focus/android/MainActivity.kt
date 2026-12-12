@@ -61,6 +61,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import app.focus.core.removeSite
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -348,6 +351,8 @@ fun SettingsScreen(
         TabRequest.tab = -1
     }
     val hasSettings = tab <= 2
+    var showChangelog by remember { mutableStateOf(false) }
+    if (showChangelog) ChangelogModal(context) { showChangelog = false }
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
@@ -355,6 +360,10 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.padding(end = 12.dp).size(32.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable { showChangelog = true },
+                contentAlignment = Alignment.Center,
+            ) { Text("i", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             val active = permissionsOk && saved.setupDone
             StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 2 }
         }
