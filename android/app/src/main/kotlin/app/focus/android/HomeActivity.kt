@@ -131,6 +131,7 @@ class HomeActivity : ComponentActivity() {
         }
         Box(Modifier.fillMaxSize().background(SleepBackdrop)) {
             if (page == Page.HOME) HomePage(now, favorites, config) else AppsPage(labels)
+            SettingsCog({ openEntry(SETTINGS) }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 20.dp))
         }
     }
 
@@ -178,8 +179,7 @@ class HomeActivity : ComponentActivity() {
         ) {
             CategorizedApps(
                 entries, config.definitions, listState, ::openEntry,
-                Modifier.weight(1f).padding(top = 12.dp),
-                leading = { AppName("Focus settings") { openEntry(SETTINGS) } },
+                Modifier.weight(1f).padding(top = 64.dp),
             )
             Text(
                 "Swipe right to go back",

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.75.1] - 2026-12-12
+
+### Changed
+- Android launcher: Focus settings is now a floating cog at the top right of the home and apps pages instead of a list row that looked like a heading.
+
 ## [1.75.0] - 2026-12-12
 
 ### Added

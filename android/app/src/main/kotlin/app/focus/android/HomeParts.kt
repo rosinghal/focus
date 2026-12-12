@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.OutlinedTextField
@@ -81,7 +82,6 @@ fun CategorizedApps(
     listState: LazyListState,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
-    leading: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val categories = remember(apps) {
@@ -103,7 +103,6 @@ fun CategorizedApps(
             modifier = Modifier.fillMaxWidth(),
         )
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!searching && leading != null) item { leading() }
             (categoriesOf(definitions) + null).forEach { category ->
                 val inGroup = groups[category].orEmpty()
                 if (inGroup.isNotEmpty()) {
@@ -115,6 +114,44 @@ fun CategorizedApps(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun SettingsCog(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "Focus settings" },
+        contentAlignment = Alignment.Center,
+    ) {
+        val tint = Color.White.copy(alpha = 0.6f)
+        androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+            val c = center
+            val gear = androidx.compose.ui.graphics.Path().apply {
+                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                val teeth = 8
+                val outer = size.width * 0.48f
+                val inner = size.width * 0.36f
+                val step = 2 * Math.PI / teeth
+                for (i in 0 until teeth) {
+                    val base = i * step
+                    listOf(base - step * 0.18 to inner, base - step * 0.10 to outer, base + step * 0.10 to outer, base + step * 0.18 to inner).forEachIndexed { index, (angle, radius) ->
+                        val x = c.x + (Math.cos(angle) * radius).toFloat()
+                        val y = c.y + (Math.sin(angle) * radius).toFloat()
+                        if (i == 0 && index == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    val next = base + step * 0.5
+                    lineTo(c.x + (Math.cos(next) * inner).toFloat(), c.y + (Math.sin(next) * inner).toFloat())
+                }
+                close()
+                addOval(androidx.compose.ui.geometry.Rect(c, size.width * 0.15f))
+            }
+            drawPath(gear, tint)
         }
     }
 }

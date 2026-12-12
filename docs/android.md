@@ -37,8 +37,7 @@ DNS-blocking VPN that only your browsers use (no accessibility service needed). 
 
 ### Home screen (optional)
 Choose Focus as your home app from **Setup**. It looks like the sleep screen: your chosen apps as plain text, with
-Phone, Messages and Camera below. **Swipe left** for every app in expandable category groups with search (Focus settings
-is the first row), **swipe right** for Google, **swipe down** for notifications. In sleep hours it shows the lock.
+Phone, Messages and Camera below. **Swipe left** for every app in expandable category groups with search, and the **cog** at the top right opens Focus settings, **swipe right** for Google, **swipe down** for notifications. In sleep hours it shows the lock.
 
 ### Pomodoro, report and updates
 A Pomodoro tab (25/5, optional ClickUp tasks, an optional mode running alongside, a once-a-morning prompt), a nightly
