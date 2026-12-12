@@ -102,8 +102,8 @@ private fun enabledServices(context: Context): List<String> =
     Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().split(':').filter { it.isNotBlank() }
 
 /**
- * Turns the watcher on or off without Android's settings page. Needs the one-time adb grant. It is switched off while a
- * payment app is open, because payment apps refuse to run next to an enabled accessibility service.
+ * Turns the watcher on or off without Android's settings page. Needs the one-time adb grant. It is on only while a
+ * browser is in front, because payment apps refuse to run next to an enabled accessibility service.
  */
 fun setSiteWatcher(context: Context, enabled: Boolean) {
     if (!canWriteSecureSettings(context)) return

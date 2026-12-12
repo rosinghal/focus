@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.66.1] - 2026-12-12
+
+### Changed
+
+- Android: the website-time accessibility service is on only while a browser is in front and off everywhere else (it was off only for payment apps).
+
 ## [1.66.0] - 2026-12-12
 
 ### Added
