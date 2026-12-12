@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.focus.core.plural
 import app.focus.core.Entertainment
 import app.focus.core.Mode
 import app.focus.core.modeSites
@@ -470,7 +471,7 @@ fun SettingsScreen(
                         Section("Home and sleep screen apps", "The apps listed on the sleep screen, and on Focus's home screen if you use it. Swipe right on the sleep screen for the rest of the allowed apps. Phone and Camera are always there.") {
                             ToggleRow("Messages shortcut", "Show Messages next to Phone and Camera", showMessages) { showMessages = it }
                             Text(
-                                if (homeApps.isEmpty()) "No other apps are listed." else "${homeApps.size} allowed ${if (homeApps.size == 1) "app is" else "apps are"} listed.",
+                                if (homeApps.isEmpty()) "No other apps are listed." else "${plural(homeApps.size, "allowed app")} listed.",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                             )
                             OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose home and sleep screen apps") }
@@ -669,13 +670,13 @@ private fun HomeAppsDialog(
 ) {
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     ListPickerModal(
-        "Shown on the sleep screen", "Allowed apps ticked here are listed on the sleep screen.", "shown",
+        "Shown on the home and sleep screens", "Allowed apps ticked here are listed on the sleep screen and on Focus's home screen.", "shown",
         installed, labels, definitions, onDefinitions, usage, expanded, onExpanded, onNewCategory, onDeleteCategory, shown, onShown, onDone,
         showMissing = false,
     ) {
         val listed = installed.filter { it.packageName in shown }.sortedBy { (names[it.packageName] ?: labels[it.packageName].orEmpty()).lowercase() }
         if (listed.isNotEmpty()) {
-            Text("Names on the sleep screen", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Names on the home and sleep screens", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             listed.forEach { app ->
                 val label = labels[app.packageName].orEmpty()
                 val name = names[app.packageName] ?: label
@@ -693,7 +694,7 @@ private fun HomeAppsDialog(
         var text by remember { mutableStateOf(current) }
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Name on the sleep screen") },
+            title = { Text("Name on the home and sleep screens") },
             text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, shape = MaterialTheme.shapes.medium) },
             confirmButton = {
                 TextButton(onClick = {
@@ -882,7 +883,7 @@ private fun CategoryGroup(
             Column(Modifier.weight(1f)) {
                 Text(category?.label ?: "No category", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${apps.size} apps" + (if (sites.isEmpty()) "" else " · ${sites.size} sites") + (if (manage) "" else " · $blockedCount $verb") +
+                    plural(apps.size, "app") + (if (sites.isEmpty()) "" else " · ${plural(sites.size, "site")}") + (if (manage) "" else " · $blockedCount $verb") +
                         (if (!manage && category != null && category in entertainment.categories) " · includes new ones" else "") +
                         usageMs.takeIf { it >= 60_000 }?.let { " · ${usageLabel(it)}" }.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

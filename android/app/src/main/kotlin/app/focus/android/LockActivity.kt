@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import app.focus.core.categoriesOf
 import app.focus.core.categoryOf
 import app.focus.core.minutesUntilEnd
+import app.focus.core.plural
 import app.focus.core.toMinutes
 import app.focus.core.MINUTES_PER_DAY
 import androidx.compose.material3.LinearProgressIndicator
@@ -210,7 +211,7 @@ class LockActivity : ComponentActivity() {
                         }
                     }
                     if (moreApps.isNotEmpty()) {
-                        Text("Swipe right for ${moreApps.size} more allowed apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 10.dp))
+                        Text("Swipe right for ${plural(moreApps.size, "more allowed app")}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 10.dp))
                     }
                     Dock(defaults, config.showMessages) { action, pkg -> openDefault(action, pkg) }
                     if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
@@ -233,8 +234,9 @@ class LockActivity : ComponentActivity() {
                     }
             } else if (moreOpen) {
                 Text("Allowed in sleep hours", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                Text("Everything else is blocked until ${config.schedule.end}. Swipe left to go back.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text("Everything else is blocked until ${config.schedule.end}.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 CategorizedApps(moreApps, config.definitions, rememberLazyListState(), ::launchApp, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
+                Text("Swipe left to go back", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                 QuietButton("Back", { moreOpen = false })
             } else if (choosingSkip) {
                 val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)

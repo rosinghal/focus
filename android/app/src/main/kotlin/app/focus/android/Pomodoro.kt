@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.focus.core.plural
 import app.focus.core.ClickUpTask
 import app.focus.core.FOCUS_MS
 import app.focus.core.MIN_GOAL_LENGTH
@@ -122,7 +123,6 @@ private fun lengthLabel(ms: Long): String {
     return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
 }
 
-private fun plural(count: Int, noun: String) = "$count $noun${if (count == 1) "" else "s"}"
 
 private const val NEW_TASK = "new"
 private const val SEARCH_DELAY_MS = 400L

@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.75.2] - 2026-12-12
+
+### Fixed
+- Android: counts read "1 app" / "1 site" everywhere (category headers, the home and sleep screen apps box, the sleep swipe hint) through one shared `plural` helper instead of two copies.
+- Android: the home and sleep screen app picker dialogs say "home and sleep screens", matching the Modes tab box; the sleep apps page shows its "Swipe left to go back" hint at the bottom like the launcher does.
+
 ## [1.75.1] - 2026-12-12
 
 ### Changed

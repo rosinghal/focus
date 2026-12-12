@@ -128,7 +128,7 @@ fun siteOfferMode(host: String, modes: List<Mode>, definitions: Entertainment): 
 fun siteBlockedHere(host: String, modes: List<Mode>, definitions: Entertainment, active: Mode?): Boolean =
     !isBackgroundHost(host) && siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, definitions, active))
 
-private fun plural(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
+fun plural(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 
 /** "12 apps blocked · 2 sites blocked", or "allowed" for a mode that only lets its own through. */
 fun modeSummary(kind: ModeKind, apps: Int, sites: Int): String {

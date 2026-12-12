@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import app.focus.core.Entertainment
 import app.focus.core.categoriesOf
 import app.focus.core.categoryOf
+import app.focus.core.plural
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +69,7 @@ fun CategoryCard(label: String, count: Int, open: Boolean, onToggle: () -> Unit,
             Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(if (count == 1) "1 app" else "$count apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(plural(count, "app"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (open) Column(Modifier.padding(start = 14.dp, end = 12.dp, bottom = 8.dp)) { content() }
