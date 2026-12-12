@@ -18,6 +18,10 @@ import app.focus.core.Entertainment
 import app.focus.core.Mode
 import app.focus.core.modeSites
 import app.focus.core.activeMode
+import app.focus.core.siteCategoryOf
+import app.focus.core.visitedSite
+import app.focus.core.siteNeedsCategory
+import app.focus.core.addVisit
 import app.focus.core.siteBlockedHere
 import app.focus.core.siteOfferMode
 import app.focus.core.udpReply
@@ -30,6 +34,7 @@ import java.util.concurrent.Executors
 private const val DNS_ADDRESS = "10.111.111.1"
 private const val CONFIG_TTL_MS = 3_000L
 private const val OFFER_GAP_MS = 3_000L
+private const val CATEGORY_GAP_MS = 60_000L
 
 @Volatile
 var foregroundPackage: String? = null
@@ -111,7 +116,9 @@ class FocusVpnService : VpnService() {
 
     private fun answer(request: DnsPacket, output: FileOutputStream) {
         val name = dnsQuestionName(request.payload)
-        if (name != null && isBlocked(name)) {
+        val blocked = name != null && isBlocked(name)
+        if (name != null && !blocked) noteVisit(name)
+        if (name != null && blocked) {
             offerSession(name)
             nxdomainFor(request.payload)?.let { reply -> synchronized(output) { output.write(udpReply(request, reply)) } }
         } else {
@@ -129,6 +136,36 @@ class FocusVpnService : VpnService() {
             anySites = modes.any { modeSites(it, definitions).isNotEmpty() }
         }
         return anySites && siteBlockedHere(host, modes, definitions, activeMode(modes, loadSessionMode(this), now, loadSessionUntil(this)))
+    }
+
+    private var visits: Map<String, List<Long>>? = null
+    private var lastCategoryAt = 0L
+
+    /** Remembers sites opened in a browser; one you keep coming back to has to be given a category. */
+    private fun noteVisit(host: String) {
+        val now = System.currentTimeMillis()
+        val browser = foregroundPackage?.takeIf { it in browsers } ?: return
+        val site = visitedSite(host) ?: return
+        if (site in definitions.knownSites || siteCategoryOf(site, definitions) != null) return
+        val needed = synchronized(this) {
+            val before = visits ?: loadSiteVisits(this)
+            val after = addVisit(before, site, now)
+            visits = after
+            if (after != before) saveSiteVisits(this, after)
+            siteNeedsCategory(after, site, now, definitions, loadSiteSnoozedUntil(this, site))
+        }
+        if (!needed || now - lastCategoryAt < CATEGORY_GAP_MS) return
+        val config = loadConfig(this)
+        if (!isConfigured(config) || isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), true, loadPreviewUntil(this))) return
+        lastCategoryAt = now
+        logEvent(this, "asking for a category for $site in $browser")
+        runCatching {
+            startActivity(
+                Intent(this, CategorizeActivity::class.java)
+                    .putExtra(CategorizeActivity.EXTRA_SITE, site)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+        }.onFailure { logEvent(this, "ERROR category prompt: $it") }
     }
 
     private fun offerSession(host: String) {

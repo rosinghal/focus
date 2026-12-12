@@ -275,3 +275,18 @@ fun saveTaskMode(context: Context, key: String, modeId: String) {
     val next = if (modeId.isEmpty()) kept else kept + "$key=$modeId"
     prefs(context).edit().putStringSet("taskModes", next.takeLast(200).toSet()).apply()
 }
+
+fun loadSiteVisits(context: Context): Map<String, List<Long>> =
+    prefs(context).getStringSet("siteVisits", emptySet()).orEmpty().mapNotNull { entry ->
+        entry.split("=", limit = 2).takeIf { it.size == 2 }?.let { (site, slots) -> site to slots.split(",").mapNotNull { it.toLongOrNull() } }
+    }.toMap()
+
+fun saveSiteVisits(context: Context, visits: Map<String, List<Long>>) {
+    prefs(context).edit().putStringSet("siteVisits", visits.map { (site, slots) -> "$site=${slots.joinToString(",")}" }.toSet()).apply()
+}
+
+fun loadSiteSnoozedUntil(context: Context, site: String): Long = prefs(context).getLong("siteSnooze.$site", 0)
+
+fun saveSiteSnoozedUntil(context: Context, site: String, until: Long) {
+    prefs(context).edit().putLong("siteSnooze.$site", until).apply()
+}

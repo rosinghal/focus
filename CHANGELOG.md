@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.65.0] - 2026-12-12
+
+### Added
+
+- Android: a website you keep opening in a browser (3 separate visits within 24 hours, from the DNS lookups the website blocker sees) has to be given a category. A screen asks for it, **Not now** asks again tomorrow. Only a site's own address counts (example.com, www. or m.), not API, CDN or ad hosts. The website VPN now runs whenever website blocking is on, not only when a mode lists sites.
+
 ## [1.64.0] - 2026-12-12
 
 ### Added

@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.focus.core.AppCategory
+import app.focus.core.SITE_SNOOZE_MS
+import app.focus.core.assignSiteCategory
 import app.focus.core.categoriesOf
 
 /** Shown over an app that has no category yet: modes decide what to block by category, so it is sorted before it opens. */
@@ -39,28 +41,33 @@ class CategorizeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
-        val label = appLabel(this, pkg)
+        val site = intent.getStringExtra(EXTRA_SITE)
+        val label = site ?: appLabel(this, pkg)
         val config = loadConfig(this)
-        logEvent(this, "CategorizeActivity shown for $pkg")
+        logEvent(this, "CategorizeActivity shown for ${site ?: pkg}")
         setContent {
             ScreenRoot {
                 Column(Modifier.fillMaxSize().padding(24.dp)) {
                     Text("Which category is $label?", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp))
                     Text(
-                        "Focus has not sorted this app yet. Pick a category to open it. Your modes block or allow whole categories, and you can change it later in the Categories tab.",
+                        if (site != null) "You keep opening this website. Pick a category so your modes can block or allow it. You can change it later in the Categories tab."
+                        else "Focus has not sorted this app yet. Pick a category to open it. Your modes block or allow whole categories, and you can change it later in the Categories tab.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         categoriesOf(config.definitions).filter { it != AppCategory.BROWSERS }.forEach { category ->
-                            OutlinedButton(onClick = { choose(config, pkg, category) }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = { if (site != null) chooseSite(config, site, category) else choose(config, pkg, category) }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                                 Text(category.label)
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    QuietButton("Not now, go home", ::goHome)
+                    if (site != null) QuietButton("Not now, ask again tomorrow") {
+                        saveSiteSnoozedUntil(this@CategorizeActivity, site, System.currentTimeMillis() + SITE_SNOOZE_MS)
+                        finish()
+                    } else QuietButton("Not now, go home", ::goHome)
                 }
             }
         }
@@ -75,15 +82,28 @@ class CategorizeActivity : ComponentActivity() {
         finish()
     }
 
+    private fun chooseSite(config: app.focus.core.Config, site: String, category: AppCategory) {
+        saveConfig(this, config.copy(definitions = assignSiteCategory(config.definitions, site, category)))
+        logEvent(this, "$site sorted into ${category.label}")
+        EnforcementService.start(this)
+        finish()
+    }
+
     private fun goHome() {
         startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }
 
     @Deprecated("Back must not open the unsorted app")
-    override fun onBackPressed() = goHome()
+    override fun onBackPressed() {
+        val site = intent.getStringExtra(EXTRA_SITE)
+        if (site == null) return goHome()
+        saveSiteSnoozedUntil(this, site, System.currentTimeMillis() + SITE_SNOOZE_MS)
+        finish()
+    }
 
     companion object {
         const val EXTRA_PACKAGE = "package"
+        const val EXTRA_SITE = "site"
     }
 }

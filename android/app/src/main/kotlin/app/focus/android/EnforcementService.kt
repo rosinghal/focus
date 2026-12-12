@@ -146,7 +146,7 @@ class EnforcementService : Service() {
         sleepBlocked += setOfNotNull(launcher)
         launcherPackage = launcher
         val sites = config.modes.any { modeSites(it, config.definitions).isNotEmpty() } && config.websiteBlocking
-        if (sites && vpnPermitted(this)) {
+        if (config.websiteBlocking && isConfigured(config) && vpnPermitted(this)) {
             if (!FocusVpnService.running || FocusVpnService.browsersChanged(this)) FocusVpnService.start(this)
         } else if (FocusVpnService.running) FocusVpnService.stop(this)
         browsers = browserPackages(this)
