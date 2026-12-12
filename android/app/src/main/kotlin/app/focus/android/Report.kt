@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.focus.core.Schedule
 import app.focus.core.perfectStreak
+import app.focus.core.siteCategoryOf
+import app.focus.core.siteTimeMs
 import app.focus.core.recentNights
 import app.focus.core.today
 import app.focus.core.usageLabel
@@ -78,6 +80,35 @@ fun ReportCard(
         if (topApps.isNotEmpty()) {
             Text("Most used apps, last 24 h", style = MaterialTheme.typography.labelLarge)
             topApps.forEach { ReportLine(labels[it.key] ?: it.key, usageLabel(it.value)) }
+        }
+    }
+}
+
+@Composable
+fun WebsiteTimeCard() {
+    val context = LocalContext.current
+    val now = System.currentTimeMillis()
+    val definitions = remember { loadConfig(context).definitions }
+    val sites = remember {
+        val times = loadSiteTimes(context)
+        times.keys.map { it to siteTimeMs(times, it, now) }.filter { it.second >= 30_000 }.sortedByDescending { it.second }.take(10)
+    }
+    val watcherOn = loadSiteWatcherOn(context)
+    Section(
+        "Time on websites, last 24 h",
+        if (watcherOn) "Counted while a browser is in front and its address bar can be read."
+        else "Turn on Measure time on websites in Setup to count the time you spend on each site.",
+    ) {
+        if (sites.isEmpty()) {
+            Text(
+                if (watcherOn) "Nothing yet. Sites show up here after you have used them for about half a minute." else "No data yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        sites.forEach { (site, ms) ->
+            val category = siteCategoryOf(site, definitions)?.label
+            ReportLine(if (category == null) site else "$site · $category", usageLabel(ms))
         }
     }
 }

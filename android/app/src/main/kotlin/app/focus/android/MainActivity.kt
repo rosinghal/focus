@@ -351,8 +351,6 @@ fun SettingsScreen(
         TabRequest.tab = -1
     }
     val hasSettings = tab <= 2
-    var showChangelog by remember { mutableStateOf(false) }
-    if (showChangelog) ChangelogModal(context) { showChangelog = false }
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
@@ -360,10 +358,6 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.padding(end = 12.dp).size(32.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable { showChangelog = true },
-                contentAlignment = Alignment.Center,
-            ) { Text("i", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             val active = permissionsOk && saved.setupDone
             StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 2 }
         }
@@ -516,6 +510,7 @@ fun SettingsScreen(
                 3 -> PomodoroTab()
                 else -> {
                 ReportCard(saved.schedule, appMs, labels)
+                WebsiteTimeCard()
 
                 }
             }
@@ -1012,6 +1007,7 @@ private fun UpdateSection() {
     val context = LocalContext.current
     val (name, _) = remember { installedVersion(context) }
     var installsAllowed by remember { mutableStateOf(canInstallUpdates(context)) }
+    var showChangelog by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) installsAllowed = canInstallUpdates(context) }
@@ -1019,7 +1015,15 @@ private fun UpdateSection() {
         onDispose { lifecycle.removeObserver(observer) }
     }
     Section("Updates", "Focus checks GitHub every few hours and installs new versions when it is not sleep hours or a mode session.") {
-        Text("Focus $name", style = MaterialTheme.typography.bodyLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Focus $name", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text("What's new", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 10.dp))
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape).clickable { showChangelog = true },
+                contentAlignment = Alignment.Center,
+            ) { Text("i", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (showChangelog) ChangelogModal(context) { showChangelog = false }
         if (updateStatus.isNotEmpty()) {
             Text(updateStatus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

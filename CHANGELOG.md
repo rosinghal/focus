@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.69.0] - 2026-12-12
+
+### Added
+
+- Android: the Report tab has **Time on websites, last 24 h**: your top sites with their category and time, from the optional website-time service (Setup).
+
+### Changed
+
+- Android: the **i** button for What's new moved from the header into the Updates section in Setup, next to the version.
+
 ## [1.68.1] - 2026-12-12
 
 ### Fixed
