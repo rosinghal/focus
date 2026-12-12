@@ -163,7 +163,7 @@ class FocusVpnService : VpnService() {
             startActivity(
                 Intent(this, CategorizeActivity::class.java)
                     .putExtra(CategorizeActivity.EXTRA_SITE, site)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             )
         }.onFailure { logEvent(this, "ERROR category prompt: $it") }
     }
@@ -185,7 +185,7 @@ class FocusVpnService : VpnService() {
                     .putExtra(BlockActivity.EXTRA_LABEL, host.removePrefix("www."))
                     .putExtra(BlockActivity.EXTRA_KIND, if (active == null) BlockActivity.KIND_OFFER else BlockActivity.KIND_NOTICE)
                     .putExtra(BlockActivity.EXTRA_MODE, offer?.id)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             )
         }.onFailure { logEvent(this, "ERROR offer: $it") }
     }

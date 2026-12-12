@@ -236,7 +236,7 @@ class EnforcementService : Service() {
                     .putExtra(BlockActivity.EXTRA_PACKAGE, foreground)
                     .putExtra(BlockActivity.EXTRA_KIND, kind)
                     .putExtra(BlockActivity.EXTRA_MODE, plan.gatedBy[foreground])
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
     }
@@ -251,7 +251,7 @@ class EnforcementService : Service() {
             startActivity(
                 Intent(this, CategorizeActivity::class.java)
                     .putExtra(CategorizeActivity.EXTRA_PACKAGE, foreground)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
     }

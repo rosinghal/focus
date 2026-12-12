@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.66.2] - 2026-12-12
+
+### Fixed
+
+- Android: when a mode ends and Focus covers the app you were in, a playing video no longer shrinks into picture in picture. Focus's screens are now opened with `FLAG_ACTIVITY_NO_USER_ACTION`, so the covered app isn't told you left it.
+
 ## [1.66.1] - 2026-12-12
 
 ### Changed
