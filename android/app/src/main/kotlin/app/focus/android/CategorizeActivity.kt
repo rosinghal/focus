@@ -64,10 +64,10 @@ class CategorizeActivity : ComponentActivity() {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (site != null) QuietButton("Not now, ask again tomorrow") {
+                    if (site != null) QuietButton("Not now, ask again tomorrow", {
                         saveSiteSnoozedUntil(this@CategorizeActivity, site, System.currentTimeMillis() + SITE_SNOOZE_MS)
                         finish()
-                    } else QuietButton("Not now, go home", ::goHome)
+                    }) else QuietButton("Not now, go home", ::goHome)
                 }
             }
         }

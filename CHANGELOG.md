@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.67.1] - 2026-12-12
+
+### Fixed
+
+- Android: fixes the build failure that stopped releases from 1.65.0 to 1.67.0 (the website category prompt's **Not now** button was bound to the wrong parameter). Those versions had no APK; this one includes everything from them.
+
 ## [1.67.0] - 2026-12-12
 
 ### Added
