@@ -77,7 +77,15 @@ fun skipAvailable(remainingMs: Long): Boolean = remainingMs >= SKIP_MIN_MINUTES 
 /** Longest skip that fits what is left tonight, in whole minutes. */
 fun maxSkipMinutes(remainingMs: Long): Int = (remainingMs / 60_000L).toInt().coerceAtMost((SKIP_BUDGET_MS / 60_000L).toInt())
 
-fun grantSkip(state: LockState, nowMs: Long, minutes: Int, remainingMs: Long): UnlockResult {
+/** Time left before another skip may start: the break after the latest skip, so skips are never chained back to back. */
+fun skipBreakLeftMs(events: List<HistoryEvent>, nowMs: Long, breakMinutes: Int): Long {
+    val last = events.filter { it.kind == EventKind.SKIP }.maxOfOrNull { it.endMs } ?: return 0
+    val breakMs = breakMinutes.coerceIn(MIN_BREAK_MINUTES, MAX_BREAK_MINUTES) * 60_000L
+    return (last + breakMs - nowMs).coerceAtLeast(0)
+}
+
+fun grantSkip(state: LockState, nowMs: Long, minutes: Int, remainingMs: Long, breakLeftMs: Long = 0): UnlockResult {
+    if (breakLeftMs > 0) return UnlockResult.TooSoon(breakLeftMs)
     val waitMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
     if (waitMs > 0) return UnlockResult.TooSoon(waitMs)
     if (minutes < SKIP_MIN_MINUTES || minutes > maxSkipMinutes(remainingMs)) return UnlockResult.Invalid

@@ -95,10 +95,10 @@ class LockActivity : ComponentActivity() {
     @Composable
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
-        val allowedApps = remember { sleepHomeApps(this, sleepBlockedPackages(launchableApps(this), config, essentialApps(this)), config.homeApps, config.homeNames) }
+        val allowedApps = remember { sleepHomeApps(this, sleepBlockedPackages(launchableApps(this), config, essentialApps(this) + config.extraAllowed), config.homeApps, config.homeNames) }
         val moreApps = remember {
             val everything = launchableApps(this).map { it.packageName }.toSet()
-            val blocked = sleepBlockedPackages(launchableApps(this), config, essentialApps(this))
+            val blocked = sleepBlockedPackages(launchableApps(this), config, essentialApps(this) + config.extraAllowed)
             sleepHomeApps(this, blocked, everything - config.homeApps, config.homeNames)
         }
         var moreOpen by remember { mutableStateOf(false) }

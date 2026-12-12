@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.63.4] - 2026-12-12
+
+### Fixed
+
+- Android: Always allowed apps are no longer covered by the sleep lock (WhatsApp was blocked through the Social category). They are hidden from the Sleep apps list and always open, as in modes.
+
 ## [1.63.3] - 2026-12-11
 
 ### Changed

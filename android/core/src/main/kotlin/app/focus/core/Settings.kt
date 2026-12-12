@@ -9,6 +9,7 @@ data class Config(
     val homeApps: Set<String> = emptySet(),
     val homeNames: Map<String, String> = emptyMap(),
     val showMessages: Boolean = true,
+    val skipBreakMinutes: Int = MIN_BREAK_MINUTES,
     val websiteBlocking: Boolean = true,
     val setupDone: Boolean = false,
 )

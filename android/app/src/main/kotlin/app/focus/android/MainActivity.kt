@@ -314,7 +314,7 @@ fun SettingsScreen(
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
     val browsers = remember(installed) { browserPackages(context) }
-    val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential).size
+    val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential + extraAllowed).size
 
     LaunchedEffect(form, setupDone, authOk) {
         if (form == baseline && setupDone) return@LaunchedEffect
@@ -431,7 +431,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Section("Blocked during sleep", "Apps covered by the lock. Essential apps like Phone and Messages are never covered.") {
+                        Section("Blocked during sleep", "Apps covered by the lock. Essential apps like Phone and Messages, and your Always allowed apps, are never covered.") {
                             Text(modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             Button(onClick = { choosingSleepApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps to block") }
                             if (choosingSleepApps) FullScreenModal("Apps covered in sleep hours", { choosingSleepApps = false }) {
@@ -440,7 +440,7 @@ fun SettingsScreen(
                                 onMode = { sleep = selectionOf(it) },
                                 defs = definitions,
                                 onDefs = { definitions = definitions.copy(categoryOverrides = it.categoryOverrides) },
-                                installed = installed,
+                                installed = installed.filter { it.packageName !in extraAllowed },
                                 labels = labels,
                                 usage = appMs,
                                 expanded = sleepExpanded,
@@ -568,7 +568,7 @@ fun SettingsScreen(
         )
     }
     if (pickingHome) {
-        val blocked = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential)
+        val blocked = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential + extraAllowed)
         val shortcuts = remember { defaultApps(context).all() }
         val candidates = remember(installed, blocked) {
             apps.filter { it.first !in blocked && it.first !in shortcuts && installed.any { app -> app.packageName == it.first } }

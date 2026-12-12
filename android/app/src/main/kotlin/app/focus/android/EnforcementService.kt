@@ -138,7 +138,7 @@ class EnforcementService : Service() {
         cachedAt = now
         essential = essentialApps(this)
         apps = launchableApps(this)
-        sleepBlocked = sleepBlockedPackages(apps, config, essential)
+        sleepBlocked = sleepBlockedPackages(apps, config, essential + config.extraAllowed)
         allowed = essential + config.extraAllowed
         val launcher = launcherPackage(this)
         sleepBlocked += setOfNotNull(launcher)
@@ -212,10 +212,10 @@ class EnforcementService : Service() {
         val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
-        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, essential) else planVerdict(pkg, plan) != Verdict.ALLOW
+        fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, allowed) else planVerdict(pkg, plan) != Verdict.ALLOW
         val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = planVerdict(foreground, plan)
-        val covered = if (lockNeeded) lockCovers(foreground, sleepBlocked, essential) else verdict != Verdict.ALLOW
+        val covered = if (lockNeeded) lockCovers(foreground, sleepBlocked, allowed) else verdict != Verdict.ALLOW
         morningPrompt(now, clock, config, lockNeeded || active != null || isPomodoroActive(loadPomodoro(this), now))
         val decision = "fg=$foreground lock=$lockNeeded gatedBy=${plan.gatedBy[foreground]} inAllowed=${foreground in allowed} session=${active?.id} covered=$covered verdict=$verdict"
         if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }

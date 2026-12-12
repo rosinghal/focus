@@ -111,6 +111,29 @@ class LockTest {
     }
 
     @Test
+    fun `skips are separated by a break that ends from the real end of the last skip`() {
+        val start = ms(at(6, 22))
+        val skip = listOf(HistoryEvent(EventKind.SKIP, start, start + 15 * 60_000L))
+        assertEquals(0, skipBreakLeftMs(emptyList(), start, 5))
+        assertEquals(5 * 60_000L, skipBreakLeftMs(skip, start + 15 * 60_000L, 5))
+        assertEquals(0, skipBreakLeftMs(skip, start + 20 * 60_000L, 5))
+        assertEquals(10 * 60_000L, skipBreakLeftMs(skip, start + 20 * 60_000L, 15))
+        assertEquals(5 * 60_000L, skipBreakLeftMs(skip, start + 15 * 60_000L, 1))
+        val ended = endActiveEvent(skip, setOf(EventKind.SKIP), start + 5 * 60_000L)
+        assertEquals(0, skipBreakLeftMs(ended, start + 10 * 60_000L, 5))
+    }
+
+    @Test
+    fun `a skip is refused during the break`() {
+        val now = ms(at(6, 22))
+        val requested = requestUnlock(LockState(), now)
+        val later = now + UNLOCK_DELAY_MS
+        val refused = assertIs<UnlockResult.TooSoon>(grantSkip(requested, later, 15, 100 * 60_000L, breakLeftMs = 120_000L))
+        assertEquals(120_000L, refused.waitMs)
+        assertIs<UnlockResult.Granted>(grantSkip(requested, later, 15, 100 * 60_000L, breakLeftMs = 0))
+    }
+
+    @Test
     fun `a skip is capped by what is left and needs the wait`() {
         val now = ms(at(6, 22))
         val requested = requestUnlock(LockState(), now)
