@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.75.0] - 2026-12-12
+
+### Added
+- Android sleep screen: the swipe-right list of allowed apps has the same search box as the launcher's apps page. Both now use one shared list (`CategorizedApps`), so they stay identical.
+
 ## [1.74.0] - 2026-12-12
 
 ### Changed

@@ -14,7 +14,7 @@ sleep screen. Back to the [overview](../README.md); the Mac app is [Focus for Ma
 Between your sleep hours (default 20:00 – 08:00) a lock screen covers every app that isn't allowed. It shows the clock,
 the time left and the apps you chose, with Phone, Messages and Camera at the bottom.
 
-- **Swipe right** for the rest of the allowed apps, grouped by category. **Swipe left** opens the camera, **swipe down**
+- **Swipe right** for the rest of the allowed apps, grouped by category, with search (the same list as the launcher's apps page). **Swipe left** opens the camera, **swipe down**
   the notifications, and tapping the clock opens the alarms.
 - The only way out is **Skip sleep mode**: 5 minutes up to 2 hours a night, after a 30 second wait and your phone lock.
   There is no passcode and no One More Minute on Android. **Lock now** trims a skip so unused time comes back.

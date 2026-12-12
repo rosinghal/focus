@@ -169,41 +169,18 @@ class HomeActivity : ComponentActivity() {
     private fun AppsPage(labels: Map<String, String>) {
         val config = remember(resumes) { loadConfig(this) }
         val apps = remember(labels) { launchableApps(this).sortedBy { labels[it.packageName].orEmpty().lowercase() } }
-        var query by rememberSaveable { mutableStateOf("") }
-        var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-        val searching = query.isNotBlank()
-        val matching = if (searching) apps.filter { labels[it.packageName].orEmpty().contains(query.trim(), ignoreCase = true) } else apps
-        val groups = matching.groupBy { categoryOf(it, config.definitions) }
         val listState = rememberLazyListState()
+        val entries = remember(apps) { apps.map { SleepApp(it.packageName, labels[it.packageName].orEmpty()) } }
 
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)
                 .swipes(canPullDown = { !listState.canScrollBackward }, onRight = { page = Page.HOME }, onDown = { expandNotifications(this) }),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text("Search apps") },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            CategorizedApps(
+                entries, config.definitions, listState, ::openEntry,
+                Modifier.weight(1f).padding(top = 12.dp),
+                leading = { AppName("Focus settings") { openEntry(SETTINGS) } },
             )
-            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!searching) item { AppName("Focus settings") { openEntry(SETTINGS) } }
-                (categoriesOf(config.definitions) + null).forEach { category ->
-                    val inGroup = groups[category].orEmpty()
-                    if (inGroup.isNotEmpty()) {
-                        val key = category?.id ?: "none"
-                        val open = searching || key in expanded
-                        item(key = key) {
-                            CategoryCard(category?.label ?: "No category", inGroup.size, open, { expanded = if (key in expanded) expanded - key else expanded + key }) {
-                                inGroup.forEach { app -> AppName(labels[app.packageName].orEmpty()) { openEntry(app.packageName) } }
-                            }
-                        }
-                    }
-                }
-            }
             Text(
                 "Swipe right to go back",
                 style = MaterialTheme.typography.bodyMedium,

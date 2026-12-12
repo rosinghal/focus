@@ -9,6 +9,18 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import app.focus.core.Entertainment
+import app.focus.core.categoriesOf
+import app.focus.core.categoryOf
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +71,51 @@ fun CategoryCard(label: String, count: Int, open: Boolean, onToggle: () -> Unit,
             }
         }
         if (open) Column(Modifier.padding(start = 14.dp, end = 12.dp, bottom = 8.dp)) { content() }
+    }
+}
+
+@Composable
+fun CategorizedApps(
+    apps: List<SleepApp>,
+    definitions: Entertainment,
+    listState: LazyListState,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val categories = remember(apps) {
+        val byPackage = launchableApps(context).associateBy { it.packageName }
+        apps.associate { it.packageName to byPackage[it.packageName]?.let { app -> categoryOf(app, definitions) } }
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val searching = query.isNotBlank()
+    val matching = if (searching) apps.filter { it.label.contains(query.trim(), ignoreCase = true) } else apps
+    val groups = matching.groupBy { categories[it.packageName] }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            label = { Text("Search apps") },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!searching && leading != null) item { leading() }
+            (categoriesOf(definitions) + null).forEach { category ->
+                val inGroup = groups[category].orEmpty()
+                if (inGroup.isNotEmpty()) {
+                    val key = category?.id ?: "none"
+                    item(key = key) {
+                        CategoryCard(category?.label ?: "No category", inGroup.size, searching || key in expanded, { expanded = if (key in expanded) expanded - key else expanded + key }) {
+                            inGroup.forEach { app -> AppName(app.label) { onOpen(app.packageName) } }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

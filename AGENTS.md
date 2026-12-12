@@ -83,6 +83,14 @@ npm run dist     # unsigned macOS .dmg in dist/ (CSC_IDENTITY_AUTO_DISCOVERY=fal
   scripts or `style=""` attributes. Use classes in `styles.css`.
 - IPC handlers check the sender (`isLockSender` / `isSettingsSender`) and never send the passcode hash to a renderer.
 
+## Android UI consistency
+
+The sleep screen (`LockActivity`) and the launcher (`HomeActivity`) must look and behave alike. Build screens from the
+shared pieces in `HomeParts.kt` (`SleepBackdrop`, `AppName`, `CategoryCard`, `CategorizedApps` (search + expandable
+category cards), `Dock`, `swipes`) and settings' category view; don't copy them into an activity. A change to one
+screen's app list, search or swipe actions applies to the other too. Swipe actions: right/left/down as documented in
+`docs/android.md`; `swipes` consumes a horizontal swipe so rows underneath don't get a tap.
+
 ## Behaviour that must hold
 
 - Lock shows only when configured (a passcode exists) and inside the block window with no active bypass.
