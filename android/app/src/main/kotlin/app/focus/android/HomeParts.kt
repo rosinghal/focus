@@ -99,6 +99,7 @@ fun Modifier.swipes(
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             event.changes.firstOrNull()?.let { dx += it.positionChange().x; dy += it.positionChange().y }
+            if (abs(dx) > viewConfiguration.touchSlop && abs(dx) > 2 * abs(dy)) event.changes.forEach { it.consume() }
         } while (event.changes.any { it.pressed })
         when {
             dx > farEnough && abs(dx) > 2 * abs(dy) -> onRight?.invoke()
