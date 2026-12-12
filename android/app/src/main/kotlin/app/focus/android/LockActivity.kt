@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,8 +164,11 @@ class LockActivity : ComponentActivity() {
         val untilEnd = minutesUntilEnd(clock, config.schedule)
         val left = if (untilEnd >= 60) "${untilEnd / 60}h ${untilEnd % 60}m" else "${untilEnd}m"
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0xFF0B0F19), Color(0xFF141A3B), Color(0xFF0B0F19))),
+            Modifier.fillMaxSize().background(SleepBackdrop).swipes(
+                canPullDown = { home },
+                onLeft = if (moreOpen) ({ moreOpen = false }) else if (home) ({ openDefault(DefaultAction.CAMERA, defaults.camera) }) else null,
+                onRight = if (home && moreApps.isNotEmpty()) ({ moreOpen = true }) else null,
+                onDown = { expandNotifications(this@LockActivity) },
             ),
         ) {
             Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -201,23 +203,13 @@ class LockActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.Start,
                     ) {
                         items(allowedApps.reversed()) { app ->
-                            AppName(app.label, large = false) { launchApp(app.packageName) }
+                            AppName(app.label) { launchApp(app.packageName) }
                         }
                     }
                     if (moreApps.isNotEmpty()) {
-                        TextButton(onClick = { moreOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("More allowed apps (${moreApps.size})", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text("Swipe right for ${moreApps.size} more allowed apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 10.dp))
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        DockButton("Phone", DockIcon.PHONE, Modifier.weight(1f)) { openDefault(DefaultAction.PHONE, defaults.phone) }
-                        if (config.showMessages) {
-                            DockButton("Messages", DockIcon.MESSAGES, Modifier.weight(1f)) { openDefault(DefaultAction.MESSAGES, defaults.messages) }
-                        }
-                        if (defaults.camera != null) {
-                            DockButton("Camera", DockIcon.CAMERA, Modifier.weight(1f)) { openDefault(DefaultAction.CAMERA, defaults.camera) }
-                        }
-                    }
+                    Dock(defaults, config.showMessages) { action, pkg -> openDefault(action, pkg) }
                     if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
                         TextButton(
                             onClick = {
@@ -238,9 +230,9 @@ class LockActivity : ComponentActivity() {
                     }
             } else if (moreOpen) {
                 Text("Allowed in sleep hours", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                Text("Everything else is blocked until ${config.schedule.end}.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text("Everything else is blocked until ${config.schedule.end}. Swipe left to go back.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
-                    items(moreApps) { app -> AppName(app.label, large = false) { launchApp(app.packageName) } }
+                    items(moreApps) { app -> AppName(app.label) { launchApp(app.packageName) } }
                 }
                 QuietButton("Back", { moreOpen = false })
             } else if (choosingSkip) {
@@ -309,33 +301,6 @@ class LockActivity : ComponentActivity() {
         }
     }
 
-    @Composable
-    private fun AppName(label: String, large: Boolean, onClick: () -> Unit) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 26.sp, fontWeight = FontWeight.Light),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-            maxLines = 1,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.medium)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 6.dp, vertical = 9.dp),
-        )
-    }
-
-    @Composable
-    private fun DockButton(label: String, icon: DockIcon, modifier: Modifier, onClick: () -> Unit) {
-        Box(
-            modifier
-                .height(52.dp)
-                .clip(MaterialTheme.shapes.large)
-                .background(Color.White.copy(alpha = 0.08f))
-                .clickable(onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { DockGlyph(icon, Modifier.size(24.dp)) }
-    }
-
     private fun openClock() {
         val viaIntent = runCatching { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
         if (viaIntent.isSuccess) return logEvent(this, "clock opened with the alarms intent")
@@ -352,53 +317,5 @@ class LockActivity : ComponentActivity() {
 
     private fun launchApp(packageName: String) {
         packageManager.getLaunchIntentForPackage(packageName)?.let { open(it) }
-    }
-}
-
-enum class DockIcon { PHONE, MESSAGES, CAMERA }
-
-@Composable
-private fun DockGlyph(icon: DockIcon, modifier: Modifier) {
-    val tint = Color.White.copy(alpha = 0.45f)
-    androidx.compose.foundation.Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.09f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        when (icon) {
-            DockIcon.PHONE -> {
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.22f, h * 0.10f)
-                    lineTo(w * 0.40f, h * 0.10f)
-                    lineTo(w * 0.47f, h * 0.34f)
-                    lineTo(w * 0.36f, h * 0.44f)
-                    cubicTo(w * 0.44f, h * 0.60f, w * 0.52f, h * 0.68f, w * 0.68f, h * 0.76f)
-                    lineTo(w * 0.78f, h * 0.65f)
-                    lineTo(w * 0.92f, h * 0.72f)
-                    lineTo(w * 0.92f, h * 0.88f)
-                    cubicTo(w * 0.52f, h * 1.00f, w * 0.0f, h * 0.48f, w * 0.22f, h * 0.10f)
-                }
-                drawPath(path, tint, style = stroke)
-            }
-            DockIcon.MESSAGES -> {
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    addRoundRect(androidx.compose.ui.geometry.RoundRect(w * 0.06f, h * 0.12f, w * 0.94f, h * 0.74f, w * 0.18f, w * 0.18f))
-                    moveTo(w * 0.28f, h * 0.74f)
-                    lineTo(w * 0.24f, h * 0.94f)
-                    lineTo(w * 0.50f, h * 0.74f)
-                }
-                drawPath(path, tint, style = stroke)
-            }
-            DockIcon.CAMERA -> {
-                val body = androidx.compose.ui.graphics.Path().apply {
-                    addRoundRect(androidx.compose.ui.geometry.RoundRect(w * 0.04f, h * 0.26f, w * 0.96f, h * 0.88f, w * 0.14f, w * 0.14f))
-                    moveTo(w * 0.32f, h * 0.26f)
-                    lineTo(w * 0.40f, h * 0.12f)
-                    lineTo(w * 0.60f, h * 0.12f)
-                    lineTo(w * 0.68f, h * 0.26f)
-                }
-                drawPath(body, tint, style = stroke)
-                drawCircle(tint, radius = w * 0.2f, center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.57f), style = stroke)
-            }
-        }
     }
 }

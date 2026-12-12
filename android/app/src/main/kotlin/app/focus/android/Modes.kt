@@ -152,6 +152,7 @@ fun ModesTab(
     sleepSummary: String,
     onPreviewSleep: (() -> Unit)?,
     sleepContent: @Composable () -> Unit,
+    homeScreenContent: @Composable () -> Unit,
     onStart: (Mode, Int, (String) -> Unit) -> Unit,
     onEnd: (Mode) -> Unit,
 ) {
@@ -241,6 +242,7 @@ fun ModesTab(
         if (modes.size < MAX_MODES) {
             OutlinedButton(onClick = { creating = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("+ New mode") }
         }
+        homeScreenContent()
         Section("Always allowed apps", "Your own apps that are never blocked by any mode or by Sleep, and open during every session.") {
             LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "None added yet" else "${extraAllowed.size} added", onPickAllowed)
         }

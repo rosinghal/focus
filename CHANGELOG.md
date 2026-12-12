@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.74.0] - 2026-12-12
+
+### Changed
+- Android home screen now looks like the sleep screen: same background, clock, plain app names from the bottom and Phone, Messages and Camera buttons. **Focus settings** is no longer a favourite; it is the first row of the apps page. Swipe left opens the apps page, which uses the same expandable category groups as settings (with search); swipe right opens Google, swipe down the notifications, tap the clock for alarms.
+- Android sleep screen: swipe right shows the rest of the allowed apps (replaces the **More allowed apps** button); swipe left opens the camera, swipe down the notifications.
+- **Home and sleep screen apps** moved out of the Sleep editor to the Modes tab, below your modes.
+
 ## [1.73.0] - 2026-12-12
 
 ### Changed
