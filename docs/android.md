@@ -1,0 +1,77 @@
+# Focus for Android
+
+The Android companion: a sleep-hours lock, modes you start yourself, and an optional home screen that looks like the
+sleep screen. Back to the [overview](../README.md); the Mac app is [Focus for Mac](mac.md).
+
+<p>
+  <img src="screenshots/android-home.png" alt="Home screen" width="260" />
+  <img src="screenshots/android-modes.png" alt="Modes tab" width="260" />
+</p>
+
+## Features
+
+### Sleep-hours lock
+Between your sleep hours (default 20:00 – 08:00) a lock screen covers every app that isn't allowed. It shows the clock,
+the time left and the apps you chose, with Phone, Messages and Camera at the bottom.
+
+- **Swipe right** for the rest of the allowed apps, grouped by category. **Swipe left** opens the camera, **swipe down**
+  the notifications, and tapping the clock opens the alarms.
+- The only way out is **Skip sleep mode**: 5 minutes up to 2 hours a night, after a 30 second wait and your phone lock.
+  There is no passcode and no One More Minute on Android. **Lock now** trims a skip so unused time comes back.
+- **Preview** (Modes tab) shows the sleep screen for 5 minutes outside sleep hours.
+
+### Modes
+Create modes like Entertainment, Work or Study. Each ticks apps, websites or whole categories and is either:
+
+- **Locked until you start it** (allow-only): its apps and sites are held back; while it runs only they, and essentials,
+  open. Starting needs your phone lock, and a break follows.
+- **Blocked while it runs**: everything works as usual until you start it. Ending it early needs your phone lock.
+
+**Always allowed apps** are never blocked by any mode or by Sleep. Essential apps (dialer, messages, contacts, clock,
+camera, payments, system screens) are always open. **Home and sleep screen apps** (Modes tab) picks which apps are listed
+on the sleep screen and the home screen, and how they are named.
+
+### Categories and websites
+The Categories tab sorts apps and websites into categories shared by every mode. Websites are blocked by a local
+DNS-blocking VPN that only your browsers use (no accessibility service needed). Private DNS bypasses it.
+
+### Home screen (optional)
+Choose Focus as your home app from **Setup**. It looks like the sleep screen: your chosen apps as plain text, with
+Phone, Messages and Camera below. **Swipe left** for every app in expandable category groups with search (Focus settings
+is the first row), **swipe right** for Google, **swipe down** for notifications. In sleep hours it shows the lock.
+
+### Pomodoro, report and updates
+A Pomodoro tab (25/5, optional ClickUp tasks, an optional mode running alongside, a once-a-morning prompt), a nightly
+score and today's report, a reminder before sleep hours, and updates from GitHub releases.
+
+## Install
+
+Download `focus-<version>.apk` from the [latest release](https://github.com/rosinghal/focus/releases/latest) and sideload
+it (Android 11+). Have a screen lock or fingerprint set up, then grant **Usage access** and **Display over other apps**
+when asked. The phone's own lock confirms starting an allow-only mode, ending a blocking mode early and changing settings.
+
+### Build from source
+
+Needs JDK 17 and the Android SDK.
+
+```sh
+cd android
+./gradlew :core:test            # unit tests, once
+./gradlew :app:assembleDebug    # APK in app/build/outputs/apk/debug/
+```
+
+## Privacy
+
+Everything stays on the phone. Visited sites are not logged; the optional address-bar watcher only reads the browser's
+address bar while a browser is in front. The network is used for the update check, ClickUp (if you add a token) and the
+local VPN's DNS forwarding.
+
+## Limits
+
+A self-control tool, not a security boundary. Safe mode, a factory reset, another user profile or changing the clock
+get around it.
+
+## Development
+
+See [AGENTS.md](../AGENTS.md) for the layout (`core/` is pure JVM and tested, `app/` has the side effects) and
+[CHANGELOG.md](../CHANGELOG.md) for release history.

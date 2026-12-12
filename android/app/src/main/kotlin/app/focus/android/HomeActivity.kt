@@ -212,18 +212,4 @@ class HomeActivity : ComponentActivity() {
             )
         }
     }
-
-    @Composable
-    private fun CategoryCard(label: String, count: Int, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
-        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
-            Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    Text(if (count == 1) "1 app" else "$count apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (open) Column(Modifier.padding(start = 14.dp, end = 12.dp, bottom = 8.dp)) { content() }
-        }
-    }
 }

@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 - Android home screen now looks like the sleep screen: same background, clock, plain app names from the bottom and Phone, Messages and Camera buttons. **Focus settings** is no longer a favourite; it is the first row of the apps page. Swipe left opens the apps page, which uses the same expandable category groups as settings (with search); swipe right opens Google, swipe down the notifications, tap the clock for alarms.
 - Android sleep screen: swipe right shows the rest of the allowed apps (replaces the **More allowed apps** button); swipe left opens the camera, swipe down the notifications.
+- Android sleep screen: the swipe-right list of allowed apps is grouped in the same expandable category cards.
+- README is now an overview linking `docs/mac.md` and `docs/android.md`, which hold each app's details.
 - **Home and sleep screen apps** moved out of the Sleep editor to the Modes tab, below your modes.
 
 ## [1.73.0] - 2026-12-12

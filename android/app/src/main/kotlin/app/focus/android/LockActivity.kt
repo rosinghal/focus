@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
+import app.focus.core.categoriesOf
+import app.focus.core.categoryOf
 import app.focus.core.minutesUntilEnd
 import app.focus.core.toMinutes
 import app.focus.core.MINUTES_PER_DAY
@@ -99,6 +101,10 @@ class LockActivity : ComponentActivity() {
             val everything = launchableApps(this).map { it.packageName }.toSet()
             val blocked = sleepBlockedPackages(launchableApps(this), config, essentialApps(this) + config.extraAllowed)
             sleepHomeApps(this, blocked, everything - config.homeApps, config.homeNames)
+        }
+        val moreByCategory = remember {
+            val byPackage = launchableApps(this).associateBy { it.packageName }
+            moreApps.groupBy { app -> byPackage[app.packageName]?.let { categoryOf(it, config.definitions) } }
         }
         var moreOpen by remember { mutableStateOf(false) }
         val defaults = remember {
@@ -231,8 +237,19 @@ class LockActivity : ComponentActivity() {
             } else if (moreOpen) {
                 Text("Allowed in sleep hours", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 Text("Everything else is blocked until ${config.schedule.end}. Swipe left to go back.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
-                    items(moreApps) { app -> AppName(app.label) { launchApp(app.packageName) } }
+                var openGroups by remember { mutableStateOf(emptySet<String>()) }
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (categoriesOf(config.definitions) + null).forEach { category ->
+                        val inGroup = moreByCategory[category].orEmpty()
+                        if (inGroup.isNotEmpty()) {
+                            val key = category?.id ?: "none"
+                            item(key = key) {
+                                CategoryCard(category?.label ?: "No category", inGroup.size, key in openGroups, { openGroups = if (key in openGroups) openGroups - key else openGroups + key }) {
+                                    inGroup.forEach { app -> AppName(app.label) { launchApp(app.packageName) } }
+                                }
+                            }
+                        }
+                    }
                 }
                 QuietButton("Back", { moreOpen = false })
             } else if (choosingSkip) {
