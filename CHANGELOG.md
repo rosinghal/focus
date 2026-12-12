@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.73.0] - 2026-12-12
+
+### Changed
+- Android home screen: the apps on the home page are now the apps you chose for the sleep screen (same names, Messages included when enabled), so there is one list. Holding an app no longer adds it to home, because that would let you add to the sleep screen without the phone lock. The Sleep editor box is now called **Home and sleep screen apps**.
+
 ## [1.72.0] - 2026-12-12
 
 ### Changed

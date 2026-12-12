@@ -8,8 +8,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,7 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.mutableStateListOf
+import app.focus.core.Config
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -60,7 +58,7 @@ private const val UNSORTED = "unsorted"
 private enum class Page { HOME, APPS }
 
 /**
- * Optional home screen in the style of minimalist launchers: a clock, a short plain-text list of favourite apps,
+ * Optional home screen in the style of minimalist launchers: a clock, the apps chosen for the sleep screen (`Config.homeApps`, named by `Config.homeNames`),
  * Phone and Camera at the bottom. Swipe left for every app (by category, with search), right for Google, down for
  * notifications. Sleep hours still show the lock, because this activity counts as Focus's own UI.
  */
@@ -137,10 +135,9 @@ class HomeActivity : ComponentActivity() {
     @Composable
     private fun HomeScreen() {
         val labels = remember(resumes) { launchableApps(this).associate { it.packageName to appLabel(this, it.packageName) } }
-        val favorites = remember { mutableStateListOf<String>().apply { addAll(loadHomeFavorites(this@HomeActivity)) } }
-        fun toggleFavorite(entry: String) {
-            if (entry in favorites) favorites.remove(entry) else favorites.add(entry)
-            saveHomeFavorites(this, favorites.toList())
+        val config = remember(resumes) { loadConfig(this) }
+        val favorites = remember(labels, config) {
+            listOf(SETTINGS) + config.homeApps.filter { it in labels }.sortedBy { (config.homeNames[it] ?: labels[it].orEmpty()).lowercase() }
         }
         val now by produceState(LocalDateTime.now()) {
             while (true) {
@@ -148,12 +145,11 @@ class HomeActivity : ComponentActivity() {
                 delay(10_000)
             }
         }
-        if (page == Page.HOME) HomePage(now, favorites, labels, ::toggleFavorite) else AppsPage(favorites, labels, ::toggleFavorite)
+        if (page == Page.HOME) HomePage(now, favorites, labels, config) else AppsPage(favorites, labels)
     }
 
-    @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun HomePage(now: LocalDateTime, favorites: List<String>, labels: Map<String, String>, onToggle: (String) -> Unit) {
+    private fun HomePage(now: LocalDateTime, favorites: List<String>, labels: Map<String, String>, config: Config) {
         val defaults = remember(resumes) { defaultApps(this) }
         Column(
             Modifier.fillMaxSize().padding(horizontal = 32.dp).swipes({ true }, { page = Page.APPS }, ::openGoogle, ::openNotifications),
@@ -163,16 +159,16 @@ class HomeActivity : ComponentActivity() {
                 Text(now.format(DateTimeFormatter.ofPattern("h:mm")), style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.onBackground)
                 Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(40.dp))
-                favorites.filter { it == SETTINGS || it in labels }.forEach { entry ->
+                favorites.forEach { entry ->
                     Text(
-                        if (entry == SETTINGS) "Focus settings" else labels[entry].orEmpty(),
+                        if (entry == SETTINGS) "Focus settings" else config.homeNames[entry] ?: labels[entry].orEmpty(),
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { openEntry(entry) }, onLongClick = { onToggle(entry) }).padding(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { openEntry(entry) }.padding(vertical = 10.dp),
                     )
                 }
                 Text(
-                    "Swipe left for all apps. Hold an app there to add it here, hold it here to remove it.",
+                    "Swipe left for all apps. These are the apps you chose for the sleep screen; change them in Focus settings, Modes, Sleep.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 24.dp),
@@ -180,14 +176,14 @@ class HomeActivity : ComponentActivity() {
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 32.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 defaults.phone?.let { pkg -> Text("Phone", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.clickable { openEntry(pkg) }.padding(8.dp)) }
+                if (config.showMessages) defaults.messages?.let { pkg -> Text("Messages", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.clickable { openEntry(pkg) }.padding(8.dp)) }
                 defaults.camera?.let { pkg -> Text("Camera", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.clickable { openEntry(pkg) }.padding(8.dp)) }
             }
         }
     }
 
-    @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun AppsPage(favorites: List<String>, labels: Map<String, String>, onToggle: (String) -> Unit) {
+    private fun AppsPage(favorites: List<String>, labels: Map<String, String>) {
         val config = remember(resumes) { loadConfig(this) }
         val apps = remember(labels) { launchableApps(this).sortedBy { labels[it.packageName].orEmpty().lowercase() } }
         val groups = remember(apps, config) { apps.groupBy { categoryOf(it, config.definitions) } }
@@ -218,10 +214,10 @@ class HomeActivity : ComponentActivity() {
                 )
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     if (query.isBlank() && selected == ALL) item {
-                        AppRow("Focus settings", SETTINGS in favorites, { openEntry(SETTINGS) }, { onToggle(SETTINGS) }, strong = true)
+                        AppRow("Focus settings", true, { openEntry(SETTINGS) }, strong = true)
                     }
                     items(shown, key = { it.packageName }) { app ->
-                        AppRow(labels[app.packageName].orEmpty(), app.packageName in favorites, { openEntry(app.packageName) }, { onToggle(app.packageName) })
+                        AppRow(labels[app.packageName].orEmpty(), app.packageName in favorites, { openEntry(app.packageName) })
                     }
                 }
             }
@@ -239,10 +235,9 @@ class HomeActivity : ComponentActivity() {
         )
     }
 
-    @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun AppRow(label: String, onHome: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, strong: Boolean = false) {
-        Column(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 10.dp)) {
+    private fun AppRow(label: String, onHome: Boolean, onClick: () -> Unit, strong: Boolean = false) {
+        Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
             Text(
                 label,
                 style = MaterialTheme.typography.titleLarge,

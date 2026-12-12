@@ -466,13 +466,13 @@ fun SettingsScreen(
                             }
                         }
 
-                        Section("On the sleep screen", "What you can open while the lock is up: Phone and Camera, plus the apps you pick here.") {
+                        Section("Home and sleep screen apps", "The apps listed on the sleep screen while the lock is up, and on Focus's home screen the rest of the time, if you use it. Phone and Camera are always there.") {
                             ToggleRow("Messages shortcut", "Show Messages next to Phone and Camera", showMessages) { showMessages = it }
                             Text(
                                 if (homeApps.isEmpty()) "No other apps are listed." else "${homeApps.size} allowed ${if (homeApps.size == 1) "app is" else "apps are"} listed.",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
                             )
-                            OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps for sleep screen") }
+                            OutlinedButton(onClick = { pickingHome = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose home and sleep screen apps") }
                         }
                     },
                     onStart = onStartMode,
