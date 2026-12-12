@@ -58,6 +58,10 @@ data class Entertainment(
 fun categoryOf(app: InstalledApp, entertainment: Entertainment): AppCategory? =
     (entertainment.categoryOverrides[app.packageName] ?: app.category)?.takeIf { it.id !in entertainment.removedCategories }
 
+/** An app in the list with no category yet: it has to be sorted before it opens. */
+fun needsCategory(app: InstalledApp, entertainment: Entertainment, exempt: Set<String>): Boolean =
+    app.packageName !in exempt && categoryOf(app, entertainment) == null
+
 fun categoriesOf(entertainment: Entertainment): List<AppCategory> =
     (entertainment.customCategories.map(AppCategory::custom) + AppCategory.builtIn.filter { it.id !in entertainment.removedCategories })
         .sortedBy { it.label.lowercase() }

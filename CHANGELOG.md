@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.64.0] - 2026-12-12
+
+### Added
+
+- Android: an app with no category has to be sorted before it opens. A screen asks for its category, saves it (change it later in the Categories tab) and opens the app.
+
+### Changed
+
+- Android: the apps list in settings is the source of truth. Apps that are not in it (global search, system overlays) are never blocked by a mode.
+
 ## [1.63.4] - 2026-12-12
 
 ### Fixed

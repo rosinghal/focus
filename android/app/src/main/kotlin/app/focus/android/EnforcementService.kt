@@ -37,6 +37,7 @@ import app.focus.core.PomodoroPhase
 import app.focus.core.isFocusing
 import app.focus.core.isPomodoroActive
 import app.focus.core.lockCovers
+import app.focus.core.needsCategory
 import app.focus.core.sleepBlockedPackages
 import app.focus.core.Verdict
 import java.time.LocalDateTime
@@ -77,6 +78,7 @@ class EnforcementService : Service() {
     private var visible: Set<String> = emptySet()
     private var lastQueryAt = 0L
     private var lastLaunchAt = 0L
+    private var lastCategoryAt = 0L
     private var shownBanner: Banner? = null
     private var anchor: View? = null
     private var lastPerms = ""
@@ -219,6 +221,7 @@ class EnforcementService : Service() {
         morningPrompt(now, clock, config, lockNeeded || active != null || isPomodoroActive(loadPomodoro(this), now))
         val decision = "fg=$foreground lock=$lockNeeded gatedBy=${plan.gatedBy[foreground]} inAllowed=${foreground in allowed} session=${active?.id} covered=$covered verdict=$verdict"
         if (decision != lastDecision) logEvent(this, "decision $decision").also { lastDecision = decision }
+        if (!covered && !lockNeeded) return askCategory(foreground, config, now)
         if (!covered || now - lastLaunchAt < RELAUNCH_GAP_MS) return
         lastLaunchAt = now
         val target = if (lockNeeded) LockActivity::class.java else BlockActivity::class.java
@@ -232,6 +235,21 @@ class EnforcementService : Service() {
                     .putExtra(BlockActivity.EXTRA_PACKAGE, foreground)
                     .putExtra(BlockActivity.EXTRA_KIND, kind)
                     .putExtra(BlockActivity.EXTRA_MODE, plan.gatedBy[foreground])
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+        }.onFailure { logEvent(this, "ERROR startActivity: $it") }
+    }
+
+    private fun askCategory(foreground: String, config: Config, now: Long) {
+        if (!isConfigured(config) || now - lastCategoryAt < RELAUNCH_GAP_MS) return
+        val app = apps.firstOrNull { it.packageName == foreground } ?: return
+        if (!needsCategory(app, config.definitions, neverCover + browsers)) return
+        lastCategoryAt = now
+        logEvent(this, "asking for a category for $foreground")
+        runCatching {
+            startActivity(
+                Intent(this, CategorizeActivity::class.java)
+                    .putExtra(CategorizeActivity.EXTRA_PACKAGE, foreground)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }

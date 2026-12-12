@@ -178,4 +178,22 @@ class ModesTest {
         assertEquals(listOf("Blocked in Work"), siteNotes("reddit.com", modes, defs, "fun"))
         assertEquals(emptyList(), siteNotes("reddit.com", modes, defs, "work"))
     }
+
+    @Test
+    fun `apps outside the apps list are never blocked`() {
+        val running = plan(fun1)
+        assertEquals(Verdict.NOTICE, planVerdict("com.docs", running))
+        assertEquals(Verdict.ALLOW, planVerdict("com.google.search.overlay", running))
+        assertEquals(Verdict.ALLOW, planVerdict("com.google.search.overlay", plan(work)))
+    }
+
+    @Test
+    fun `an app with no category has to be sorted before it opens`() {
+        val sorted = InstalledApp("com.a", AppCategory.VIDEO)
+        val loose = InstalledApp("com.b", null)
+        assertFalse(needsCategory(sorted, none, emptySet()))
+        assertTrue(needsCategory(loose, none, emptySet()))
+        assertFalse(needsCategory(loose, none.copy(categoryOverrides = mapOf("com.b" to AppCategory.GAMES)), emptySet()))
+        assertFalse(needsCategory(loose, none, setOf("com.b")))
+    }
 }

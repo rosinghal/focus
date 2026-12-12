@@ -67,6 +67,8 @@ data class ModePlan(
     val sessionSet: Set<String>,
     val allowed: Set<String>,
     val exempt: Set<String>,
+    /** Apps in the settings list. Anything else (global search, system overlays) is never blocked. */
+    val listed: Set<String> = emptySet(),
 )
 
 fun buildPlan(
@@ -87,12 +89,14 @@ fun buildPlan(
         sessionSet = active?.let { modePackages(apps, it, definitions, never) }.orEmpty(),
         allowed = never,
         exempt = exempt,
+        listed = apps.mapTo(mutableSetOf()) { it.packageName },
     )
 }
 
 fun planVerdict(packageName: String, plan: ModePlan): Verdict {
     val session = plan.session
     return when {
+        plan.listed.isNotEmpty() && packageName !in plan.listed -> Verdict.ALLOW
         packageName in plan.allowed -> Verdict.ALLOW
         session == null -> if (packageName in plan.gatedBy) Verdict.OFFER else Verdict.ALLOW
         session.kind == ModeKind.ALLOW_ONLY ->
