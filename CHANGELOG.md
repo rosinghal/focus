@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.69.2] - 2026-12-12
+
+### Fixed
+- Android: Chrome's own background lookups (`safebrowsing.google.com`, `client4.google.com` and similar) no longer count as opening a listed site, so they don't trigger the "How long do you want?" offer or get blocked while you browse something else.
+
 ## [1.69.1] - 2026-12-12
 
 ### Fixed

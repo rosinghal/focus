@@ -123,10 +123,10 @@ fun blockedSites(modes: List<Mode>, definitions: Entertainment, active: Mode?): 
 
 /** The ALLOW_ONLY mode that holds this host back, to offer it. */
 fun siteOfferMode(host: String, modes: List<Mode>, definitions: Entertainment): Mode? =
-    modes.firstOrNull { it.kind == ModeKind.ALLOW_ONLY && siteMatches(host.removeSuffix(".").lowercase(), modeSites(it, definitions)) }
+    if (isBackgroundHost(host)) null else modes.firstOrNull { it.kind == ModeKind.ALLOW_ONLY && siteMatches(host.removeSuffix(".").lowercase(), modeSites(it, definitions)) }
 
 fun siteBlockedHere(host: String, modes: List<Mode>, definitions: Entertainment, active: Mode?): Boolean =
-    siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, definitions, active))
+    !isBackgroundHost(host) && siteMatches(host.removeSuffix(".").lowercase(), blockedSites(modes, definitions, active))
 
 private fun plural(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else "s"
 

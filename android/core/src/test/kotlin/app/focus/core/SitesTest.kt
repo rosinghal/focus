@@ -7,6 +7,17 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SitesTest {
+    @Test
+    fun browserBackgroundLookupsAreNotVisits() {
+        val modes = listOf(Mode("work", "Work", ModeKind.ALLOW_ONLY, Entertainment(sites = setOf("google.com"))))
+        val defs = Entertainment()
+        for (host in listOf("safebrowsing.google.com", "client4.google.com", "clients2.google.com", "update.googleapis.com."))
+            assertNull(siteOfferMode(host, modes, defs), host)
+        assertEquals("work", siteOfferMode("mail.google.com", modes, defs)?.id)
+        assertTrue(isBackgroundHost("safebrowsing.google.com"))
+        assertFalse(isBackgroundHost("google.com"))
+    }
+
     private val sites = setOf("youtube.com", "reddit.com")
 
     @Test
