@@ -14,7 +14,7 @@ sleep screen. Back to the [overview](../README.md); the Mac app is [Focus for Ma
 Between your sleep hours (default 20:00 – 08:00) a lock screen covers every app that isn't allowed. It shows the clock,
 the time left and the apps you chose, with Phone, Messages and Camera at the bottom.
 
-- **Swipe right** for the rest of the allowed apps, grouped by category, with search (the same list as the launcher's apps page). **Swipe left** opens the camera, **swipe down**
+- **Swipe right** for the rest of the allowed apps, grouped by category, with search (the same list as the launcher's apps page; the search field is focused and the keyboard is up). **Swipe left** opens the camera, **swipe down**
   the notifications, and tapping the clock opens the alarms.
 - The only way out is **Skip sleep mode**: 5 minutes up to 2 hours a night, after a 30 second wait and your phone lock.
   There is no passcode and no One More Minute on Android. **Lock now** trims a skip so unused time comes back.
@@ -37,7 +37,7 @@ DNS-blocking VPN that only your browsers use (no accessibility service needed). 
 
 ### Home screen (optional)
 Choose Focus as your home app from **Setup**. It looks like the sleep screen: your chosen apps as plain text, with
-Phone, Messages and Camera below. **Swipe left** for every app in expandable category groups with search, and the **cog** at the top right opens Focus settings, **swipe right** for Google, **swipe down** for notifications. In sleep hours it shows the lock.
+Phone, Messages and Camera below. **Swipe left** for every app in expandable category groups with search, and the **cog** at the top right opens Focus settings, **swipe right** for Google, **swipe down** for notifications. In sleep hours it shows the lock. The sleep screen waits for the phone's own unlock first, so it never draws over the phone's lock screen.
 
 ### Pomodoro, report and updates
 A Pomodoro tab (25/5, optional ClickUp tasks, an optional mode running alongside, a once-a-morning prompt), a nightly

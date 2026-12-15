@@ -71,6 +71,12 @@ private enum class Page { HOME, APPS }
 class HomeActivity : ComponentActivity() {
     private var resumes by mutableStateOf(0)
     private var page by mutableStateOf(Page.HOME)
+    private var lockDue by mutableStateOf(true)
+
+    private fun lockIsDue(): Boolean {
+        val config = loadConfig(this)
+        return isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +84,7 @@ class HomeActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        lockDue = lockIsDue()
         setContent { ScreenRoot(dark = true) { HomeScreen() } }
     }
 
@@ -89,8 +96,8 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumes++
-        val config = loadConfig(this)
-        if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))) {
+        lockDue = lockIsDue()
+        if (lockDue) {
             startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
         }
     }
@@ -130,6 +137,7 @@ class HomeActivity : ComponentActivity() {
             }
         }
         Box(Modifier.fillMaxSize().background(SleepBackdrop)) {
+            if (lockDue) return@Box
             if (page == Page.HOME) HomePage(now, favorites, config) else AppsPage(labels)
             SettingsCog({ openEntry(SETTINGS) }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 20.dp))
         }

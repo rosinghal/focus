@@ -85,7 +85,6 @@ class LockActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        setShowWhenLocked(true)
         logEvent(this, "LockActivity shown")
         setContent { ScreenRoot(dark = true) { LockScreen() } }
     }

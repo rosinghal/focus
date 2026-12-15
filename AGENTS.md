@@ -89,7 +89,7 @@ The sleep screen (`LockActivity`) and the launcher (`HomeActivity`) must look an
 shared pieces in `HomeParts.kt` (`SleepBackdrop`, `AppName`, `CategoryCard`, `SettingsCog`, `CategorizedApps` (search + expandable
 category cards), `Dock`, `swipes`) and settings' category view; don't copy them into an activity. A change to one
 screen's app list, search or swipe actions applies to the other too. Swipe actions: right/left/down as documented in
-`docs/android.md`; `swipes` consumes a horizontal swipe so rows underneath don't get a tap.
+`docs/android.md`; `swipes` consumes a horizontal swipe so rows underneath don't get a tap. `CategorizedApps` focuses its search field and opens the keyboard on entry. `LockActivity` must not use `showWhenLocked` (the phone's own unlock comes first), and `HomeActivity` draws nothing while `lockDue`.
 
 ## Behaviour that must hold
 

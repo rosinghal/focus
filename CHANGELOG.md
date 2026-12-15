@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.76.0] - 2026-12-15
+
+### Changed
+- Android: every apps list (launcher and sleep screen, both use `CategorizedApps`) opens with the cursor in the search field and the keyboard up, and lifts above the keyboard.
+
+### Fixed
+- Android: the sleep screen no longer draws over the phone's own lock screen, so it and the apps on it can't be used before you unlock the phone. The launcher's home page stays blank while the sleep lock is due instead of flashing its apps before the lock opens.
+
 ## [1.75.2] - 2026-12-12
 
 ### Fixed

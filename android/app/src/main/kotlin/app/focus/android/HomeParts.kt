@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,18 +95,24 @@ fun CategorizedApps(
         apps.associate { it.packageName to byPackage[it.packageName]?.let { app -> categoryOf(app, definitions) } }
     }
     var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        searchFocus.requestFocus()
+        keyboard?.show()
+    }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val searching = query.isNotBlank()
     val matching = if (searching) apps.filter { it.label.contains(query.trim(), ignoreCase = true) } else apps
     val groups = matching.groupBy { categories[it.packageName] }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
             label = { Text("Search apps") },
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
         )
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             (categoriesOf(definitions) + null).forEach { category ->
