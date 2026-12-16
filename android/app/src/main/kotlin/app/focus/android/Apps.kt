@@ -174,3 +174,49 @@ enum class DefaultAction(val intent: Intent) {
     MESSAGES(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))),
     CAMERA(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
 }
+
+/** A cloned or work-profile copy of an app is listed as `<package>#clone:<user serial>`. */
+const val CLONE_MARK = "#clone:"
+
+fun packageOfKey(key: String) = key.substringBefore(CLONE_MARK)
+
+/** Apps in other profiles of this phone (OnePlus parallel apps, work profile), which the main app list never shows. */
+fun cloneApps(context: Context): List<SleepApp> {
+    val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java) ?: return emptyList()
+    val users = context.getSystemService(android.os.UserManager::class.java) ?: return emptyList()
+    val pm = context.packageManager
+    return runCatching {
+        launcherApps.profiles.filter { it != Process.myUserHandle() }.flatMap { user ->
+            val serial = users.getSerialNumberForUser(user)
+            launcherApps.getActivityList(null, user).distinctBy { it.applicationInfo.packageName }.map { info ->
+                val plain = info.label.toString()
+                val badged = pm.getUserBadgedLabel(plain, user).toString()
+                SleepApp("${info.applicationInfo.packageName}$CLONE_MARK$serial", if (badged == plain) "$plain (clone)" else badged)
+            }
+        }
+    }.getOrElse {
+        logEvent(context, "ERROR clone apps: $it")
+        emptyList()
+    }
+}
+
+/** Adds the clones of the apps already in this list, named after the list's own names. */
+fun withClones(apps: List<SleepApp>, clones: List<SleepApp>, names: Map<String, String> = emptyMap()): List<SleepApp> {
+    val packages = apps.map { it.packageName }.toSet()
+    val own = clones.filter { packageOfKey(it.packageName) in packages }
+        .map { clone -> names[packageOfKey(clone.packageName)]?.let { SleepApp(clone.packageName, "$it (clone)") } ?: clone }
+    return (apps + own).sortedBy { it.label.lowercase() }
+}
+
+/** Starts a clone from its key; false when it is not one or can no longer be found. */
+fun launchClone(context: Context, key: String): Boolean {
+    if (CLONE_MARK !in key) return false
+    val launcherApps = context.getSystemService(android.content.pm.LauncherApps::class.java) ?: return true
+    val users = context.getSystemService(android.os.UserManager::class.java) ?: return true
+    runCatching {
+        val user = users.getUserForSerialNumber(key.substringAfter(CLONE_MARK).toLong()) ?: error("user gone")
+        val info = launcherApps.getActivityList(packageOfKey(key), user).first()
+        launcherApps.startMainActivity(info.componentName, user, null, null)
+    }.onFailure { logEvent(context, "ERROR clone launch $key: $it") }
+    return true
+}

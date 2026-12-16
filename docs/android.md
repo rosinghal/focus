@@ -73,3 +73,8 @@ get around it.
 
 See [AGENTS.md](../AGENTS.md) for the layout (`core/` is pure JVM and tested, `app/` has the side effects) and
 [CHANGELOG.md](../CHANGELOG.md) for release history.
+
+
+### Cloned apps
+
+Apps cloned into another profile (OnePlus Parallel apps) are listed separately, labelled "(clone)", in the launcher and the sleep screen. Modes and the sleep lock do not cover them yet.

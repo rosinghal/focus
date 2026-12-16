@@ -92,7 +92,7 @@ fun CategorizedApps(
     val context = LocalContext.current
     val categories = remember(apps) {
         val byPackage = launchableApps(context).associateBy { it.packageName }
-        apps.associate { it.packageName to byPackage[it.packageName]?.let { app -> categoryOf(app, definitions) } }
+        apps.associate { it.packageName to byPackage[packageOfKey(it.packageName)]?.let { app -> categoryOf(app, definitions) } }
     }
     var query by rememberSaveable { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }

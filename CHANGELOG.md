@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.79.0] - 2026-12-16
+
+### Added
+- Android: cloned apps (OnePlus Parallel apps and other profile copies) are listed separately, labelled "(clone)", in the launcher's apps page and home list and in the sleep screen, next to the app they copy. Only clones of apps already listed there appear. Opening one starts it in its own profile.
+
+### Known limits
+- Whether a phone exposes its clone profile to Focus depends on the maker; Copy log shows an error if listing failed. Modes and the sleep lock block by package name and cannot see apps running in another profile, so clones are listed but not enforced.
+
 ## [1.78.0] - 2026-12-16
 
 ### Changed

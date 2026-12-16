@@ -113,7 +113,7 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun openEntry(entry: String) =
-        open(if (entry == SETTINGS) Intent(this, MainActivity::class.java) else packageManager.getLaunchIntentForPackage(entry))
+        if (launchClone(this, entry)) Unit else open(if (entry == SETTINGS) Intent(this, MainActivity::class.java) else packageManager.getLaunchIntentForPackage(entry))
 
     private fun openGoogle() =
         open(packageManager.getLaunchIntentForPackage(GOOGLE_APP) ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
@@ -127,8 +127,12 @@ class HomeActivity : ComponentActivity() {
     private fun HomeScreen() {
         val labels = remember(resumes) { launchableApps(this).associate { it.packageName to appLabel(this, it.packageName) } }
         val config = remember(resumes) { loadConfig(this) }
+        val clones = remember(resumes) { cloneApps(this) }
         val favorites = remember(labels, config) {
-            config.homeApps.filter { it in labels }.map { it to (config.homeNames[it] ?: labels[it].orEmpty()) }.sortedBy { it.second.lowercase() }
+            val own = config.homeApps.filter { it in labels }.map { it to (config.homeNames[it] ?: labels[it].orEmpty()) }
+            val copies = clones.filter { packageOfKey(it.packageName) in own.map { o -> o.first } }
+                .map { it.packageName to (config.homeNames[packageOfKey(it.packageName)]?.let { n -> "$n (clone)" } ?: it.label) }
+            (own + copies).sortedBy { it.second.lowercase() }
         }
         val now by produceState(LocalDateTime.now()) {
             while (true) {
@@ -179,7 +183,7 @@ class HomeActivity : ComponentActivity() {
         val config = remember(resumes) { loadConfig(this) }
         val apps = remember(labels) { launchableApps(this).sortedBy { labels[it.packageName].orEmpty().lowercase() } }
         val listState = rememberLazyListState()
-        val entries = remember(apps) { apps.map { SleepApp(it.packageName, labels[it.packageName].orEmpty()) } }
+        val entries = remember(apps) { withClones(apps.map { SleepApp(it.packageName, labels[it.packageName].orEmpty()) }, cloneApps(this)) }
 
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)

@@ -112,6 +112,9 @@ class LockActivity : ComponentActivity() {
             packageManager.getLaunchIntentForPackage(GOOGLE_APP) != null &&
                 !lockCovers(GOOGLE_APP, sleepBlockedPackages(launchableApps(this), config, essential), essential)
         }
+        val clones = remember { cloneApps(this) }
+        val shownApps = remember { withClones(allowedApps, clones, config.homeNames) }
+        val moreShown = remember { withClones(moreApps, clones) }
         var moreOpen by remember { mutableStateOf(false) }
         val defaults = remember {
             defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }
@@ -220,7 +223,7 @@ class LockActivity : ComponentActivity() {
                         reverseLayout = true,
                         horizontalAlignment = Alignment.Start,
                     ) {
-                        items(allowedApps.reversed()) { app ->
+                        items(shownApps.reversed()) { app ->
                             AppName(app.label) { launchApp(app.packageName) }
                         }
                     }
@@ -245,7 +248,7 @@ class LockActivity : ComponentActivity() {
                         ) { Text("Skip sleep mode", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
             } else if (moreOpen) {
-                CategorizedApps(allowedApps + moreApps, config.definitions, rememberLazyListState(), ::launchApp, Modifier.weight(1f).fillMaxWidth())
+                CategorizedApps(shownApps + moreShown, config.definitions, rememberLazyListState(), ::launchApp, Modifier.weight(1f).fillMaxWidth())
                 Text("Swipe right to go back", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 10.dp))
             } else if (choosingSkip) {
                 val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)
@@ -349,6 +352,7 @@ class LockActivity : ComponentActivity() {
     }
 
     private fun launchApp(packageName: String) {
+        if (launchClone(this, packageName)) return
         packageManager.getLaunchIntentForPackage(packageName)?.let { open(it) }
     }
 }
