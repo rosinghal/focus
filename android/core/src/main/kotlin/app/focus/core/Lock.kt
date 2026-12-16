@@ -91,3 +91,7 @@ fun grantSkip(state: LockState, nowMs: Long, minutes: Int, remainingMs: Long, br
     if (minutes < SKIP_MIN_MINUTES || minutes > maxSkipMinutes(remainingMs)) return UnlockResult.Invalid
     return UnlockResult.Granted(state.copy(bypassUntil = nowMs + minutes * 60_000L, unlockRequestedAt = null))
 }
+
+/** Modes that can start together with a skip: an allow-only mode still in its break is left out. */
+fun skipModeChoices(modes: List<Mode>, events: List<HistoryEvent>, nowMs: Long): List<Mode> =
+    modes.filter { it.kind != ModeKind.ALLOW_ONLY || breakUntilMs(events, listOf(it)) <= nowMs }

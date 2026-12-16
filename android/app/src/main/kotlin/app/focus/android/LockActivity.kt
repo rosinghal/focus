@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyRow
+import app.focus.core.activeMode
+import app.focus.core.skipModeChoices
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -113,6 +116,8 @@ class LockActivity : ComponentActivity() {
         var choosingSkip by remember { mutableStateOf(false) }
         var skipMinutes by remember { mutableStateOf(0) }
         var pendingSkip by remember { mutableStateOf(0) }
+        var skipMode by remember { mutableStateOf<String?>(null) }
+        var pendingMode by remember { mutableStateOf<String?>(null) }
         var message by remember { mutableStateOf("") }
         val nowMs by produceState(System.currentTimeMillis()) {
             while (true) {
@@ -146,6 +151,7 @@ class LockActivity : ComponentActivity() {
                     is UnlockResult.Granted -> {
                         update(result.state)
                         recordEvent(this, EventKind.SKIP, now, result.state.bypassUntil)
+                        startSkipMode(pendingMode, skip)
                         finish()
                     }
                     is UnlockResult.TooSoon -> message = "Wait ${formatCountdown(result.waitMs)}"
@@ -153,6 +159,7 @@ class LockActivity : ComponentActivity() {
                         message = "That is more than tonight's skip time."
                         entering = false
                         pendingSkip = 0
+                        pendingMode = null
                     }
                 }
             }
@@ -269,9 +276,21 @@ class LockActivity : ComponentActivity() {
                         )
                     }
                 }
+                val modeChoices = skipModeChoices(config.modes, loadHistory(this@LockActivity), nowMs)
+                if (modeChoices.isNotEmpty() && activeMode(config.modes, loadSessionMode(this@LockActivity), nowMs, loadSessionUntil(this@LockActivity)) == null) {
+                    Text("Start a mode with it (optional)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { FilterChip(selected = skipMode == null, onClick = { skipMode = null }, label = { Text("None") }, shape = MaterialTheme.shapes.medium) }
+                        items(modeChoices) { mode ->
+                            FilterChip(selected = skipMode == mode.id, onClick = { skipMode = mode.id }, label = { Text(mode.name) }, shape = MaterialTheme.shapes.medium)
+                        }
+                    }
+                    if (skipMode != null) Text("Runs for the same $skipMinutes minutes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                }
                 Spacer(Modifier.height(20.dp))
                 BigButton("Continue", {
                     pendingSkip = skipMinutes
+                    pendingMode = skipMode
                     update(requestUnlock(state, nowMs))
                     choosingSkip = false
                     entering = true
@@ -289,7 +308,7 @@ class LockActivity : ComponentActivity() {
                     Spacer(Modifier.height(16.dp))
                     BigButton("Confirm", { scan() })
                 }
-                QuietButton("Cancel", { entering = false; pendingSkip = 0; message = "" })
+                QuietButton("Cancel", { entering = false; pendingSkip = 0; pendingMode = null; message = "" })
                 if (message.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -301,6 +320,15 @@ class LockActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun startSkipMode(modeId: String?, minutes: Int) {
+        if (modeId == null) return
+        val config = loadConfig(this)
+        val now = System.currentTimeMillis()
+        val mode = skipModeChoices(config.modes, loadHistory(this), now).firstOrNull { it.id == modeId } ?: return
+        if (activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this)) != null) return
+        beginSession(this, mode, minutes)
     }
 
     private fun openClock() {

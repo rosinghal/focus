@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.77.0] - 2026-12-16
+
+### Added
+- Android: **Skip sleep mode** can optionally start a mode with the skip. Pick one under "Start a mode with it (optional)" (None by default; allow-only modes still in their break are left out, and nothing is offered while a mode already runs). The mode starts only once the skip is granted, after the same 30 s wait and phone lock, and runs for the skip's minutes.
+
 ## [1.76.0] - 2026-12-15
 
 ### Changed

@@ -16,7 +16,7 @@ the time left and the apps you chose, with Phone, Messages and Camera at the bot
 
 - **Swipe right** for the rest of the allowed apps, grouped by category, with search (the same list as the launcher's apps page; the search field is focused and the keyboard is up). **Swipe left** opens the camera, **swipe down**
   the notifications, and tapping the clock opens the alarms.
-- The only way out is **Skip sleep mode**: 5 minutes up to 2 hours a night, after a 30 second wait and your phone lock.
+- The only way out is **Skip sleep mode**: 5 minutes up to 2 hours a night, after a 30 second wait and your phone lock. You can optionally start one of your modes with the skip (it runs for the same minutes).
   There is no passcode and no One More Minute on Android. **Lock now** trims a skip so unused time comes back.
 - **Preview** (Modes tab) shows the sleep screen for 5 minutes outside sleep hours.
 

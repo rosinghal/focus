@@ -148,4 +148,15 @@ class LockTest {
         assertTrue(skipAvailable(SKIP_MIN_MINUTES * 60_000L))
         assertFalse(skipAvailable(SKIP_MIN_MINUTES * 60_000L - 1))
     }
+
+    @Test
+    fun `an allow-only mode in its break is not offered with a skip`() {
+        val minute = 60_000L
+        val entertainment = Mode(DEFAULT_MODE_ID, "Entertainment")
+        val work = Mode("work", "Work", ModeKind.BLOCK)
+        val events = listOf(HistoryEvent(EventKind.SESSION, 0, 25 * minute))
+        assertEquals(listOf(entertainment, work), skipModeChoices(listOf(entertainment, work), emptyList(), 30 * minute))
+        assertEquals(listOf(work), skipModeChoices(listOf(entertainment, work), events, 27 * minute))
+        assertEquals(listOf(entertainment, work), skipModeChoices(listOf(entertainment, work), events, 31 * minute))
+    }
 }
