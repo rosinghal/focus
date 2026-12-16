@@ -60,6 +60,7 @@ import app.focus.core.LockState
 import app.focus.core.formatCountdown
 import app.focus.core.EventKind
 import app.focus.core.UnlockResult
+import app.focus.core.lockCovers
 import app.focus.core.sleepBlockedPackages
 import app.focus.core.isConfigured
 import app.focus.core.requestUnlock
@@ -105,6 +106,11 @@ class LockActivity : ComponentActivity() {
             val everything = launchableApps(this).map { it.packageName }.toSet()
             val blocked = sleepBlockedPackages(launchableApps(this), config, essentialApps(this) + config.extraAllowed)
             sleepHomeApps(this, blocked, everything - config.homeApps, config.homeNames)
+        }
+        val googleAllowed = remember {
+            val essential = essentialApps(this) + config.extraAllowed
+            packageManager.getLaunchIntentForPackage(GOOGLE_APP) != null &&
+                !lockCovers(GOOGLE_APP, sleepBlockedPackages(launchableApps(this), config, essential), essential)
         }
         var moreOpen by remember { mutableStateOf(false) }
         val defaults = remember {
@@ -176,12 +182,13 @@ class LockActivity : ComponentActivity() {
         Box(
             Modifier.fillMaxSize().background(SleepBackdrop).swipes(
                 canPullDown = { home },
-                onLeft = if (moreOpen) ({ moreOpen = false }) else if (home) ({ openDefault(DefaultAction.CAMERA, defaults.camera) }) else null,
-                onRight = if (home && moreApps.isNotEmpty()) ({ moreOpen = true }) else null,
+                onLeft = if (home) ({ moreOpen = true }) else null,
+                onRight = if (moreOpen) ({ moreOpen = false }) else if (home && googleAllowed) ({ launchApp(GOOGLE_APP) }) else null,
                 onDown = { expandNotifications(this@LockActivity) },
             ),
         ) {
             Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!moreOpen) {
                 Spacer(Modifier.height(if (home) 20.dp else 8.dp))
                 StatusPill(if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) "Preview" else "Sleep hours", false)
                 Text(
@@ -196,6 +203,7 @@ class LockActivity : ComponentActivity() {
                 val previewLeft = loadPreviewUntil(this@LockActivity) - nowMs
                 val previewing = isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))
                 Text(if (previewing) "Preview ends in ${formatCountdown(previewLeft)}" else "$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
 
                 if (home) {
                     val total = (toMinutes(config.schedule.end) - toMinutes(config.schedule.start) + MINUTES_PER_DAY) % MINUTES_PER_DAY
@@ -216,9 +224,7 @@ class LockActivity : ComponentActivity() {
                             AppName(app.label) { launchApp(app.packageName) }
                         }
                     }
-                    if (moreApps.isNotEmpty()) {
-                        Text("Swipe right for ${plural(moreApps.size, "more allowed app")}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 10.dp))
-                    }
+                    Text("Swipe left for all apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 10.dp))
                     Dock(defaults, config.showMessages) { action, pkg -> openDefault(action, pkg) }
                     if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
                         TextButton(
@@ -239,11 +245,8 @@ class LockActivity : ComponentActivity() {
                         ) { Text("Skip sleep mode", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
             } else if (moreOpen) {
-                Text("Allowed in sleep hours", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                Text("Everything else is blocked until ${config.schedule.end}.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                CategorizedApps(moreApps, config.definitions, rememberLazyListState(), ::launchApp, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
-                Text("Swipe left to go back", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
-                QuietButton("Back", { moreOpen = false })
+                CategorizedApps(allowedApps + moreApps, config.definitions, rememberLazyListState(), ::launchApp, Modifier.weight(1f).fillMaxWidth())
+                Text("Swipe right to go back", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 10.dp))
             } else if (choosingSkip) {
                 val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)
                 Spacer(Modifier.weight(1f))

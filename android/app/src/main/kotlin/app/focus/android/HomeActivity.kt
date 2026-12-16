@@ -58,7 +58,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
-private const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
+const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
 private const val SETTINGS = "focus:settings"
 
 private enum class Page { HOME, APPS }

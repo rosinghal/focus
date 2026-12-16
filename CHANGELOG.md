@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.78.0] - 2026-12-16
+
+### Changed
+- Android sleep screen: **swipe left** opens the apps list exactly like the launcher's apps page, with nothing above it (no clock or title) so it has the whole screen; swipe right goes back. It lists every allowed app, grouped by category, with search.
+- Android sleep screen: **swipe right** opens the Google app when Google is allowed during sleep hours, and does nothing when it is blocked. Swipe left no longer opens the camera (the Camera button is still at the bottom).
+
 ## [1.77.0] - 2026-12-16
 
 ### Added
