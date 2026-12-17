@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.80.2] - 2026-12-17
+
+### Fixed
+- Android: a blocked website offers its mode once per visit. After **Not now**, the browser's own retries of that site no longer bring the offer back; it stays blocked quietly until you open another site. **Not now** on a website now returns to the browser instead of the home screen, so you can open another site straight away.
+
 ## [1.80.1] - 2026-12-17
 
 ### Fixed

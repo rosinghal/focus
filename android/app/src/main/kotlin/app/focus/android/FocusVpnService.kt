@@ -239,6 +239,9 @@ fun offerBlockedSite(context: Context, host: String, browser: String) {
     if (now - lastOfferAt < OFFER_GAP_MS) return
     val config = loadConfig(context)
     if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(context), isConfigured(config), loadPreviewUntil(context))) return
+    val entry = SeenPage.blockedEntry
+    if (entry != null && entry == SeenPage.offeredFor) return
+    SeenPage.offeredFor = entry
     lastOfferAt = now
     val active = activeMode(config.modes, loadSessionMode(context), now, loadSessionUntil(context))
     val offer = if (active == null) siteOfferMode(host, config.modes, config.definitions) else null

@@ -50,6 +50,7 @@ class BlockActivity : ComponentActivity() {
         enableEdgeToEdge()
         val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_OFFER
+        val isSite = intent.hasExtra(EXTRA_LABEL)
         val label = intent.getStringExtra(EXTRA_LABEL) ?: appLabel(this, pkg)
         val config = loadConfig(this)
         val sessionMode = activeMode(config.modes, loadSessionMode(this), System.currentTimeMillis(), loadSessionUntil(this))
@@ -111,11 +112,19 @@ class BlockActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        onDecline = ::goHome,
+                        onDecline = if (isSite) ::backToBrowser else ::goHome,
                     )
                 }
             }
         }
+    }
+
+    /** A refused site stays refused, so the browser is safe to return to and you can open another site. */
+    private fun backToBrowser() {
+        val pkg = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
+        val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return goHome()
+        startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
     }
 
     private fun goHome() {

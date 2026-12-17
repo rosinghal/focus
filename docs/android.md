@@ -45,7 +45,8 @@ up after a quiet moment), which can miss a page your browser already has open or
 isn't counted. To add it, grant `WRITE_SECURE_SETTINGS` once over adb so Focus switches the reader on only while a
 browser is in front (payment apps refuse to open next to an accessibility service), or turn it on in Accessibility
 settings. A page opened from a link can finish loading before the address bar shows it; the block screen covers it then. Private DNS and the browser's
-Secure DNS bypass the VPN.
+Secure DNS bypass the VPN. A blocked site offers its mode once per visit: **Not now** returns to the browser, and the site
+stays blocked without asking again until you open another site.
 
 ### Home screen (optional)
 Choose Focus as your home app from **Setup**. It looks like the sleep screen: your chosen apps as plain text, with

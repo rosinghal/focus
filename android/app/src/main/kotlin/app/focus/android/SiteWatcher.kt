@@ -40,6 +40,14 @@ private const val MAX_NODES = 400
 object SeenPage {
     @Volatile
     var blockedEntry: String? = null
+        set(value) {
+            if (value != field) offeredFor = null
+            field = value
+        }
+
+    /** Offered once per visit: browsers retry a refused page on their own, and that must not bring the offer back. */
+    @Volatile
+    var offeredFor: String? = null
 }
 
 /** Read-only: while a browser is in front it reads the address bar to block the page you see and add up time per site. */
