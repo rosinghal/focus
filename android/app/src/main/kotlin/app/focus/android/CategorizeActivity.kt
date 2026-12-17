@@ -50,7 +50,7 @@ class CategorizeActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().padding(24.dp)) {
                     Text("Which category is $label?", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp))
                     Text(
-                        if (site != null) "You keep opening this website. Pick a category so your modes can block or allow it. You can change it later in the Categories tab."
+                        if (site != null) "You have spent 15 minutes on this website in the last 24 hours. Pick a category so your modes can block or allow it, or skip it. You can change it later in the Categories tab."
                         else "Focus has not sorted this app yet. Pick a category to open it. Your modes block or allow whole categories, and you can change it later in the Categories tab.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

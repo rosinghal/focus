@@ -276,25 +276,10 @@ fun saveTaskMode(context: Context, key: String, modeId: String) {
     prefs(context).edit().putStringSet("taskModes", next.takeLast(200).toSet()).apply()
 }
 
-fun loadSiteVisits(context: Context): Map<String, List<Long>> =
-    prefs(context).getStringSet("siteVisits", emptySet()).orEmpty().mapNotNull { entry ->
-        entry.split("=", limit = 2).takeIf { it.size == 2 }?.let { (site, slots) -> site to slots.split(",").mapNotNull { it.toLongOrNull() } }
-    }.toMap()
-
-fun saveSiteVisits(context: Context, visits: Map<String, List<Long>>) {
-    prefs(context).edit().putStringSet("siteVisits", visits.map { (site, slots) -> "$site=${slots.joinToString(",")}" }.toSet()).apply()
-}
-
 fun loadSiteSnoozedUntil(context: Context, site: String): Long = prefs(context).getLong("siteSnooze.$site", 0)
 
 fun saveSiteSnoozedUntil(context: Context, site: String, until: Long) {
     prefs(context).edit().putLong("siteSnooze.$site", until).apply()
-}
-
-fun loadSiteWatcherOn(context: Context): Boolean = prefs(context).getBoolean("siteWatcherOn", false)
-
-fun saveSiteWatcherOn(context: Context, on: Boolean) {
-    prefs(context).edit().putBoolean("siteWatcherOn", on).apply()
 }
 
 fun loadSiteTimes(context: Context): Map<String, Map<Long, Long>> =

@@ -27,6 +27,8 @@ import app.focus.core.InstalledApp
 import app.focus.core.ModeKind
 import app.focus.core.ModePlan
 import app.focus.core.activeMode
+import app.focus.core.browsersIn
+import app.focus.core.vpnWanted
 import app.focus.core.modeSites
 import app.focus.core.buildPlan
 import app.focus.core.planVerdict
@@ -52,6 +54,7 @@ private const val POMODORO_ALERT_ID = 3
 private const val TICK_MS = 250L
 private const val RELAUNCH_GAP_MS = 1500L
 private const val CACHE_MS = 30_000L
+private const val VPN_RETRY_MS = 3_000L
 private const val BEAT_MS = 30_000L
 private const val INITIAL_LOOKBACK_MS = 6 * 60 * 60_000L
 private const val ACTION_END = "app.focus.android.END_SESSION"
@@ -84,6 +87,10 @@ class EnforcementService : Service() {
     private var lastPerms = ""
     private var lastDecision = ""
     private var lastBeatAt = 0L
+    private var lastBrowserAt = 0L
+    private var lastVpnStartAt = 0L
+    private var vpnOk = false
+    private var anySites = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -145,13 +152,11 @@ class EnforcementService : Service() {
         val launcher = launcherPackage(this)
         sleepBlocked += setOfNotNull(launcher)
         launcherPackage = launcher
-        val sites = config.modes.any { modeSites(it, config.definitions).isNotEmpty() } && config.websiteBlocking
-        if (config.websiteBlocking && isConfigured(config) && vpnPermitted(this)) {
-            if (!FocusVpnService.running || FocusVpnService.browsersChanged(this)) FocusVpnService.start(this)
-        } else if (FocusVpnService.running) FocusVpnService.stop(this)
-        browsers = browserPackages(this)
+        anySites = config.modes.any { modeSites(it, config.definitions).isNotEmpty() }
+        vpnOk = vpnPermitted(this)
+        browsers = browsersIn(apps, config.definitions)
         neverCover = allowed + setOfNotNull(launcher, "$packageName/ui")
-        exempt = neverCover + if (sites && FocusVpnService.running) browserPackages(this) else emptySet()
+        exempt = neverCover
     }
 
     private fun trackForeground(now: Long) {
@@ -211,7 +216,7 @@ class EnforcementService : Service() {
             plan = buildPlan(apps, config.modes, config.definitions, active, neverCover + browsers, exempt + browsers)
         }
         trackForeground(now)
-        if (loadSiteWatcherOn(this)) setSiteWatcher(this, current?.substringBefore('/') in browsers)
+        syncBrowsing(config, now)
         val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
@@ -239,6 +244,21 @@ class EnforcementService : Service() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             )
         }.onFailure { logEvent(this, "ERROR startActivity: $it") }
+    }
+
+    /** The address-bar reader and the VPN run only while a browser is in front, and only with Website blocking on. */
+    private fun syncBrowsing(config: Config, now: Long) {
+        val browserInFront = (listOfNotNull(current) + visiblePackages()).any { it in browsers }
+        if (browserInFront) lastBrowserAt = now
+        val on = config.websiteBlocking && isConfigured(config)
+        setSiteWatcher(this, on && browserInFront)
+        val wanted = on && vpnOk && anySites && addressBarReadable(this) && vpnWanted(lastBrowserAt, now)
+        val tunnelStale = FocusVpnService.running && FocusVpnService.tunnelBrowsers != browsers - packageName
+        if (wanted && (!FocusVpnService.running || tunnelStale)) {
+            if (now - lastVpnStartAt < VPN_RETRY_MS) return
+            lastVpnStartAt = now
+            FocusVpnService.start(this)
+        } else if (!wanted && FocusVpnService.running) FocusVpnService.stop(this)
     }
 
     private fun askCategory(foreground: String, config: Config, now: Long) {

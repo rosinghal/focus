@@ -2,7 +2,10 @@ package app.focus.android
 
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.window.Dialog
@@ -44,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import app.focus.core.AppCategory
+import app.focus.core.RecentSite
+import app.focus.core.browsersIn
+import app.focus.core.usageLabel
 import app.focus.core.DEFAULT_SESSION_MINUTES
 import app.focus.core.Entertainment
 import app.focus.core.InstalledApp
@@ -383,8 +389,7 @@ private fun ModeEditor(
     onDelete: () -> Unit,
 ) {
     var choosingApps by remember { mutableStateOf(false) }
-    val editorContext = LocalContext.current
-    val browsers = remember(installed) { browserPackages(editorContext) }
+    val browsers = browsersIn(installed, definitions)
     val nameError = modeNameError(modes, mode.name, mode.id)
     val blockingNow = modePackages(installed, mode, definitions, never).size
     TextButton(onClick = onBack) { Text("← All modes") }
@@ -465,13 +470,13 @@ fun SetupTab(
     websiteBlocking: Boolean,
     onWebsiteBlocking: (Boolean) -> Unit,
     onTurnOnBlocking: () -> Unit,
-    siteWatcherOn: Boolean = false,
-    onSiteWatcher: (Boolean) -> Unit = {},
-    canWriteSecure: Boolean = false,
-    watcherRunning: Boolean = false,
-    onOpenAccessibility: () -> Unit = {},
+    addressBarOn: Boolean,
+    canWriteSecure: Boolean,
+    onOpenAccessibility: () -> Unit,
 ) {
     val on = usageGranted && overlayGranted && setupDone
+    val noSites = modes.none { modeSites(it, definitions).isNotEmpty() }
+    val blockingReady = siteBlockingOn && websiteBlocking && addressBarOn
     Section(
         if (on) "Protection is on" else "Setup needed",
         "Protection is on once Focus can see which app is open and cover it, and your settings have been saved once. Then it covers blocked apps in sleep hours and while a mode runs.",
@@ -484,56 +489,65 @@ fun SetupTab(
         DoneRow(
             "Website blocking",
             when {
-                modes.none { modeSites(it, definitions).isNotEmpty() } -> "Optional, no websites listed"
-                siteBlockingOn && websiteBlocking -> "On"
-                else -> "Off, listed websites are not blocked"
+                !websiteBlocking -> "Off, listed websites are not blocked and time is not counted"
+                blockingReady -> if (noSites) "On, counting time. No websites in a mode yet" else "On"
+                noSites -> "Optional, no websites in a mode yet"
+                else -> "Needs the steps below"
             },
-            done = siteBlockingOn && websiteBlocking || modes.none { modeSites(it, definitions).isNotEmpty() },
-            doneText = if (modes.none { modeSites(it, definitions).isNotEmpty() }) "Optional" else "On",
-            todoText = "Off",
+            done = blockingReady || noSites,
+            doneText = if (blockingReady) "On" else "Optional",
+            todoText = if (websiteBlocking) "Not yet" else "Off",
         )
     }
-    Section("Website blocking", "Blocks each mode's sites by name in your browsers. Other apps don't use the VPN, so apps that refuse VPNs keep working. Links opened inside other apps aren't covered.") {
+    Section(
+        "Website blocking",
+        "Blocks the site in your browser's address bar, not what a page loads by itself (a video embedded in a blog still plays). The block screen opens and a local VPN, on only while a browser is in front, refuses that site. Time per site is counted, except in incognito and private tabs.",
+    ) {
         if (siteBlockingOn) {
-            ToggleRow("Website blocking", "Uses a local VPN. Turn off to use apps that refuse VPNs.", websiteBlocking, onWebsiteBlocking)
-            Text(
-                "Turn off Private DNS in Android's network settings and Secure DNS in Chrome, or they bypass it. A page that is already open keeps working until you reload it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ToggleRow("Website blocking", "Turn off to stop blocking sites and counting time on them.", websiteBlocking, onWebsiteBlocking)
         } else {
             Text(
-                "Focus sets up a local VPN to block sites by name. No traffic leaves your phone through it.",
+                "Step 1: allow Focus's local VPN. It only answers your browsers' address lookups; no traffic leaves your phone through it.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Turn on website blocking") }
+            Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Allow the VPN") }
         }
+        when {
+            canWriteSecure -> Text(
+                "Address bar: ready. Focus switches its reader on only while a browser is in front, so payment apps keep working.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            addressBarOn -> {
+                Text(
+                    "Address bar: on in Accessibility settings. It stays on in every app, and some payment apps refuse to open next to it. Grant this once from a computer with USB debugging and Focus will switch it on only while a browser is in front:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(ADB_GRANT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            else -> {
+                Text(
+                    "Step 2: let Focus read the browser's address bar. Best: grant this once from a computer with USB debugging, so Focus switches the reader on only while a browser is in front:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(ADB_GRANT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                OutlinedButton(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Or turn on Focus in Accessibility settings") }
+            }
+        }
+        Text(
+            "Turn off Private DNS in Android's network settings and Secure DNS in your browser, or the VPN can't refuse the site. Links opened inside other apps aren't covered.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         val sites = modes.sumOf { modeSites(it, definitions).size }
         Text("$sites sites across ${modes.count { modeSites(it, definitions).isNotEmpty() }} modes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
 
-@Composable
-fun SiteWatcherSection(on: Boolean, onToggle: (Boolean) -> Unit, canWriteSecure: Boolean, running: Boolean, onOpenAccessibility: () -> Unit) {
-    Section(
-        "Time on websites",
-        "Optional. Reads only the address bar of your browsers to add up time per site, so Focus asks for a category once you have used a site for more than 5 minutes in 24 hours. Without it, Focus asks after you have opened a site on three separate occasions.",
-    ) {
-        ToggleRow("Measure time on websites", if (on) (if (running) "On" else "Waiting for the accessibility service") else "Off", on, onToggle)
-        if (on && !canWriteSecure) {
-            Text(
-                "To switch itself on while a browser is in front, and off everywhere else (payment apps refuse to run next to an accessibility service), Focus needs one permission granted once from a computer with USB debugging:",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text("adb shell pm grant app.focus.android android.permission.WRITE_SECURE_SETTINGS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            OutlinedButton(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Or turn it on in Accessibility settings") }
-        } else if (on) {
-            Text("Focus switches it on only while a browser is in front, and off everywhere else.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
+private const val ADB_GRANT = "adb shell pm grant app.focus.android android.permission.WRITE_SECURE_SETTINGS"
 
 @Composable
 fun HomeScreenSection(isHome: Boolean, onChoose: () -> Unit) {
@@ -550,11 +564,12 @@ fun HomeScreenSection(isHome: Boolean, onChoose: () -> Unit) {
     }
 }
 
-fun websiteStatus(modes: List<Mode>, definitions: Entertainment, siteBlockingOn: Boolean, websiteBlocking: Boolean): String {
+fun websiteStatus(modes: List<Mode>, definitions: Entertainment, siteBlockingReady: Boolean, websiteBlocking: Boolean): String {
     val sites = modes.sumOf { modeSites(it, definitions).size }
     return when {
         sites == 0 -> "No websites in any mode yet. Add them in a mode, switch blocking in Setup."
-        siteBlockingOn && websiteBlocking -> "On for $sites sites. Change it in Setup."
+        siteBlockingReady && websiteBlocking -> "On for $sites sites. Change it in Setup."
+        websiteBlocking -> "Needs setup, so the $sites sites are not blocked yet. Finish it in Setup."
         else -> "Off, so the $sites sites are not blocked. Turn it on in Setup."
     }
 }
@@ -601,6 +616,8 @@ fun CategoriesTab(
     onExpanded: (Set<String>) -> Unit,
     onNewCategory: () -> Unit,
     onDeleteCategory: (AppCategory) -> Unit,
+    recent: List<RecentSite>,
+    timeCounted: Boolean,
     onRemoveSite: (String) -> Unit,
 ) {
     var siteInput by remember { mutableStateOf("") }
@@ -640,6 +657,23 @@ fun CategoriesTab(
             }, shape = MaterialTheme.shapes.medium) { Text("Add") }
         }
     }
+    Section(
+        "Visited in the last 24 hours",
+        if (timeCounted) "Time while a browser was in front, incognito and private tabs left out. Give a site a category so your modes can block or allow it."
+        else "Turn on Website blocking in Setup to count time on websites.",
+    ) {
+        if (recent.isEmpty()) {
+            Text(
+                if (timeCounted) "Nothing yet. Sites show up here after about half a minute on them." else "No data yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        val choices = categoriesOf(view).filter { it != AppCategory.BROWSERS }
+        recent.forEach { visit ->
+            RecentSiteRow(visit, choices) { onDefinitions(assignSiteCategory(definitions, visit.site, it)) }
+        }
+    }
     Section("Categories", "Move apps and websites between categories, or make your own.") {
         CategoryList(
             mode = view,
@@ -658,5 +692,29 @@ fun CategoriesTab(
             onSiteRemove = onRemoveSite,
             manage = true,
         )
+    }
+}
+
+@Composable
+private fun RecentSiteRow(visit: RecentSite, choices: List<AppCategory>, onPick: (AppCategory) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(visit.site, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(usageLabel(visit.ms), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box {
+            val label = "${visit.category?.label ?: "Category"} ▾"
+            val padding = PaddingValues(horizontal = 12.dp)
+            if (visit.category == null) Button(onClick = { picking = true }, shape = MaterialTheme.shapes.medium, contentPadding = padding) { Text(label, maxLines = 1) }
+            else OutlinedButton(onClick = { picking = true }, shape = MaterialTheme.shapes.medium, contentPadding = padding, modifier = Modifier.widthIn(max = 130.dp)) {
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                choices.forEach { option ->
+                    DropdownMenuItem(text = { Text(option.label) }, onClick = { picking = false; onPick(option) })
+                }
+            }
+        }
     }
 }

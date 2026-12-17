@@ -8,21 +8,18 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import app.focus.core.DnsPacket
+import app.focus.core.LOOKUP_HOLD_MS
+import app.focus.core.activeMode
+import app.focus.core.blockedEntryFor
+import app.focus.core.blockedSites
+import app.focus.core.browsersIn
 import app.focus.core.dnsQuestionName
-import app.focus.core.servfailFor
 import app.focus.core.isConfigured
 import app.focus.core.isLockShown
 import app.focus.core.nxdomainFor
 import app.focus.core.parseDnsPacket
-import app.focus.core.Entertainment
-import app.focus.core.Mode
-import app.focus.core.modeSites
-import app.focus.core.activeMode
-import app.focus.core.siteCategoryOf
-import app.focus.core.visitedSite
-import app.focus.core.siteNeedsCategory
-import app.focus.core.addVisit
-import app.focus.core.siteBlockedHere
+import app.focus.core.refusesLookup
+import app.focus.core.servfailFor
 import app.focus.core.siteOfferMode
 import app.focus.core.udpReply
 import java.io.FileInputStream
@@ -32,34 +29,43 @@ import java.time.ZoneId
 import java.util.concurrent.Executors
 
 private const val DNS_ADDRESS = "10.111.111.1"
-private const val CONFIG_TTL_MS = 3_000L
+private const val CONFIG_TTL_MS = 1_000L
 private const val OFFER_GAP_MS = 3_000L
-private const val CATEGORY_GAP_MS = 60_000L
+private const val HOLD_STEP_MS = 100L
+private const val ACTION_STOP = "app.focus.android.STOP_VPN"
 
 @Volatile
 var foregroundPackage: String? = null
 
 fun vpnPermitted(context: Context): Boolean = VpnService.prepare(context) == null
 
+fun browserApps(context: Context): Set<String> = browsersIn(launchableApps(context), loadConfig(context).definitions) - context.packageName
+
+/**
+ * Runs only while a browser is in front (EnforcementService starts and stops it) and only for browsers. It refuses
+ * lookups for the blocked site in the address bar ([SeenPage]) and forwards everything else, so pages that embed a
+ * blocked site keep working.
+ */
 class FocusVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
     private var reader: Thread? = null
     private val workers = Executors.newCachedThreadPool()
     private val resolverExecutor = Executors.newCachedThreadPool()
     private var cachedAt = 0L
-    private var modes = emptyList<Mode>()
-    private var definitions = Entertainment()
-    private var anySites = false
-    private var browsers = emptySet<String>()
+    private var blocked = emptySet<String>()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!loadConfig(this).websiteBlocking) {
+        if (intent?.action == ACTION_STOP || !loadConfig(this).websiteBlocking) {
+            // The system stays bound to a VpnService while its tunnel is open, so only closing it ends the VPN.
+            if (tunnel != null) logEvent(this, "vpn down")
+            close()
             stopSelf()
             return START_NOT_STICKY
         }
-        if (tunnel != null && browserPackages(this) - packageName != browsers) close()
-        if (tunnel == null) open()
-        return START_STICKY
+        val wanted = browserApps(this)
+        if (tunnel != null && wanted != tunnelBrowsers) close()
+        if (tunnel == null) open(wanted)
+        return START_NOT_STICKY
     }
 
     private fun close() {
@@ -69,10 +75,9 @@ class FocusVpnService : VpnService() {
         tunnel = null
     }
 
-    private fun open() {
-        val covered = browserPackages(this).filter { it != packageName }.toSet()
+    private fun open(covered: Set<String>) {
         if (covered.isEmpty()) {
-            logEvent(this, "no browser installed, website blocking not started")
+            logEvent(this, "no app in the Browsers category, website blocking not started")
             stopSelf()
             return
         }
@@ -93,9 +98,8 @@ class FocusVpnService : VpnService() {
         }
         tunnel = fd
         running = true
-        browsers = covered
         tunnelBrowsers = covered
-        logEvent(this, "vpn started for ${covered.size} browsers")
+        logEvent(this, "vpn up for ${covered.size} browsers")
         reader = Thread({ readLoop(fd) }, "focus-dns").also { it.start() }
     }
 
@@ -114,64 +118,36 @@ class FocusVpnService : VpnService() {
     }
 
     private fun answer(request: DnsPacket, output: FileOutputStream) {
-        val name = dnsQuestionName(request.payload)
-        val blocked = name != null && isBlocked(name)
-        if (name != null && !blocked) noteVisit(name)
-        if (name != null && blocked) {
-            offerSession(name)
+        val name = dnsQuestionName(request.payload) ?: return forward(request, null, output)
+        if (refused(name, hold = blockedEntryFor(name, currentBlocked()) != null)) {
+            logEvent(this, "refused $name")
             nxdomainFor(request.payload)?.let { reply -> synchronized(output) { output.write(udpReply(request, reply)) } }
         } else {
             forward(request, name, output)
         }
     }
 
-    private fun isBlocked(host: String): Boolean {
-        val now = System.currentTimeMillis()
-        if (now - cachedAt > CONFIG_TTL_MS) {
-            cachedAt = now
-            val config = loadConfig(this)
-            modes = config.modes
-            definitions = config.definitions
-            anySites = modes.any { modeSites(it, definitions).isNotEmpty() }
+    /** A lookup for a blocked site waits briefly: when you type an address, the bar shows it a moment after the lookup. */
+    private fun refused(name: String, hold: Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + if (hold) LOOKUP_HOLD_MS else 0L
+        while (true) {
+            val seen = SeenPage.blockedEntry?.takeIf { it in currentBlocked() }
+            if (refusesLookup(name, seen)) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            Thread.sleep(HOLD_STEP_MS)
         }
-        return anySites && siteBlockedHere(host, modes, definitions, activeMode(modes, loadSessionMode(this), now, loadSessionUntil(this)))
     }
 
-    private var visits: Map<String, List<Long>>? = null
-    private var lastCategoryAt = 0L
-
-    /** Remembers sites opened in a browser; one you keep coming back to has to be given a category. */
-    private fun noteVisit(host: String) {
+    private fun currentBlocked(): Set<String> {
         val now = System.currentTimeMillis()
-        if (addressBarWatched(this)) return
-        val browser = foregroundPackage?.takeIf { it in browsers } ?: return
-        val site = visitedSite(host) ?: return
-        if (site in definitions.knownSites || siteCategoryOf(site, definitions) != null) return
-        val needed = synchronized(this) {
-            val before = visits ?: loadSiteVisits(this)
-            val after = addVisit(before, site, now)
-            visits = after
-            if (after != before) saveSiteVisits(this, after)
-            siteNeedsCategory(after, site, now, definitions, loadSiteSnoozedUntil(this, site))
+        synchronized(this) {
+            if (now - cachedAt > CONFIG_TTL_MS) {
+                cachedAt = now
+                val config = loadConfig(this)
+                blocked = blockedSites(config.modes, config.definitions, activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this)))
+            }
+            return blocked
         }
-        if (!needed || now - lastCategoryAt < CATEGORY_GAP_MS) return
-        val config = loadConfig(this)
-        if (!isConfigured(config) || isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), true, loadPreviewUntil(this))) return
-        lastCategoryAt = now
-        logEvent(this, "asking for a category for $site in $browser")
-        runCatching {
-            startActivity(
-                Intent(this, CategorizeActivity::class.java)
-                    .putExtra(CategorizeActivity.EXTRA_SITE, site)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
-            )
-        }.onFailure { logEvent(this, "ERROR category prompt: $it") }
-    }
-
-    private fun offerSession(host: String) {
-        if (addressBarWatched(this)) return
-        val browser = foregroundPackage?.takeIf { it in browsers } ?: return
-        offerBlockedSite(this, host, browser)
     }
 
     private fun upstream(): android.net.Network? {
@@ -216,24 +192,20 @@ class FocusVpnService : VpnService() {
             private set
 
         @Volatile
-        private var tunnelBrowsers = emptySet<String>()
-
-        fun browsersChanged(context: Context): Boolean = browserPackages(context) - context.packageName != tunnelBrowsers
+        var tunnelBrowsers = emptySet<String>()
+            private set
 
         fun start(context: Context) {
             context.startService(Intent(context, FocusVpnService::class.java))
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, FocusVpnService::class.java))
+            context.startService(Intent(context, FocusVpnService::class.java).setAction(ACTION_STOP))
         }
     }
 }
 
 private var lastOfferAt = 0L
-
-/** With the address-bar watcher on, the offer follows the page in front, so DNS lookups a browser makes by itself are never mistaken for a visit. */
-fun addressBarWatched(context: Context): Boolean = loadSiteWatcherOn(context) && (canWriteSecureSettings(context) || siteWatcherEnabled(context))
 
 fun offerBlockedSite(context: Context, host: String, browser: String) {
     val now = System.currentTimeMillis()

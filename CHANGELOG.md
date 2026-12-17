@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.80.0] - 2026-12-17
+
+### Changed
+- Android website blocking is rebuilt around the page you see. While a browser is in front, Focus reads its address bar; if that site is blocked, the block screen opens and the local VPN refuses that one site, so a reload fails too. Blocked sites a page loads by itself (a video embedded in a blog) still load.
+- The VPN now runs only while an app in the Browsers category is in front, and stops a few seconds after you leave it. Moving an app into or out of Browsers changes which apps it covers.
+- Website blocking and the address-bar reader are one setting in Setup, with the VPN and address-bar steps listed together. The old **Time on websites** switch is gone.
+- Time on websites (incognito and private tabs left out) is listed in the Categories tab under **Visited in the last 24 hours**, sites without a category first, each with a category menu. It moved there from the Report tab.
+- The optional prompt to give a website a category now comes after 15 minutes on it in 24 hours (was 5), and **Not now** still waits a day.
+
+### Removed
+- Android: tracking sites from DNS lookups (visit counts and the prompt after three visits). Lookups no longer drive offers or prompts.
+
 ## [1.79.0] - 2026-12-16
 
 ### Added

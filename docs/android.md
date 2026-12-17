@@ -31,8 +31,19 @@ camera, payments, system screens) are always open. **Home and sleep screen apps*
 on the sleep screen and the home screen, and how they are named.
 
 ### Categories and websites
-The Categories tab sorts apps and websites into categories shared by every mode. Websites are blocked by a local
-DNS-blocking VPN that only your browsers use (no accessibility service needed). Private DNS bypasses it.
+The Categories tab sorts apps and websites into categories shared by every mode. **Visited in the last 24 hours**
+lists the time you spent on each site (incognito and private tabs left out, as far as the browser shows it), sites
+without a category first, each with a category menu. After 15 minutes on an uncategorised site in 24 hours, Focus
+offers a category once; **Not now** waits a day.
+
+**Website blocking** (Setup) blocks the page you see, not what it loads. While a browser (any app in the Browsers
+category) is in front, Focus reads its address bar. If that site is blocked, the block screen opens and a local VPN
+refuses that one site, so a reload fails too; a blocked video embedded in another page still plays. The VPN runs only
+while a browser is in front and only for browsers. Setup needs the VPN permission and the address-bar reader: grant
+`WRITE_SECURE_SETTINGS` once over adb so Focus switches the reader on only while a browser is in front (payment apps
+refuse to open next to an accessibility service), or turn it on in Accessibility settings. A page opened from a link
+can finish loading before the address bar shows it; the block screen covers it then. Private DNS and the browser's
+Secure DNS bypass the VPN.
 
 ### Home screen (optional)
 Choose Focus as your home app from **Setup**. It looks like the sleep screen: your chosen apps as plain text, with
@@ -60,8 +71,8 @@ cd android
 
 ## Privacy
 
-Everything stays on the phone. Visited sites are not logged; the optional address-bar watcher only reads the browser's
-address bar while a browser is in front. The network is used for the update check, ClickUp (if you add a token) and the
+Everything stays on the phone. With Website blocking on, Focus reads only the browser's address bar while a browser is
+in front, and keeps time per site (not per page) for 24 hours. The network is used for the update check, ClickUp (if you add a token) and the
 local VPN's DNS forwarding.
 
 ## Limits

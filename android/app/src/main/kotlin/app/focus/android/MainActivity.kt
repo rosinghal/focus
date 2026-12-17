@@ -100,6 +100,8 @@ import app.focus.core.categoriesOf
 import app.focus.core.categoryNameError
 import app.focus.core.deleteCategory
 import app.focus.core.Config
+import app.focus.core.browsersIn
+import app.focus.core.recentSites
 import app.focus.core.InstalledApp
 import app.focus.core.Schedule
 import app.focus.core.PREVIEW_MS
@@ -117,6 +119,7 @@ class MainActivity : ComponentActivity() {
     private var installed by mutableStateOf(emptyList<InstalledApp>())
     private var authOk by mutableStateOf(false)
     private var siteBlockingOn by mutableStateOf(false)
+    private var addressBarOn by mutableStateOf(false)
     private var blockingSwitch by mutableStateOf(true)
     private var resumes by mutableStateOf(0)
 
@@ -124,7 +127,6 @@ class MainActivity : ComponentActivity() {
         saveConfig(this, loadConfig(this).copy(websiteBlocking = true))
         blockingSwitch = true
         siteBlockingOn = true
-        FocusVpnService.start(this)
     }
     private val vpnConsent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
         if (vpnPermitted(this)) turnOnBlocking()
@@ -144,6 +146,7 @@ class MainActivity : ComponentActivity() {
                     overlayGranted = overlayGranted,
                     authOk = authOk,
                     siteBlockingOn = siteBlockingOn,
+                    addressBarOn = addressBarOn,
                     blockingSwitch = blockingSwitch,
                     resumes = resumes,
                     onTurnOnBlocking = {
@@ -181,6 +184,7 @@ class MainActivity : ComponentActivity() {
         installed = launchableApps(this)
         authOk = authAvailable(this)
         siteBlockingOn = vpnPermitted(this)
+        addressBarOn = addressBarReadable(this)
         blockingSwitch = loadConfig(this).websiteBlocking
         resumes++
         EnforcementService.start(this)
@@ -273,6 +277,7 @@ fun SettingsScreen(
     overlayGranted: Boolean,
     authOk: Boolean,
     siteBlockingOn: Boolean,
+    addressBarOn: Boolean,
     blockingSwitch: Boolean,
     resumes: Int,
     onSetupLock: () -> Unit,
@@ -306,6 +311,7 @@ fun SettingsScreen(
     var creatingCategory by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
     val appMs = remember(installed) { appUsage(context) }
+    val siteTimes = remember(resumes) { loadSiteTimes(context) }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     val apps = remember(installed) { installed.map { it.packageName to labels[it.packageName].orEmpty() }.sortedBy { it.second.lowercase() } }
     var errors by remember { mutableStateOf(emptyList<String>()) }
@@ -328,7 +334,7 @@ fun SettingsScreen(
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
-    val browsers = remember(installed) { browserPackages(context) }
+    val browsers = browsersIn(installed, definitions)
     val sleepBlockedNow = sleepBlockedPackages(installed, Config(definitions = definitions, sleep = sleep), essential + extraAllowed).size
 
     LaunchedEffect(form, setupDone, authOk) {
@@ -429,7 +435,7 @@ fun SettingsScreen(
                     onExpanded = { expanded = it },
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
-                    websiteStatus = websiteStatus(modes, definitions, siteBlockingOn, websiteBlocking),
+                    websiteStatus = websiteStatus(modes, definitions, siteBlockingOn && addressBarOn, websiteBlocking),
                     setupDone = setupDone,
                     sleepSummary = "${modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0)} · $start to $end",
                     onPreviewSleep = if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
@@ -492,23 +498,17 @@ fun SettingsScreen(
                     onExpanded = { expanded = it },
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
+                    recent = recentSites(siteTimes, System.currentTimeMillis(), definitions),
+                    timeCounted = websiteBlocking && addressBarOn,
                     onRemoveSite = { site ->
                         definitions = removeSite(definitions, site)
                         modes = modes.map { it.copy(selection = it.selection.copy(sites = it.selection.sites - site, neverSites = it.selection.neverSites - site)) }
                     },
                 )
                 2 -> {
-                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking)
-                var siteWatcherOn by remember { mutableStateOf(loadSiteWatcherOn(context)) }
-                SiteWatcherSection(
-                    on = siteWatcherOn,
-                    onToggle = {
-                        siteWatcherOn = it
-                        saveSiteWatcherOn(context, it)
-                        setSiteWatcher(context, it)
-                    },
-                    canWriteSecure = canWriteSecureSettings(context),
-                    running = siteWatcherEnabled(context),
+                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking,
+                    addressBarOn = addressBarOn,
+                    canWriteSecure = remember(resumes) { canWriteSecureSettings(context) },
                     onOpenAccessibility = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                 )
                 HomeScreenSection(
@@ -527,7 +527,6 @@ fun SettingsScreen(
                 3 -> PomodoroTab()
                 else -> {
                 ReportCard(saved.schedule, appMs, labels)
-                WebsiteTimeCard()
 
                 }
             }
