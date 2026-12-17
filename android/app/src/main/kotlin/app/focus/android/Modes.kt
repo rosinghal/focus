@@ -476,7 +476,7 @@ fun SetupTab(
 ) {
     val on = usageGranted && overlayGranted && setupDone
     val noSites = modes.none { modeSites(it, definitions).isNotEmpty() }
-    val blockingReady = siteBlockingOn && websiteBlocking && addressBarOn
+    val blockingReady = siteBlockingOn && websiteBlocking
     Section(
         if (on) "Protection is on" else "Setup needed",
         "Protection is on once Focus can see which app is open and cover it, and your settings have been saved once. Then it covers blocked apps in sleep hours and while a mode runs.",
@@ -501,7 +501,7 @@ fun SetupTab(
     }
     Section(
         "Website blocking",
-        "Blocks the site in your browser's address bar, not what a page loads by itself (a video embedded in a blog still plays). The block screen opens and a local VPN, on only while a browser is in front, refuses that site. Time per site is counted, except in incognito and private tabs.",
+        "Blocks the site you open in a browser, not what a page loads by itself (a video embedded in a blog still plays). The block screen opens and a local VPN, on only while a browser is in front, refuses that site.",
     ) {
         if (siteBlockingOn) {
             ToggleRow("Website blocking", "Turn off to stop blocking sites and counting time on them.", websiteBlocking, onWebsiteBlocking)
@@ -515,7 +515,7 @@ fun SetupTab(
         }
         when {
             canWriteSecure -> Text(
-                "Address bar: ready. Focus switches its reader on only while a browser is in front, so payment apps keep working.",
+                "Address bar: ready. Focus reads it only while a browser is in front, to block exactly the page you see and count time per site (not in incognito or private tabs).",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -529,7 +529,7 @@ fun SetupTab(
             }
             else -> {
                 Text(
-                    "Step 2: let Focus read the browser's address bar. Best: grant this once from a computer with USB debugging, so Focus switches the reader on only while a browser is in front:",
+                    "Optional: let Focus read the browser's address bar. Without it, Focus guesses the page you opened from your browser's lookups, so it can miss a page or catch an embedded one, and time on websites isn't counted. To add it, grant this once from a computer with USB debugging (Focus then reads the bar only while a browser is in front):",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -660,7 +660,7 @@ fun CategoriesTab(
     Section(
         "Visited in the last 24 hours",
         if (timeCounted) "Time while a browser was in front, incognito and private tabs left out. Give a site a category so your modes can block or allow it."
-        else "Turn on Website blocking in Setup to count time on websites.",
+        else "Counting time on websites needs Website blocking and the address-bar reader, both in Setup.",
     ) {
         if (recent.isEmpty()) {
             Text(

@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.80.1] - 2026-12-17
+
+### Fixed
+- Android website blocking works without the accessibility service. The VPN starts whenever a browser is in front; without the address-bar reader it guesses the page you opened from your browser's lookups (a blocked site's own address looked up after a quiet moment, not one inside another page's burst of lookups), refuses it and offers its mode. The reader is optional: with it, blocking follows the address bar exactly and time on websites is counted.
+- Starting or ending a mode restarts the VPN so browsers drop lookups they cached under the old rules.
+
 ## [1.80.0] - 2026-12-17
 
 ### Changed

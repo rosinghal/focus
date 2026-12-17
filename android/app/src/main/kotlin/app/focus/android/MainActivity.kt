@@ -435,7 +435,7 @@ fun SettingsScreen(
                     onExpanded = { expanded = it },
                     onNewCategory = { creatingCategory = true },
                     onDeleteCategory = { deleting = it },
-                    websiteStatus = websiteStatus(modes, definitions, siteBlockingOn && addressBarOn, websiteBlocking),
+                    websiteStatus = websiteStatus(modes, definitions, siteBlockingOn, websiteBlocking),
                     setupDone = setupDone,
                     sleepSummary = "${modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0)} · $start to $end",
                     onPreviewSleep = if (canStartPreview(LocalDateTime.now(), saved.schedule)) {

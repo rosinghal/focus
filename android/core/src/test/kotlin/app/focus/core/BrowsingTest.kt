@@ -48,4 +48,40 @@ class BrowsingTest {
         assertFalse(isPrivateLabel("Privacy and security"))
         assertFalse(isPrivateLabel("com.android.chrome:id/url_bar"))
     }
+
+    @Test
+    fun `without the address bar, a blocked site opened after a quiet gap is the page you see`() {
+        val blocked = setOf("x.com")
+        val t0 = 1_000_000L
+        val opened = guessAfterLookup(LookupGuess(), "x.com", blocked, t0)
+        assertEquals("x.com", opened.seen)
+        assertTrue(refusesLookup("api.x.com", opened.seen))
+        val stillThere = guessAfterLookup(opened, "abs.twimg.com", blocked, t0 + 200)
+        assertEquals("x.com", stillThere.seen)
+        val elsewhere = guessAfterLookup(stillThere, "news.example.org", blocked, t0 + 200 + BURST_GAP_MS)
+        assertNull(elsewhere.seen)
+    }
+
+    @Test
+    fun `a blocked site embedded in another page is not the page you see`() {
+        val blocked = setOf("youtube.com")
+        val t0 = 1_000_000L
+        val blog = guessAfterLookup(LookupGuess(), "blog.example.org", blocked, t0)
+        val embed = guessAfterLookup(blog, "www.youtube.com", blocked, t0 + 300)
+        assertNull(embed.seen)
+        assertFalse(refusesLookup("www.youtube.com", embed.seen))
+        val subdomainAlone = guessAfterLookup(LookupGuess(), "i.youtube.com", blocked, t0 + 10_000)
+        assertNull(subdomainAlone.seen)
+    }
+
+    @Test
+    fun `browser background lookups neither open a page nor end a quiet gap`() {
+        val blocked = setOf("x.com")
+        val t0 = 1_000_000L
+        val typing = guessAfterLookup(LookupGuess(), "clients1.google.com", blocked, t0)
+        assertEquals(0L, typing.lastLookupAtMs)
+        assertEquals("x.com", guessAfterLookup(typing, "www.x.com", blocked, t0 + 100).seen)
+        assertTrue(isBackgroundHost("safebrowsing.googleapis.com."))
+        assertFalse(isBackgroundHost("google.com"))
+    }
 }

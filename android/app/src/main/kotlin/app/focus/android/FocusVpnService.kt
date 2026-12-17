@@ -8,7 +8,11 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import app.focus.core.DnsPacket
+import app.focus.core.BURST_GAP_MS
 import app.focus.core.LOOKUP_HOLD_MS
+import app.focus.core.LookupGuess
+import app.focus.core.guessAfterLookup
+import app.focus.core.siteOfHost
 import app.focus.core.activeMode
 import app.focus.core.blockedEntryFor
 import app.focus.core.blockedSites
@@ -53,6 +57,11 @@ class FocusVpnService : VpnService() {
     private val resolverExecutor = Executors.newCachedThreadPool()
     private var cachedAt = 0L
     private var blocked = emptySet<String>()
+    @Volatile
+    private var readerOn = false
+    private var guess = LookupGuess()
+    @Volatile
+    private var lastRefused: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP || !loadConfig(this).websiteBlocking) {
@@ -97,6 +106,7 @@ class FocusVpnService : VpnService() {
             return
         }
         tunnel = fd
+        guess = LookupGuess()
         running = true
         tunnelBrowsers = covered
         logEvent(this, "vpn up for ${covered.size} browsers")
@@ -119,12 +129,28 @@ class FocusVpnService : VpnService() {
 
     private fun answer(request: DnsPacket, output: FileOutputStream) {
         val name = dnsQuestionName(request.payload) ?: return forward(request, null, output)
-        if (refused(name, hold = blockedEntryFor(name, currentBlocked()) != null)) {
-            logEvent(this, "refused $name")
+        val blockedNow = currentBlocked()
+        val refuse = if (readerOn) refused(name, hold = blockedEntryFor(name, blockedNow) != null) else guessed(name, blockedNow)
+        if (refuse) {
+            if (name != lastRefused) logEvent(this, "refused $name").also { lastRefused = name }
             nxdomainFor(request.payload)?.let { reply -> synchronized(output) { output.write(udpReply(request, reply)) } }
         } else {
             forward(request, name, output)
         }
+    }
+
+    /** Without the address-bar reader, the page you opened is guessed from the order of lookups. */
+    private fun guessed(name: String, blockedNow: Set<String>): Boolean {
+        val now = System.currentTimeMillis()
+        val (before, after) = synchronized(this) {
+            val before = guess
+            guess = guessAfterLookup(before, name, blockedNow, now)
+            before to guess
+        }
+        SeenPage.blockedEntry = after.seen
+        val opened = after.seen != null && siteOfHost(name) == after.seen && now - before.lastLookupAtMs >= BURST_GAP_MS
+        if (opened) foregroundPackage?.takeIf { it in tunnelBrowsers }?.let { offerBlockedSite(this, name.trimEnd('.'), it) }
+        return refusesLookup(name, after.seen)
     }
 
     /** A lookup for a blocked site waits briefly: when you type an address, the bar shows it a moment after the lookup. */
@@ -145,6 +171,7 @@ class FocusVpnService : VpnService() {
                 cachedAt = now
                 val config = loadConfig(this)
                 blocked = blockedSites(config.modes, config.definitions, activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this)))
+                readerOn = addressBarReadable(this)
             }
             return blocked
         }

@@ -39,10 +39,12 @@ offers a category once; **Not now** waits a day.
 **Website blocking** (Setup) blocks the page you see, not what it loads. While a browser (any app in the Browsers
 category) is in front, Focus reads its address bar. If that site is blocked, the block screen opens and a local VPN
 refuses that one site, so a reload fails too; a blocked video embedded in another page still plays. The VPN runs only
-while a browser is in front and only for browsers. Setup needs the VPN permission and the address-bar reader: grant
-`WRITE_SECURE_SETTINGS` once over adb so Focus switches the reader on only while a browser is in front (payment apps
-refuse to open next to an accessibility service), or turn it on in Accessibility settings. A page opened from a link
-can finish loading before the address bar shows it; the block screen covers it then. Private DNS and the browser's
+while a browser is in front and only for browsers. Setup needs only the VPN permission. The address-bar reader is
+optional: without it, Focus guesses the page you opened from your browser's lookups (a blocked site's own address looked
+up after a quiet moment), which can miss a page your browser already has open or catch an embed, and time on websites
+isn't counted. To add it, grant `WRITE_SECURE_SETTINGS` once over adb so Focus switches the reader on only while a
+browser is in front (payment apps refuse to open next to an accessibility service), or turn it on in Accessibility
+settings. A page opened from a link can finish loading before the address bar shows it; the block screen covers it then. Private DNS and the browser's
 Secure DNS bypass the VPN.
 
 ### Home screen (optional)

@@ -23,6 +23,37 @@ fun blockedEntryFor(host: String, blocked: Set<String>): String? =
 fun refusesLookup(query: String, seenBlocked: String?): Boolean =
     seenBlocked != null && siteMatches(siteOfHost(query), setOf(seenBlocked))
 
+/** Without the address-bar reader, a lookup this long after the previous one starts a new page rather than loading part of one. */
+const val BURST_GAP_MS = 1_500L
+
+private val BACKGROUND_HOSTS = Regex(
+    "^(safebrowsing\\.(google|googleapis)\\.com|clients?\\d*\\.google\\.com|update\\.googleapis\\.com|optimizationguide-pa\\.googleapis\\.com|" +
+        "android\\.clients\\.google\\.com|connectivitycheck\\.gstatic\\.com|www\\.gstatic\\.com|ssl\\.gstatic\\.com|accounts\\.google\\.com|" +
+        "content-autofill\\.googleapis\\.com|beacons\\d*\\.gvt\\d\\.com|redirector\\.gvt\\d\\.com)$",
+)
+
+/** Lookups a browser makes by itself (safe browsing, suggestions, updates); they say nothing about the page you opened. */
+fun isBackgroundHost(host: String): Boolean = BACKGROUND_HOSTS.matches(host.trimEnd('.').lowercase())
+
+data class LookupGuess(val lastLookupAtMs: Long = 0L, val seen: String? = null)
+
+/**
+ * Guesses the page you opened from DNS alone, for when the address bar can't be read. A blocked site's own address
+ * (x.com, www.x.com, m.x.com) looked up after a quiet gap is the page you opened; looked up inside another page's burst
+ * of lookups it is something that page embeds. Any other page opened after a quiet gap clears the guess.
+ */
+fun guessAfterLookup(guess: LookupGuess, host: String, blocked: Set<String>, nowMs: Long): LookupGuess {
+    if (isBackgroundHost(host)) return guess
+    val quiet = nowMs - guess.lastLookupAtMs >= BURST_GAP_MS
+    val entry = blockedEntryFor(host, blocked)
+    val seen = when {
+        entry != null && siteOfHost(host) == entry && quiet -> entry
+        entry == null && quiet -> null
+        else -> guess.seen
+    }
+    return LookupGuess(nowMs, seen)
+}
+
 private val PRIVATE_LABEL = Regex("\\b(incognito|inprivate|secret mode|private (tab|tabs|browsing|mode|window))\\b", RegexOption.IGNORE_CASE)
 
 /** Browser chrome (not page content) that marks an incognito or private tab: view ids, button labels. */

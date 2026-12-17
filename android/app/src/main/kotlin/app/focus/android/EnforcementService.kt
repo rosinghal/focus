@@ -89,6 +89,7 @@ class EnforcementService : Service() {
     private var lastBeatAt = 0L
     private var lastBrowserAt = 0L
     private var lastVpnStartAt = 0L
+    private var vpnModeId: String? = null
     private var vpnOk = false
     private var anySites = false
 
@@ -216,7 +217,7 @@ class EnforcementService : Service() {
             plan = buildPlan(apps, config.modes, config.definitions, active, neverCover + browsers, exempt + browsers)
         }
         trackForeground(now)
-        syncBrowsing(config, now)
+        syncBrowsing(config, now, active?.id)
         val latest = current ?: return
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
@@ -247,12 +248,18 @@ class EnforcementService : Service() {
     }
 
     /** The address-bar reader and the VPN run only while a browser is in front, and only with Website blocking on. */
-    private fun syncBrowsing(config: Config, now: Long) {
+    private fun syncBrowsing(config: Config, now: Long, activeId: String?) {
         val browserInFront = (listOfNotNull(current) + visiblePackages()).any { it in browsers }
         if (browserInFront) lastBrowserAt = now
         val on = config.websiteBlocking && isConfigured(config)
         setSiteWatcher(this, on && browserInFront)
-        val wanted = on && vpnOk && anySites && addressBarReadable(this) && vpnWanted(lastBrowserAt, now)
+        val wanted = on && vpnOk && anySites && vpnWanted(lastBrowserAt, now)
+        // Browsers cache lookups, so a mode starting or ending restarts the VPN and with it their cache.
+        if (activeId != vpnModeId && FocusVpnService.running) {
+            vpnModeId = activeId
+            return FocusVpnService.stop(this)
+        }
+        vpnModeId = activeId
         val tunnelStale = FocusVpnService.running && FocusVpnService.tunnelBrowsers != browsers - packageName
         if (wanted && (!FocusVpnService.running || tunnelStale)) {
             if (now - lastVpnStartAt < VPN_RETRY_MS) return
