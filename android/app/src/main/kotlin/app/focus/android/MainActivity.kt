@@ -606,8 +606,13 @@ fun SettingsScreen(
             apps.filter { it.first !in blocked && it.first !in shortcuts && installed.any { app -> app.packageName == it.first } }
         }
         val candidateApps = installed.filter { app -> candidates.any { it.first == app.packageName } }
+        val clones = remember(installed) { cloneApps(context) }
+        val cloneCandidates = pickedClones(clones, candidates.map { it.first }.toSet(), { true }, emptyMap())
+        val candidateClones = cloneCandidates.mapNotNull { clone ->
+            candidateApps.find { it.packageName == packageOfKey(clone.packageName) }?.let { InstalledApp(clone.packageName, categoryOf(it, definitions)) }
+        }
         HomeAppsDialog(
-            candidateApps, labels, definitions, { definitions = it }, appMs, expanded, { expanded = it },
+            candidateApps + candidateClones, labels + cloneCandidates.associate { it.packageName to it.label }, definitions, { definitions = it }, appMs, expanded, { expanded = it },
             { creatingCategory = true }, { deleting = it }, homeApps, homeNames, { homeApps = it }, { homeNames = it },
         ) { pickingHome = false }
     }
@@ -669,7 +674,7 @@ private fun HomeAppsDialog(
 ) {
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     ListPickerModal(
-        "Shown on the home and sleep screens", "Allowed apps ticked here are listed on the sleep screen and on Focus's home screen.", "shown",
+        "Shown on the home and sleep screens", "Allowed apps ticked here are listed on the sleep screen and on Focus's home screen. Cloned apps are ticked separately from the app they copy.", "shown",
         installed, labels, definitions, onDefinitions, usage, expanded, onExpanded, onNewCategory, onDeleteCategory, shown, onShown, onDone,
         showMissing = false,
     ) {

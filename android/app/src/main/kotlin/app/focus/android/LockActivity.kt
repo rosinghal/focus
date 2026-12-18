@@ -113,8 +113,9 @@ class LockActivity : ComponentActivity() {
                 !lockCovers(GOOGLE_APP, sleepBlockedPackages(launchableApps(this), config, essential), essential)
         }
         val clones = remember { cloneApps(this) }
-        val shownApps = remember { withClones(allowedApps, clones, config.homeNames) }
-        val moreShown = remember { withClones(moreApps, clones) }
+        val allowedPackages = remember { (allowedApps + moreApps).map { it.packageName }.toSet() }
+        val shownApps = remember { (allowedApps + pickedClones(clones, allowedPackages, { it in config.homeApps }, config.homeNames)).sortedBy { it.label.lowercase() } }
+        val moreShown = remember { (moreApps + pickedClones(clones, allowedPackages, { it !in config.homeApps }, emptyMap())).sortedBy { it.label.lowercase() } }
         var moreOpen by remember { mutableStateOf(false) }
         val defaults = remember {
             defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }

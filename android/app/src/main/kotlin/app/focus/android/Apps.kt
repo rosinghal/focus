@@ -200,13 +200,16 @@ fun cloneApps(context: Context): List<SleepApp> {
     }
 }
 
-/** Adds the clones of the apps already in this list, named after the list's own names. */
-fun withClones(apps: List<SleepApp>, clones: List<SleepApp>, names: Map<String, String> = emptyMap()): List<SleepApp> {
+/** Adds the clones of the apps already in this list. */
+fun withClones(apps: List<SleepApp>, clones: List<SleepApp>): List<SleepApp> {
     val packages = apps.map { it.packageName }.toSet()
-    val own = clones.filter { packageOfKey(it.packageName) in packages }
-        .map { clone -> names[packageOfKey(clone.packageName)]?.let { SleepApp(clone.packageName, "$it (clone)") } ?: clone }
-    return (apps + own).sortedBy { it.label.lowercase() }
+    return (apps + clones.filter { packageOfKey(it.packageName) in packages }).sortedBy { it.label.lowercase() }
 }
+
+/** Clones picked on their own (by their clone key) whose original app is allowed here. */
+fun pickedClones(clones: List<SleepApp>, allowed: Set<String>, picked: (String) -> Boolean, names: Map<String, String>): List<SleepApp> =
+    clones.filter { packageOfKey(it.packageName) in allowed && picked(it.packageName) }
+        .map { SleepApp(it.packageName, names[it.packageName] ?: it.label) }
 
 /** Starts a clone from its key; false when it is not one or can no longer be found. */
 fun launchClone(context: Context, key: String): Boolean {

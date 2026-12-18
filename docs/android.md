@@ -91,4 +91,4 @@ See [AGENTS.md](../AGENTS.md) for the layout (`core/` is pure JVM and tested, `a
 
 ### Cloned apps
 
-Apps cloned into another profile (OnePlus Parallel apps) are listed separately, labelled "(clone)", in the launcher and the sleep screen. Modes and the sleep lock do not cover them yet.
+Apps cloned into another profile (OnePlus Parallel apps) are listed separately, labelled "(clone)", in the launcher and the sleep screen. In **Home and sleep screen apps** a clone is ticked and renamed on its own, so picking an app no longer adds its clone. Modes and the sleep lock do not cover them yet.

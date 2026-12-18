@@ -130,8 +130,7 @@ class HomeActivity : ComponentActivity() {
         val clones = remember(resumes) { cloneApps(this) }
         val favorites = remember(labels, config) {
             val own = config.homeApps.filter { it in labels }.map { it to (config.homeNames[it] ?: labels[it].orEmpty()) }
-            val copies = clones.filter { packageOfKey(it.packageName) in own.map { o -> o.first } }
-                .map { it.packageName to (config.homeNames[packageOfKey(it.packageName)]?.let { n -> "$n (clone)" } ?: it.label) }
+            val copies = pickedClones(clones, labels.keys, { it in config.homeApps }, config.homeNames).map { it.packageName to it.label }
             (own + copies).sortedBy { it.second.lowercase() }
         }
         val now by produceState(LocalDateTime.now()) {

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.80.3] - 2026-12-18
+
+### Fixed
+- Android: picking an app for the home and sleep screens no longer shows its clone too. Clones are listed in **Home and sleep screen apps** on their own, to tick and rename separately.
+
 ## [1.80.2] - 2026-12-17
 
 ### Fixed
