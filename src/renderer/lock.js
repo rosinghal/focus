@@ -243,12 +243,22 @@ const renderUnlockMode = () => {
   else if (status.otpPending) startResendCountdown(0);
 };
 
+const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const renderShutdown = ({ shutdown }) => {
+  if (!shutdown) return;
+  const forced = shutdown.force ? ` Unsaved work is lost at ${clockTime(shutdown.force)}.` : '';
+  $('shutdown').textContent = `This Mac shuts down at ${clockTime(shutdown.soft)}.${forced}`;
+  $('shutdown').classList.remove('hidden');
+};
+
 const init = async () => {
   renderClock();
   setInterval(renderClock, 1000);
 
   status = await window.focusLock.status();
   renderWeek(status);
+  renderShutdown(status);
 
   if (!isPrimary) {
     $('choices').classList.add('hidden');

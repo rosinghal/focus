@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.81.0] - 2026-12-24
+
+### Added
+- Mac: Focus shuts the Mac down during sleep hours. 1 hour after they start it quits open apps normally and shuts down; if an app holds that up, it force-quits everything and shuts down 2 hours after the start, losing unsaved work. The lock screen shows both times, nothing shuts down while you're unlocked, and a Mac turned on, woken or relocked later gets 5 minutes first. macOS asks once to let Focus control System Events.
+
+### Fixed
+- Mac: the lock screen no longer cancels a shutdown that is already under way.
+
 ## [1.80.3] - 2026-12-18
 
 ### Fixed
