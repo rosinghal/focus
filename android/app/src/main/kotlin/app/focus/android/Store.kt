@@ -88,6 +88,7 @@ fun loadConfig(context: Context): Config {
         showMessages = p.getBoolean("showMessages", true),
         skipBreakMinutes = p.getInt("skipBreakMinutes", MIN_BREAK_MINUTES).coerceIn(MIN_BREAK_MINUTES, MAX_BREAK_MINUTES),
         websiteBlocking = p.getBoolean("websiteBlocking", true),
+        radiosOff = p.getBoolean("radiosOff", false),
         homeApps = p.getStringSet("homeApps", emptySet()).orEmpty(),
         homeNames = p.getStringSet("homeNames", emptySet()).orEmpty().mapNotNull { entry ->
             entry.split("=", limit = 2).takeIf { it.size == 2 && it[1].isNotBlank() }?.let { it[0] to it[1] }
@@ -136,6 +137,7 @@ fun saveConfig(context: Context, config: Config) {
         .putBoolean("showMessages", config.showMessages)
         .putInt("skipBreakMinutes", config.skipBreakMinutes)
         .putBoolean("websiteBlocking", config.websiteBlocking)
+        .putBoolean("radiosOff", config.radiosOff)
         .putStringSet("homeApps", config.homeApps)
         .putStringSet("homeNames", config.homeNames.map { (pkg, name) -> "$pkg=$name" }.toSet())
         .remove("hiddenFromHome")
@@ -220,6 +222,12 @@ fun loadWindDownKey(context: Context): String = prefs(context).getString("windDo
 
 fun saveWindDownKey(context: Context, key: String) {
     prefs(context).edit().putString("windDownKey", key).apply()
+}
+
+fun loadRadioOffAt(context: Context, key: String): Long = prefs(context).getLong(key, 0)
+
+fun saveRadioOffAt(context: Context, key: String, at: Long) {
+    prefs(context).edit().putLong(key, at).apply()
 }
 
 data class ClickUpConfig(val token: String = "", val teamId: String = "", val listId: String = "") {
