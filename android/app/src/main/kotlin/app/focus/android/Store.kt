@@ -59,6 +59,20 @@ private fun loadModes(p: android.content.SharedPreferences): List<Mode> {
     }
 }
 
+private fun categoryMap(p: android.content.SharedPreferences, key: String): Map<String, AppCategory> =
+    p.getStringSet(key, emptySet()).orEmpty().mapNotNull { entry ->
+        val (name, id) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+        AppCategory.fromId(id)?.let { name to it }
+    }.toMap()
+
+private fun categoryEntries(map: Map<String, AppCategory>): Set<String> = map.map { (name, category) -> "$name=${category.id}" }.toSet()
+
+fun loadSeenCategories(context: Context): Map<String, AppCategory> = categoryMap(prefs(context), "seenCategories")
+
+fun saveSeenCategories(context: Context, seen: Map<String, AppCategory>) {
+    prefs(context).edit().putStringSet("seenCategories", categoryEntries(seen)).apply()
+}
+
 fun loadConfig(context: Context): Config {
     migrateSleepBlocked(context)
     val p = prefs(context)
@@ -67,16 +81,10 @@ fun loadConfig(context: Context): Config {
         schedule = Schedule(p.getString("start", "20:00").orEmpty(), p.getString("end", "08:00").orEmpty()),
         definitions = Entertainment(
             knownSites = if (p.contains("knownSites")) p.getStringSet("knownSites", emptySet()).orEmpty() else modes.flatMap { it.selection.sites }.toSet(),
-            siteCategories = p.getStringSet("siteCategories", emptySet()).orEmpty().mapNotNull { entry ->
-                val (site, id) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
-                AppCategory.fromId(id)?.let { site to it }
-            }.toMap(),
+            siteCategories = categoryMap(p, "siteCategories"),
             customCategories = p.getStringSet("customCategories", emptySet()).orEmpty(),
             removedCategories = p.getStringSet("removedCategories", emptySet()).orEmpty(),
-            categoryOverrides = p.getStringSet("categoryOverrides", emptySet()).orEmpty().mapNotNull { entry ->
-                val (pkg, name) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
-                AppCategory.fromId(name)?.let { pkg to it }
-            }.toMap(),
+            categoryOverrides = categoryMap(p, "categoryOverrides"),
         ),
         modes = modes,
         extraAllowed = p.getStringSet("extraAllowed", emptySet()).orEmpty(),
@@ -125,10 +133,10 @@ fun saveConfig(context: Context, config: Config) {
         .putString("end", config.schedule.end)
         .putBoolean("setupDone", config.setupDone)
         .putStringSet("knownSites", config.definitions.knownSites)
-        .putStringSet("siteCategories", config.definitions.siteCategories.map { (site, category) -> "$site=${category.id}" }.toSet())
+        .putStringSet("siteCategories", categoryEntries(config.definitions.siteCategories))
         .putStringSet("customCategories", config.definitions.customCategories)
         .putStringSet("removedCategories", config.definitions.removedCategories)
-        .putStringSet("categoryOverrides", config.definitions.categoryOverrides.map { (pkg, category) -> "$pkg=${category.id}" }.toSet())
+        .putStringSet("categoryOverrides", categoryEntries(config.definitions.categoryOverrides))
         .putStringSet("extraAllowed", config.extraAllowed)
         .putStringSet("sleepCategories", config.sleep.categories.map { it.id }.toSet())
         .putStringSet("sleepBlocked", config.sleep.alwaysBlocked)

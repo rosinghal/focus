@@ -11,16 +11,22 @@ import android.os.Process
 import android.provider.Settings
 import app.focus.core.AppCategory
 import app.focus.core.InstalledApp
+import app.focus.core.rememberCategories
+import app.focus.core.withRemembered
 
 fun launchableApps(context: Context): List<InstalledApp> {
     val pm = context.packageManager
     val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val browsers = browserPackages(context)
-    return pm.queryIntentActivities(launcher, 0)
+    val reported = pm.queryIntentActivities(launcher, 0)
         .map { it.activityInfo.applicationInfo }
         .filter { it.packageName != context.packageName }
         .distinctBy { it.packageName }
         .map { InstalledApp(it.packageName, categoryOf(it, browsers)) }
+    val before = loadSeenCategories(context)
+    val seen = rememberCategories(before, reported)
+    if (seen != before) saveSeenCategories(context, seen)
+    return withRemembered(reported, seen)
 }
 
 fun browserPackages(context: Context): Set<String> {

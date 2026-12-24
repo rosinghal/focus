@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.80.4] - 2026-12-24
+
+### Fixed
+- Android: an app keeps its category when you uninstall it and install it again. Focus now remembers the category each app reported, because some apps come back without one; categories you picked yourself were already kept.
+
 ## [1.80.3] - 2026-12-18
 
 ### Fixed
