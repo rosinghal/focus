@@ -35,7 +35,7 @@ fun logReport(context: Context): String {
     return buildString {
         appendLine("Focus ${version ?: "?"} on ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("usageAccess=${hasUsageAccess(context)} overlay=${hasOverlayAccess(context)} setupDone=${config.setupDone} phoneLock=${authAvailable(context)}")
-        appendLine("schedule=${config.schedule.start}-${config.schedule.end} websiteBlocking=${config.websiteBlocking} vpnAllowed=${vpnPermitted(context)} addressBar=${addressBarReadable(context)} adbGrant=${canWriteSecureSettings(context)} vpnRunning=${FocusVpnService.running}")
+        appendLine("schedule=${config.schedule.start}-${config.schedule.end} websiteBlocking=${config.websiteBlocking} vpnAllowed=${vpnPermitted(context)} addressBar=${addressBarReadable(context)} adbGrant=${canWriteSecureSettings(context)} vpnRunning=${FocusVpnService.running} radiosOff=${config.radiosOff} shizuku=${shizukuState(context)}")
         appendLine("extraAllowed=${config.extraAllowed} sleep=${config.sleep}")
         config.modes.forEach { mode ->
             val packages = modePackages(installed, mode, config.definitions, allowed)
