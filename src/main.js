@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 const { randomBytes, randomInt } = require('node:crypto');
 const {
@@ -21,6 +21,7 @@ const {
   isBypassActive,
   isGraceAvailable,
   shouldLock,
+  blockPeriodStart,
   isMorningPromptDue,
   formatTime,
   countdownEnd,
@@ -39,6 +40,7 @@ const {
   recordEvent,
   usedThisPeriod,
   endActiveUnlock,
+  blockDurationMs,
   weeklySummary,
   motivation,
 } = require('./history');
@@ -52,12 +54,18 @@ const appUpdate = require('./update');
 const meeting = require('./meeting');
 const report = require('./report');
 const nudge = require('./nudge');
+const shutdown = require('./shutdown');
 
 const TICK_MS = 5000;
 const TITLE_TICK_MS = 1000;
 const WAKE_SETTLE_MS = 1500;
 const RELOCK_WARNING_MS = 60 * 1000;
 const BLOCK_SCRIPT_TIMEOUT_MS = 4000;
+const SHUTDOWN_SCRIPT_TIMEOUT_MS = 20 * 1000;
+const PERMISSION_TIMEOUT_MS = 2 * 60 * 1000;
+const SHUTDOWN_GIVE_UP_MS = 60 * 1000;
+const REOPEN_AFTER_S = 120;
+const WAKE_GAP_MS = 60 * 1000;
 const PRELOAD = path.join(__dirname, 'preload.js');
 const RENDERER = path.join(__dirname, 'renderer');
 
@@ -110,6 +118,13 @@ let sessionOffer = null;
 let tray = null;
 let relockWarned = false;
 let systemShuttingDown = false;
+// Memory only: since when this lock has been up, and when apps were first asked to quit during it.
+let lockedSince = 0;
+let softShutdownSince = 0;
+let lastLockTick = 0;
+let shutdownTriedAt = 0;
+let shutdownBusy = false;
+let shutdownPermissionAsked = false;
 let enforcingBlocklist = false;
 // What was open when a mode ended gets blocked without offering another mode straight away.
 let offersPaused = false;
@@ -269,6 +284,8 @@ const bringLockToFront = () => {
 // Displays and Spaces are re-created on wake, so start from fresh windows rather than trusting the old ones.
 const relockAfterWake = () =>
   setTimeout(() => {
+    // While shutting down the lock is on its way out; rebuilding it would hold the shutdown up.
+    if (systemShuttingDown) return;
     rebuildLock();
     tick();
   }, WAKE_SETTLE_MS);
@@ -1009,16 +1026,99 @@ const enforceBlocklist = async () => {
   }
 };
 
+const runJxa = (script, timeout = SHUTDOWN_SCRIPT_TIMEOUT_MS) =>
+  run('osascript', ['-l', 'JavaScript', '-e', script], { timeout });
+
+// A dev copy must never turn off the machine it is being tested on.
+const canShutDown = () => process.platform === 'darwin' && app.isPackaged;
+
+// The lock would cover macOS's permission prompt, so ask while the Mac is in use.
+const askShutdownPermission = () => {
+  if (shutdownPermissionAsked || !canShutDown() || !isConfigured(config)) return;
+  shutdownPermissionAsked = true;
+  runJxa(shutdown.PERMISSION_SCRIPT, PERMISSION_TIMEOUT_MS).catch(() =>
+    notify("Focus can't shut down this Mac at night. Allow System Events for Focus in System Settings › Privacy & Security › Automation."),
+  );
+};
+
+// Ticks stop while the Mac sleeps and can restart before the resume event, so a gap between them counts as a wake.
+const trackLock = (locked, now) => {
+  const woke = now.getTime() - lastLockTick > WAKE_GAP_MS;
+  lastLockTick = now.getTime();
+  if (!locked || woke) lockedSince = softShutdownSince = 0;
+  if (locked && !lockedSince) lockedSince = now.getTime();
+};
+
+const shutdownTimes = (now) => {
+  const periodStart = blockPeriodStart(now, config.schedule);
+  if (!canShutDown() || periodStart === null) return null;
+  const periodEnd = periodStart + blockDurationMs(config.schedule);
+  return shutdown.shutdownTimes({ periodStart, periodEnd, lockedSince, softSince: softShutdownSince });
+};
+
+const turnOff = async () => {
+  systemShuttingDown = true;
+  // Kiosk mode disables logging out and shutting down.
+  lockWindows.forEach((win) => !win.isDestroyed() && win.isPrimaryLock && win.setKiosk(false));
+  // If something cancels the shutdown after Focus has quit, this brings the lock back.
+  const bundle = path.resolve(process.execPath, '../../..');
+  spawn('/bin/sh', ['-c', `sleep ${REOPEN_AFTER_S}; open "$0"`, bundle], { detached: true, stdio: 'ignore' }).unref();
+  const giveUp = () => {
+    systemShuttingDown = false;
+    rebuildLock();
+  };
+  try {
+    await runJxa(shutdown.SHUTDOWN_SCRIPT);
+    setTimeout(giveUp, SHUTDOWN_GIVE_UP_MS);
+  } catch {
+    giveUp();
+  }
+};
+
+const enforceShutdown = async (now) => {
+  if (!canShutDown() || shutdownBusy || systemShuttingDown || now.getTime() - shutdownTriedAt < shutdown.RETRY_MS) return;
+  const step = shutdown.shutdownStep({
+    now: now.getTime(),
+    periodStart: blockPeriodStart(now, config.schedule),
+    lockedSince,
+    softSince: softShutdownSince,
+  });
+  if (!step) return;
+  shutdownBusy = true;
+  shutdownTriedAt = now.getTime();
+  try {
+    // Without permission to shut down, closing apps would only lose work.
+    await runJxa(shutdown.PERMISSION_SCRIPT);
+    if (!lockedSince) return;
+    if (!softShutdownSince) softShutdownSince = now.getTime();
+    const { stdout } = await runJxa(shutdown.quitAppsScript(step === 'force', process.pid));
+    const open = JSON.parse(stdout);
+    // A normal shutdown waits for a pass that finds nothing open, so no app can cancel it.
+    if (lockedSince && (step === 'force' || !open.length)) await turnOff();
+  } catch {
+    // Not permitted or timed out; the next pass tries again.
+  } finally {
+    shutdownBusy = false;
+  }
+};
+
 const tick = () => {
   const now = new Date();
   if ((state.sessionUntil && !inSession()) || (inSession() && !runningMode())) endSession();
   advancePomodoro();
   const locked =
     isConfigured(config) && shouldLock({ now, schedule: config.schedule, bypassUntil: state.bypassUntil });
+  trackLock(locked, now);
   if (locked) {
-    showLock();
-    repairLock();
-  } else hideLock();
+    if (!systemShuttingDown) {
+      showLock();
+      repairLock();
+    }
+    enforceShutdown(now);
+  } else {
+    hideLock();
+    askShutdownPermission();
+  }
   warnBeforeRelock(now);
   trackToday(now);
   updateTray(now);
@@ -1092,6 +1192,7 @@ const registerIpc = () => {
       week,
       motivation: motivation(week),
       unlocksAt: formatTime(config.schedule.end),
+      shutdown: shutdownTimes(new Date()),
       graceAvailable: isGraceAvailable({ now: new Date(), schedule: config.schedule, graceUsedAt: state.graceUsedAt }),
       bypassMinutes: unlock.BYPASS_MS / 60000,
       lockoutMs: unlock.lockoutRemainingMs(attempts, Date.now()),
@@ -1418,7 +1519,12 @@ const start = () => {
   app.on('second-instance', openSettings);
   app.on('window-all-closed', () => {});
   app.on('before-quit', (event) => {
-    if (systemShuttingDown || quitAllowed) return;
+    if (systemShuttingDown) {
+      // Lock windows refuse to close, which would cancel the shutdown.
+      hideLock();
+      return;
+    }
+    if (quitAllowed) return;
     event.preventDefault();
     if (settingsEditable()) openQuit();
   });

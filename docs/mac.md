@@ -15,6 +15,13 @@ The macOS menu-bar app. Back to the [overview](../README.md); the phone version 
 - **Last 7 nights** — each night's focus score (share of sleep hours that stayed locked), a ✓ for perfect nights with
   no unlocks, your average and your current streak.
 
+- **Shuts the Mac down** — 1 hour after sleep hours start, Focus asks every open app to quit and then shuts the Mac
+  down. If an app holds that up (an unsaved document, for example), it keeps trying, and 2 hours after the start it
+  force-quits everything and shuts down, **losing unsaved work**. The lock screen shows both times. Nothing shuts down
+  while you're unlocked. If you turn on, wake or relock the Mac after those times, you get 5 minutes to unlock it before
+  it shuts down, and 5 more before it's forced. macOS asks once to let Focus control System Events; without that Focus
+  can't shut the Mac down.
+
 Five wrong passcodes lock the keypad for a minute. Settings and Quit are disabled during sleep hours, and outside them
 Quit asks for the passcode.
 

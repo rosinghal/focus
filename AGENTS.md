@@ -59,6 +59,7 @@ npm run dist     # unsigned macOS .dmg in dist/ (CSC_IDENTITY_AUTO_DISCOVERY=fal
 | `src/meeting.js` | Pure meeting logic: Zoom/Meet detection (`meetingKind`), `isAway`, `settleKind` (a meeting ends only after `MISSES_TO_END` empty scans), one-minute reminder timing, JXA scan and focus-Meet-tab scripts. |
 | `src/nudge.js` | Pure pomodoro nudge: active time with no mode (`trackUnfocused`), `isNudgeDue` / `markNudged` (`NUDGE_AFTER_MS`), tray title (`unfocusedTitle`). |
 | `src/report.js` | Pure daily report: per-mode time tracked each tick (`trackTick`, `state.today`) and the report shown in the window (`dailyReport`). |
+| `src/shutdown.js` | Pure sleep-hours shutdown: `shutdownStep` (`soft` / `force`), `shutdownTimes` for the lock screen, JXA scripts (`quitAppsScript`, System Events permission check and shut down). |
 | `src/placement.js` | Pure window bounds: `centered` and `topRight` (stacked `below` another window) in a display's work area, `sameBounds`. |
 | `src/config.js` | Pure config defaults, validation (`parseRecipient` for the WhatsApp number) and `applySettings`. |
 | `src/update.js` | Mac update check: `newestUpdate` (newest release with a DMG for this chip), `fetchReleases`; `checkForUpdate` in `main.js` runs at launch + every `UPDATE_CHECK_MS`, tray item opens the DMG. No auto-install (the app is unsigned). |
@@ -119,6 +120,15 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
 - Every granted unlock is recorded as a history event tagged with its night (`periodStart`). A night's score is
   `1 - unlocked time / sleep-hours length`; "perfect" means no unlocks. Nights before `state.trackingSince` are
   untracked. Scoring uses the current schedule's length.
+- **Shutdown in sleep hours** (packaged macOS app only, `canShutDown`; `enforceShutdown` in the tick loop, every
+  `RETRY_MS`): `soft` from `SOFT_AFTER_MS` (1 h) after the night's `blockPeriodStart`, `force` from `FORCE_AFTER_MS`
+  (2 h). `soft` calls `terminate` on open apps and shuts down only once a pass finds none, so Focus stays up, and
+  locked, while an app holds out; `force` calls `forceTerminate` first. No root needed. Only while locked
+  (`lockedSince`, reset by an unlock or a wake), never in the first `SETTLE_MS` (5 min) of a lock, and `force` only
+  `SETTLE_MS` after the first `soft` try, so a Mac turned on at night can still be unlocked. `turnOff` leaves kiosk mode
+  (it disables shutting down), and starts a detached `sleep; open` that brings Focus back if the shutdown is cancelled
+  after Focus quit; `before-quit` destroys the lock windows, which otherwise refuse to close and cancel the shutdown.
+  The System Events permission is asked for while unlocked (`askShutdownPermission`), because the lock covers the prompt.
 - **Lock Now** (tray, only while unlocked in sleep hours) ends the bypass and trims the active history event to the
   time actually used (`endActiveUnlock`).
 - **Entertainment mode**: the user-facing name for blocked sites and apps (`config.blockedSites` / `blockedApps`, kept
