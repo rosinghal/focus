@@ -51,6 +51,22 @@ class EntertainmentTest {
     }
 
     @Test
+    fun `an app keeps its category after it is uninstalled and comes back without one`() {
+        val seen = rememberCategories(emptyMap(), listOf(InstalledApp("com.game", AppCategory.GAMES), InstalledApp("com.notes", null)))
+        val whileGone = rememberCategories(seen, listOf(InstalledApp("com.notes", null)))
+        val back = withRemembered(listOf(InstalledApp("com.game", null), InstalledApp("com.notes", null)), whileGone)
+        assertEquals(listOf(AppCategory.GAMES, null), back.map { it.category })
+        assertFalse(needsCategory(back[0], Entertainment(), emptySet()))
+    }
+
+    @Test
+    fun `a newly reported category replaces the remembered one and browsers are not remembered`() {
+        val seen = rememberCategories(mapOf("com.a" to AppCategory.GAMES), listOf(InstalledApp("com.a", AppCategory.NEWS), InstalledApp("com.web", AppCategory.BROWSERS)))
+        assertEquals(mapOf("com.a" to AppCategory.NEWS), seen)
+        assertEquals(AppCategory.VIDEO, withRemembered(listOf(InstalledApp("com.a", AppCategory.VIDEO)), seen)[0].category)
+    }
+
+    @Test
     fun `every Android category id maps to one of ours`() {
         assertEquals(AppCategory.PRODUCTIVITY, AppCategory.fromAndroid(7))
         assertEquals(AppCategory.MAPS, AppCategory.fromAndroid(6))

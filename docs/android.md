@@ -42,7 +42,7 @@ camera, payments, system screens) are always open. **Home and sleep screen apps*
 on the sleep screen and the home screen, and how they are named.
 
 ### Categories and websites
-The Categories tab sorts apps and websites into categories shared by every mode. **Visited in the last 24 hours**
+The Categories tab sorts apps and websites into categories shared by every mode. An app you uninstall and install again keeps its category. **Visited in the last 24 hours**
 lists the time you spent on each site (incognito and private tabs left out, as far as the browser shows it), sites
 without a category first, each with a category menu. After 15 minutes on an uncategorised site in 24 hours, Focus
 offers a category once; **Not now** waits a day.
