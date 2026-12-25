@@ -58,6 +58,14 @@ data class Entertainment(
 fun categoryOf(app: InstalledApp, entertainment: Entertainment): AppCategory? =
     (entertainment.categoryOverrides[app.packageName] ?: app.category)?.takeIf { it.id !in entertainment.removedCategories }
 
+/** Reported categories to keep for later. Browsers are left out: they are recognised by what they can open, and modes exempt them. */
+fun rememberCategories(seen: Map<String, AppCategory>, reported: List<InstalledApp>): Map<String, AppCategory> =
+    seen + reported.mapNotNull { app -> app.category?.takeIf { it != AppCategory.BROWSERS }?.let { app.packageName to it } }
+
+/** The same app can report no category after a reinstall, because the store that installed it may have been the one to set it. */
+fun withRemembered(reported: List<InstalledApp>, seen: Map<String, AppCategory>): List<InstalledApp> =
+    reported.map { if (it.category == null) it.copy(category = seen[it.packageName]) else it }
+
 /** An app in the list with no category yet: it has to be sorted before it opens. */
 fun needsCategory(app: InstalledApp, entertainment: Entertainment, exempt: Set<String>): Boolean =
     app.packageName !in exempt && categoryOf(app, entertainment) == null

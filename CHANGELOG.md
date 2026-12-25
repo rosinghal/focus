@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - Mac: the lock screen no longer cancels a shutdown that is already under way.
 
+## [1.82.1] - 2026-12-25
+
+### Fixed
+- Android: an app keeps its category when you uninstall it and install it again. Focus now remembers the category each app reported, because some apps come back without one; categories you picked yourself were already kept.
+
 ## [1.82.0] - 2026-12-24
 
 ### Added
