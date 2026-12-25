@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.83.1] - 2026-12-25
+
+### Fixed
+- Releases that change only the Mac app include the Mac downloads again. They were skipped whenever the Android app wasn't built.
+
 ## [1.83.0] - 2026-12-25
 
 ### Added
