@@ -239,6 +239,7 @@ class MainActivity : ComponentActivity() {
             homeNames = form.homeNames,
             showMessages = form.showMessages,
             websiteBlocking = form.websiteBlocking,
+            radiosOff = form.radiosOff,
             setupDone = true,
         )
         fun persist() {
@@ -269,6 +270,7 @@ data class Form(
     val homeNames: Map<String, String>,
     val showMessages: Boolean,
     val websiteBlocking: Boolean,
+    val radiosOff: Boolean,
 )
 
 @Composable
@@ -306,6 +308,7 @@ fun SettingsScreen(
     var homeNames by remember { mutableStateOf(saved.homeNames) }
     var showMessages by remember { mutableStateOf(saved.showMessages) }
     var websiteBlocking by remember { mutableStateOf(saved.websiteBlocking) }
+    var radiosOff by remember { mutableStateOf(saved.radiosOff) }
     var pickingHome by remember { mutableStateOf(false) }
     var choosingSleepApps by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
@@ -317,7 +320,7 @@ fun SettingsScreen(
     var errors by remember { mutableStateOf(emptyList<String>()) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.definitions, saved.modes, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages, saved.websiteBlocking)) }
+    var baseline by remember { mutableStateOf(Form(saved.schedule, saved.definitions, saved.modes, saved.extraAllowed, saved.sleep, saved.homeApps, saved.homeNames, saved.showMessages, saved.websiteBlocking, saved.radiosOff)) }
     LaunchedEffect(blockingSwitch) {
         websiteBlocking = blockingSwitch
         baseline = baseline.copy(websiteBlocking = blockingSwitch)
@@ -330,7 +333,7 @@ fun SettingsScreen(
         baseline = baseline.copy(definitions = synced(baseline.definitions))
     }
     var setupDone by remember { mutableStateOf(saved.setupDone) }
-    val form = Form(Schedule(start, end), definitions, modes, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking)
+    val form = Form(Schedule(start, end), definitions, modes, extraAllowed, sleep, homeApps, homeNames, showMessages, websiteBlocking, radiosOff)
     var pickingAllowed by remember { mutableStateOf(false) }
     val permissionsOk = usageGranted && overlayGranted
     val essential = remember(installed) { essentialApps(context) }
@@ -358,6 +361,7 @@ fun SettingsScreen(
                 homeNames = baseline.homeNames
                 showMessages = baseline.showMessages
                 websiteBlocking = baseline.websiteBlocking
+                radiosOff = baseline.radiosOff
             }
         }
     }
@@ -511,6 +515,7 @@ fun SettingsScreen(
                     canWriteSecure = remember(resumes) { canWriteSecureSettings(context) },
                     onOpenAccessibility = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                 )
+                RadiosSection(resumes, radiosOff) { radiosOff = it }
                 HomeScreenSection(
                     isHome = remember(resumes) { launcherPackage(context) == context.packageName },
                     onChoose = { context.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) },
