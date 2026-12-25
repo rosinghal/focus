@@ -158,7 +158,7 @@ jobs:
     needs: [prep, release]
     # Without a status function here, GitHub skips this job whenever the android job was skipped.
     if: ${{ !cancelled() && needs.release.result == 'success' && needs.prep.outputs.mac == 'true' }}
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
         with:
