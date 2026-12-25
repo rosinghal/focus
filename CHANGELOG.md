@@ -3,10 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
-## [1.80.4] - 2026-12-24
+## [1.82.1] - 2026-12-25
 
 ### Fixed
 - Android: an app keeps its category when you uninstall it and install it again. Focus now remembers the category each app reported, because some apps come back without one; categories you picked yourself were already kept.
+
+## [1.82.0] - 2026-12-24
+
+### Added
+- Android: **Bluetooth and mobile data** in Setup turns both off one hour into sleep hours, once a night. If you skipped sleep mode or are on a call, it waits until that ends. If you turn one back on, it stays on for that night, and Focus never turns them on for you. It is off until you switch it on, and needs the free Shizuku app, because Android doesn't let apps switch these off themselves. The reminder before sleep hours says when Shizuku isn't ready.
 
 ## [1.80.3] - 2026-12-18
 

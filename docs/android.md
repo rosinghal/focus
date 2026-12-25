@@ -19,6 +19,17 @@ the time left and the apps you chose, with Phone, Messages and Camera at the bot
   There is no passcode and no One More Minute on Android. **Lock now** trims a skip so unused time comes back.
 - **Preview** (Modes tab) shows the sleep screen for 5 minutes outside sleep hours.
 
+**Bluetooth and mobile data** (Setup, off by default) turns both off one hour into sleep hours, once a night. It waits
+for a skip or a call to end, and leaves them alone if you turn them back on; Focus never turns them on for you. Android
+doesn't let apps switch these off, so it needs [Shizuku](https://shizuku.rikka.app/), which lends Focus the rights of an
+adb shell without root:
+
+1. Install Shizuku, turn on Developer options and start Shizuku with Wireless debugging (it shows the steps).
+2. In Focus, open **Setup**, switch on **Turn off during sleep** and tap **Allow** next to Shizuku.
+
+Shizuku stops when the phone restarts. On Android 13+ its **Start on boot** option can bring it back on a trusted Wi-Fi;
+otherwise open it and tap **Start**. The reminder before sleep hours tells you when it isn't ready.
+
 ### Modes
 Create modes like Entertainment, Work or Study. Each ticks apps, websites or whole categories and is either:
 
