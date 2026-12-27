@@ -11,7 +11,8 @@ android {
     defaultConfig {
         applicationId = "app.focus.android"
         minSdk = 30
-        targetSdk = 35
+        // From 33 on Android ignores BluetoothAdapter.disable(), which turns Bluetooth off during sleep (Radios.kt).
+        targetSdk = 32
         val (major, minor, patch) = Regex("\"version\": \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
             .find(rootDir.parentFile.resolve("package.json").readText())!!.destructured
         versionCode = major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
@@ -33,7 +34,6 @@ android {
 
     buildFeatures {
         compose = true
-        aidl = true
     }
 }
 
@@ -52,6 +52,4 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

@@ -48,7 +48,7 @@ import java.time.ZoneId
 private const val CHANNEL = "enforcement"
 private const val NOTIFICATION_ID = 1
 private const val WIND_DOWN_ID = 2
-private const val WIND_DOWN_CHANNEL = "wind_down"
+internal const val WIND_DOWN_CHANNEL = "wind_down"
 private const val POMODORO_CHANNEL = "pomodoro"
 private const val POMODORO_ALERT_ID = 3
 private const val TICK_MS = 250L
@@ -166,7 +166,7 @@ class EnforcementService : Service() {
         val scan = foregroundApp(this, from, now, visible)
         visible = scan.visible
         val found = scan.latest ?: return
-        if (isCredentialPrompt(found.packageName, found.className)) return
+        if (isSettingsPrompt(found.packageName, found.className)) return
         val isOwnSettings = found.packageName == packageName && !found.className.endsWith("LockActivity")
         val next = if (isOwnSettings) "$packageName/ui" else found.packageName
         if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
@@ -174,14 +174,15 @@ class EnforcementService : Service() {
         foregroundPackage = next
     }
 
-    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage && !isCredentialPrompt(it.substringBefore('/'), it.substringAfter('/')) }.map { activity ->
+    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage && !isSettingsPrompt(it.substringBefore('/'), it.substringAfter('/')) }.map { activity ->
         val pkg = activity.substringBefore('/')
         if (pkg == packageName && !activity.endsWith("LockActivity")) "$pkg/ui" else pkg
     }.distinct()
 
     // Fingerprint and PIN prompts (Google Pay, banking apps) are drawn by Settings, which Sleep may block.
-    private fun isCredentialPrompt(pkg: String, activity: String) =
-        pkg == "com.android.settings" && activity.substringAfterLast('.').startsWith("ConfirmDeviceCredential")
+    // So is the internet panel the mobile data reminder opens.
+    private fun isSettingsPrompt(pkg: String, activity: String) =
+        pkg == "com.android.settings" && activity.substringAfterLast('.').let { it.startsWith("ConfirmDeviceCredential") || it == "SettingsPanelActivity" }
 
     private fun enforce() {
         val now = System.currentTimeMillis()
@@ -327,20 +328,14 @@ class EnforcementService : Service() {
         if (!isConfigured(config) || key == loadWindDownKey(this)) return
         saveWindDownKey(this, key)
         val minutes = windDownMinutes(clock, config.schedule)
-        // Checked now because sleep hours may cover Shizuku itself.
-        val radiosStuck = config.radiosOff && shizukuState(this) != ShizukuState.READY
-        val text = "Wrap up what you are doing. Focus locks at ${config.schedule.start}." +
-            if (radiosStuck) " Bluetooth and mobile data won't turn off tonight: Shizuku isn't ready. Tap to open it." else ""
-        val tap = if (radiosStuck) shizukuIntent(this) else Intent(this, MainActivity::class.java)
         getSystemService(NotificationManager::class.java).notify(
             WIND_DOWN_ID,
             Notification.Builder(this, WIND_DOWN_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
                 .setContentTitle("Sleep hours in $minutes min")
-                .setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentText("Wrap up what you are doing. Focus locks at ${config.schedule.start}.")
                 .setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(this, 2, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
                 .build(),
         )
         logEvent(this, "wind-down reminder shown, $minutes min left")
