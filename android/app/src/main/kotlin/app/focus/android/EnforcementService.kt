@@ -201,7 +201,6 @@ class EnforcementService : Service() {
             },
         )
         windDown(config)
-        Radios.tick(this, config, now)
         maybeAutoUpdate(this, now)
         val perms = "usage=${hasUsageAccess(this)} overlay=${hasOverlayAccess(this)}"
         if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }
@@ -327,20 +326,14 @@ class EnforcementService : Service() {
         if (!isConfigured(config) || key == loadWindDownKey(this)) return
         saveWindDownKey(this, key)
         val minutes = windDownMinutes(clock, config.schedule)
-        // Checked now because sleep hours may cover Shizuku itself.
-        val radiosStuck = config.radiosOff && shizukuState(this) != ShizukuState.READY
-        val text = "Wrap up what you are doing. Focus locks at ${config.schedule.start}." +
-            if (radiosStuck) " Bluetooth and mobile data won't turn off tonight: Shizuku isn't ready. Tap to open it." else ""
-        val tap = if (radiosStuck) shizukuIntent(this) else Intent(this, MainActivity::class.java)
         getSystemService(NotificationManager::class.java).notify(
             WIND_DOWN_ID,
             Notification.Builder(this, WIND_DOWN_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
                 .setContentTitle("Sleep hours in $minutes min")
-                .setContentText(text)
-                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentText("Wrap up what you are doing. Focus locks at ${config.schedule.start}.")
                 .setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(this, 2, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
                 .build(),
         )
         logEvent(this, "wind-down reminder shown, $minutes min left")

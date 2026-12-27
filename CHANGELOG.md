@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.84.0] - 2026-12-27
+
+### Removed
+- Android: **Bluetooth and mobile data** in Setup, added in 1.82.0. Focus no longer turns either off during sleep hours and no longer uses Shizuku. You can uninstall Shizuku if nothing else needs it.
+
 ## [1.83.1] - 2026-12-25
 
 ### Fixed
