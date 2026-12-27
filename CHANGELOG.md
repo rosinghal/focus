@@ -5,12 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.84.0] - 2026-12-27
 
-### Changed
-- Android: **Bluetooth and mobile data** no longer needs Shizuku. One hour into sleep hours Focus turns Bluetooth off itself, once you allow **Nearby devices** in Setup. Android doesn't let apps switch mobile data off, so if it is still on you get a reminder that opens the switch.
-- Android: the app now targets Android 12L (SDK 32), because newer targets aren't allowed to turn Bluetooth off. It still runs on newer Android versions.
-
 ### Removed
-- Android: the Shizuku connection and its setup steps. You can uninstall Shizuku if nothing else uses it.
+- Android: **Bluetooth and mobile data** in Setup, added in 1.82.0. Focus no longer turns either off during sleep hours and no longer uses Shizuku. You can uninstall Shizuku if nothing else needs it.
 
 ## [1.83.1] - 2026-12-25
 

@@ -48,7 +48,7 @@ import java.time.ZoneId
 private const val CHANNEL = "enforcement"
 private const val NOTIFICATION_ID = 1
 private const val WIND_DOWN_ID = 2
-internal const val WIND_DOWN_CHANNEL = "wind_down"
+private const val WIND_DOWN_CHANNEL = "wind_down"
 private const val POMODORO_CHANNEL = "pomodoro"
 private const val POMODORO_ALERT_ID = 3
 private const val TICK_MS = 250L
@@ -166,7 +166,7 @@ class EnforcementService : Service() {
         val scan = foregroundApp(this, from, now, visible)
         visible = scan.visible
         val found = scan.latest ?: return
-        if (isSettingsPrompt(found.packageName, found.className)) return
+        if (isCredentialPrompt(found.packageName, found.className)) return
         val isOwnSettings = found.packageName == packageName && !found.className.endsWith("LockActivity")
         val next = if (isOwnSettings) "$packageName/ui" else found.packageName
         if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
@@ -174,15 +174,14 @@ class EnforcementService : Service() {
         foregroundPackage = next
     }
 
-    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage && !isSettingsPrompt(it.substringBefore('/'), it.substringAfter('/')) }.map { activity ->
+    private fun visiblePackages(): List<String> = visible.filter { it.substringBefore('/') != launcherPackage && !isCredentialPrompt(it.substringBefore('/'), it.substringAfter('/')) }.map { activity ->
         val pkg = activity.substringBefore('/')
         if (pkg == packageName && !activity.endsWith("LockActivity")) "$pkg/ui" else pkg
     }.distinct()
 
     // Fingerprint and PIN prompts (Google Pay, banking apps) are drawn by Settings, which Sleep may block.
-    // So is the internet panel the mobile data reminder opens.
-    private fun isSettingsPrompt(pkg: String, activity: String) =
-        pkg == "com.android.settings" && activity.substringAfterLast('.').let { it.startsWith("ConfirmDeviceCredential") || it == "SettingsPanelActivity" }
+    private fun isCredentialPrompt(pkg: String, activity: String) =
+        pkg == "com.android.settings" && activity.substringAfterLast('.').startsWith("ConfirmDeviceCredential")
 
     private fun enforce() {
         val now = System.currentTimeMillis()
@@ -202,7 +201,6 @@ class EnforcementService : Service() {
             },
         )
         windDown(config)
-        Radios.tick(this, config, now)
         maybeAutoUpdate(this, now)
         val perms = "usage=${hasUsageAccess(this)} overlay=${hasOverlayAccess(this)}"
         if (perms != lastPerms) logEvent(this, "permissions $perms").also { lastPerms = perms }

@@ -11,8 +11,7 @@ android {
     defaultConfig {
         applicationId = "app.focus.android"
         minSdk = 30
-        // From 33 on Android ignores BluetoothAdapter.disable(), which turns Bluetooth off during sleep (Radios.kt).
-        targetSdk = 32
+        targetSdk = 35
         val (major, minor, patch) = Regex("\"version\": \"(\\d+)\\.(\\d+)\\.(\\d+)\"")
             .find(rootDir.parentFile.resolve("package.json").readText())!!.destructured
         versionCode = major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()

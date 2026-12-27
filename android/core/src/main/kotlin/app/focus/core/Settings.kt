@@ -11,7 +11,6 @@ data class Config(
     val showMessages: Boolean = true,
     val skipBreakMinutes: Int = MIN_BREAK_MINUTES,
     val websiteBlocking: Boolean = true,
-    val radiosOff: Boolean = false,
     val setupDone: Boolean = false,
 )
 

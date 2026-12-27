@@ -19,11 +19,6 @@ the time left and the apps you chose, with Phone, Messages and Camera at the bot
   There is no passcode and no One More Minute on Android. **Lock now** trims a skip so unused time comes back.
 - **Preview** (Modes tab) shows the sleep screen for 5 minutes outside sleep hours.
 
-**Bluetooth and mobile data** (Setup, off by default) acts one hour into sleep hours, once a night, after any skip or call
-has ended. Focus turns Bluetooth off itself; allow **Nearby devices** in the same box first. Android doesn't let apps
-switch mobile data off, so if it is still on you get a reminder: tap it to open the internet panel, or use quick
-settings. If you turn Bluetooth back on it stays on that night, and Focus never turns it on for you.
-
 ### Modes
 Create modes like Entertainment, Work or Study. Each ticks apps, websites or whole categories and is either:
 
