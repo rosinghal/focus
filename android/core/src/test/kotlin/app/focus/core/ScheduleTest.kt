@@ -1,6 +1,8 @@
 package app.focus.core
 
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -64,6 +66,19 @@ class ScheduleTest {
     fun `formats countdown`() {
         assertEquals("1:05", formatCountdown(64_100))
         assertEquals("0:00", formatCountdown(-5))
+        assertEquals("59:59", formatCountdown(3_599_000))
+    }
+
+    @Test
+    fun `formats countdown with hours from one hour up`() {
+        assertEquals("1:00:00", formatCountdown(3_599_001))
+        assertEquals("3:07:05", formatCountdown((3 * 3600 + 7 * 60 + 5) * 1000L))
+    }
+
+    @Test
+    fun `shows the clock time in the given zone`() {
+        assertEquals("00:05", clockTime(5 * 60_000L, ZoneOffset.UTC))
+        assertEquals("05:35", clockTime(5 * 60_000L, ZoneId.of("Asia/Kolkata")))
     }
 
     @Test

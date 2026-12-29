@@ -1,7 +1,10 @@
 package app.focus.core
 
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 data class Schedule(val start: String = "20:00", val end: String = "08:00")
 
@@ -47,8 +50,14 @@ fun isGraceAvailable(now: LocalDateTime, schedule: Schedule, graceUsedAt: LocalD
 
 fun formatCountdown(ms: Long): String {
     val seconds = maxOf(0L, (ms + 999) / 1000)
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    fun pad(value: Long) = value.toString().padStart(2, '0')
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    return if (hours > 0) "$hours:${pad(minutes)}:${pad(seconds % 60)}" else "$minutes:${pad(seconds % 60)}"
 }
+
+fun clockTime(ms: Long, zone: ZoneId): String =
+    Instant.ofEpochMilli(ms).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
 
 fun minutesUntilEnd(now: LocalDateTime, schedule: Schedule): Int {
     val nowMinute = now.hour * 60 + now.minute

@@ -158,8 +158,7 @@ fun NoticeScreen(label: String, mode: Mode, sessionUntil: Long, onEnd: () -> Uni
         Spacer(Modifier.weight(1f))
         Text(mode.name.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(24.dp))
-        Text(formatCountdown(sessionUntil - nowMs), style = MaterialTheme.typography.displayLarge)
-        Text("left", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TimeLeft(sessionUntil, nowMs, MaterialTheme.typography.displayLarge)
         Spacer(Modifier.height(32.dp))
         Text(
             if (blocking) "$label is blocked right now" else "$label isn't available right now",
