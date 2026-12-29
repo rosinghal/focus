@@ -17,6 +17,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import app.focus.core.clockTime
 import app.focus.core.Config
 import app.focus.core.EventKind
 import app.focus.core.windDownKey
@@ -354,6 +355,7 @@ class EnforcementService : Service() {
             Notification.Action.Builder(null, label, PendingIntent.getBroadcast(this, code, Intent(this, EndSessionReceiver::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)).build()
         when (banner.kind) {
             Banner.Kind.SESSION -> builder.setContentTitle(banner.label)
+                .setContentText("Until ${clockTime(banner.until, ZoneId.systemDefault())}")
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
                 .also { if (banner.endable) it.addAction(action("End now", 0, ACTION_END)) }
             Banner.Kind.UNLOCKED -> builder.setContentTitle("Unlocked for sleep hours")

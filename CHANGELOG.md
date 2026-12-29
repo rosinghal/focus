@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.85.0] - 2026-12-29
+
+### Changed
+- Android: while a mode runs, the Modes tab, the blocked-app screen and the notification also say what time it ends. The Modes tab shows the time left in large digits, and countdowns of an hour or more read as hours, minutes and seconds (`2:05:00` instead of `125:00`).
+
 ## [1.84.0] - 2026-12-27
 
 ### Removed

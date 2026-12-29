@@ -26,6 +26,9 @@ Create modes like Entertainment, Work or Study. Each ticks apps, websites or who
   open. Starting needs your phone lock, and a break follows.
 - **Blocked while it runs**: everything works as usual until you start it. Ending it early needs your phone lock.
 
+While a mode runs, the Modes tab, the blocked-app screen and the notification count down the time left and say what time
+it ends.
+
 **Always allowed apps** are never blocked by any mode or by Sleep. Essential apps (dialer, messages, contacts, clock,
 camera, payments, system screens) are always open. **Home and sleep screen apps** (Modes tab) picks which apps are listed
 on the sleep screen and the home screen, and how they are named.

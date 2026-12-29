@@ -45,6 +45,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import app.focus.core.AppCategory
 import app.focus.core.RecentSite
@@ -71,6 +72,7 @@ import app.focus.core.addMode
 import app.focus.core.MAX_BREAK_MINUTES
 import app.focus.core.MIN_BREAK_MINUTES
 import app.focus.core.breakUntilMs
+import app.focus.core.clockTime
 import app.focus.core.formatCountdown
 import app.focus.core.modeNameError
 import app.focus.core.modePackages
@@ -84,6 +86,7 @@ import app.focus.core.MIN_SESSION_MINUTES
 import app.focus.core.Mode
 import app.focus.core.SESSION_PRESET_MINUTES
 import app.focus.core.sessionUntil
+import java.time.ZoneId
 
 const val SLEEP_EDITOR_ID = SLEEP_ID
 
@@ -101,6 +104,15 @@ fun endSession(context: Context, reason: String) {
     saveSessionUntil(context, 0)
     endEvent(context, setOf(EventKind.SESSION), System.currentTimeMillis())
     logEvent(context, "session ended: $reason")
+}
+
+/** Time left in a mode, with the clock time it ends at. Digits share one width so the text doesn't shift each second. */
+@Composable
+fun TimeLeft(until: Long, nowMs: Long, style: TextStyle) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(formatCountdown(until - nowMs), style = style.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+        Text("left · until ${clockTime(until, ZoneId.systemDefault())}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -211,7 +223,8 @@ fun ModesTab(
             Section("Welcome", "Look over Sleep and your modes, and changes save by themselves. Protection turns on once the permissions in Setup are granted. Sleep locks your nights. Modes are for the day, and you start them yourself.") {}
         }
         if (running != null) {
-            Section("Running now", "${running.name} ends in ${formatCountdown(loadSessionUntil(context) - nowMs)}.") {
+            Section("${running.name} is running") {
+                TimeLeft(loadSessionUntil(context), nowMs, MaterialTheme.typography.displayMedium)
                 OutlinedButton(onClick = { onEnd(running) }, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
             }
         }
