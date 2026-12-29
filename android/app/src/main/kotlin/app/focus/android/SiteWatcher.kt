@@ -12,8 +12,10 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import app.focus.core.Config
+import app.focus.core.BlockedPage
 import app.focus.core.activeMode
 import app.focus.core.addSiteTime
+import app.focus.core.afterBlockedRead
 import app.focus.core.blockedEntryFor
 import app.focus.core.blockedSites
 import app.focus.core.browsersIn
@@ -61,6 +63,7 @@ class SiteWatcher : AccessibilityService() {
     private var config = Config()
     private var configAt = 0L
     private var readPending = false
+    private var blockedPage: BlockedPage? = null
 
     private val poll = object : Runnable {
         override fun run() {
@@ -124,8 +127,16 @@ class SiteWatcher : AccessibilityService() {
         val active = activeMode(config.modes, loadSessionMode(this), now, loadSessionUntil(this))
         val blocked = host?.let { blockedEntryFor(it, blockedSites(config.modes, config.definitions, active)) }
         SeenPage.blockedEntry = blocked
+        val (page, offer) = afterBlockedRead(blockedPage, blocked, now)
+        blockedPage = page
         if (host == null) return
-        if (blocked != null) return offerBlockedSite(this, host, browser)
+        if (blocked != null) {
+            if (offer) {
+                SeenPage.offeredFor = null
+                offerBlockedSite(this, host, browser)
+            }
+            return
+        }
         if (!countTime || isPrivate(root)) return
         val site = siteOfHost(host)
         times = addSiteTime(times, site, now, delta)

@@ -50,6 +50,49 @@ class BrowsingTest {
     }
 
     @Test
+    fun `a blocked page that stays open gets the block screen again`() {
+        val t0 = 1_000_000L
+        val (first, offer) = afterBlockedRead(null, "x.com", t0)
+        assertTrue(offer)
+        var page = first
+        val offers = (3_000L..30_000L step 3_000L).filter { at ->
+            val (next, again) = afterBlockedRead(page, "x.com", t0 + at)
+            page = next
+            again
+        }
+        assertEquals(listOf(15_000L, 30_000L), offers)
+        assertEquals(null to false, afterBlockedRead(page, null, t0 + 33_000))
+        assertTrue(afterBlockedRead(page, "reddit.com", t0 + 33_000).second)
+    }
+
+    @Test
+    fun `returning to a blocked page leaves time to open another site`() {
+        val t0 = 1_000_000L
+        val page = afterBlockedRead(null, "x.com", t0).first
+        val back = t0 + 60_000
+        val (returned, atOnce) = afterBlockedRead(page, "x.com", back)
+        assertFalse(atOnce)
+        val (reading, soon) = afterBlockedRead(returned, "x.com", back + 7_000)
+        assertFalse(soon)
+        assertTrue(afterBlockedRead(reading, "x.com", back + 13_900).second.not())
+        val later = afterBlockedRead(reading, "x.com", back + 13_900).first
+        assertTrue(afterBlockedRead(later, "x.com", back + REOFFER_MS).second)
+    }
+
+    @Test
+    fun `the sites of every mode are blocked again when it ends`() {
+        val modes = listOf(
+            Mode("a", "Fun", selection = Entertainment(sites = setOf("stick.cafe"))),
+            Mode("b", "Work", selection = Entertainment(sites = setOf("github.com"))),
+        )
+        modes.forEach { mode ->
+            val site = mode.selection.sites.single()
+            assertNull(blockedEntryFor(site, blockedSites(modes, Entertainment(), mode)))
+            assertEquals(site, blockedEntryFor(site, blockedSites(modes, Entertainment(), null)))
+        }
+    }
+
+    @Test
     fun `only the site in the address bar is refused`() {
         val blocked = setOf("youtube.com", "reddit.com")
         assertEquals("youtube.com", blockedEntryFor("www.youtube.com", blocked))
