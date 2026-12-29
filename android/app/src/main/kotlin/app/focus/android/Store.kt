@@ -262,6 +262,12 @@ fun savePomodoroLog(context: Context, log: List<PomodoroEntry>) {
     prefs(context).edit().putStringSet("pomodoroLog", log.map(::encodeEntry).toSet()).apply()
 }
 
+fun loadLastWebApp(context: Context): String? = prefs(context).getString("lastWebApp", null)
+
+fun saveLastWebApp(context: Context, packageName: String?) {
+    prefs(context).edit().putString("lastWebApp", packageName).apply()
+}
+
 fun loadMorningPromptedAt(context: Context): Long = prefs(context).getLong("morningPromptedAt", 0)
 
 fun saveMorningPromptedAt(context: Context, at: Long) {

@@ -57,14 +57,15 @@ fun hasOverlayAccess(context: Context): Boolean = Settings.canDrawOverlays(conte
 
 data class Foreground(val packageName: String, val className: String)
 
-data class ForegroundScan(val latest: Foreground?, val visible: Set<String>)
+data class ForegroundScan(val latest: Foreground?, val visible: Set<String>, val lastWebApp: String?)
 
-fun foregroundApp(context: Context, fromMs: Long, nowMs: Long, visible: Set<String>): ForegroundScan {
+fun foregroundApp(context: Context, fromMs: Long, nowMs: Long, visible: Set<String>, lastWebApp: String?): ForegroundScan {
     val usage = context.getSystemService(UsageStatsManager::class.java)
     val events = usage.queryEvents(fromMs, nowMs)
     val event = UsageEvents.Event()
     var latest: Foreground? = null
     var seen = visible
+    var webApp = lastWebApp
     while (events.hasNextEvent()) {
         events.getNextEvent(event)
         val activity = "${event.packageName}/${event.className.orEmpty()}"
@@ -72,11 +73,12 @@ fun foregroundApp(context: Context, fromMs: Long, nowMs: Long, visible: Set<Stri
             UsageEvents.Event.ACTIVITY_RESUMED -> {
                 latest = Foreground(event.packageName, event.className.orEmpty())
                 seen = app.focus.core.visibleAfter(seen, activity, true)
+                webApp = app.focus.core.webAppAfter(webApp, event.packageName)
             }
             UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> seen = app.focus.core.visibleAfter(seen, activity, false)
         }
     }
-    return ForegroundScan(latest, seen)
+    return ForegroundScan(latest, seen, webApp)
 }
 
 val PAYMENT_PACKAGES = setOf(

@@ -30,6 +30,7 @@ import app.focus.core.ModePlan
 import app.focus.core.activeMode
 import app.focus.core.browsersIn
 import app.focus.core.vpnWanted
+import app.focus.core.webAppShown
 import app.focus.core.modeSites
 import app.focus.core.buildPlan
 import app.focus.core.planVerdict
@@ -80,6 +81,8 @@ class EnforcementService : Service() {
     private var cachedAt = 0L
     private var current: String? = null
     private var visible: Set<String> = emptySet()
+    private var currentClass = ""
+    private var lastWebApp: String? = null
     private var lastQueryAt = 0L
     private var lastLaunchAt = 0L
     private var lastCategoryAt = 0L
@@ -110,6 +113,7 @@ class EnforcementService : Service() {
                 createNotificationChannel(NotificationChannel(POMODORO_CHANNEL, "Pomodoro", NotificationManager.IMPORTANCE_HIGH))
             }
         startForeground(NOTIFICATION_ID, notification(Banner(Banner.Kind.IDLE, 0L)))
+        lastWebApp = loadLastWebApp(this)
         logEvent(this, "service created")
         handler.post(tick)
     }
@@ -164,14 +168,19 @@ class EnforcementService : Service() {
     private fun trackForeground(now: Long) {
         val from = if (lastQueryAt == 0L) now - INITIAL_LOOKBACK_MS else lastQueryAt - TICK_MS
         lastQueryAt = now
-        val scan = foregroundApp(this, from, now, visible)
+        val scan = foregroundApp(this, from, now, visible, lastWebApp)
         visible = scan.visible
+        if (scan.lastWebApp != lastWebApp) {
+            lastWebApp = scan.lastWebApp
+            saveLastWebApp(this, lastWebApp)
+        }
         val found = scan.latest ?: return
         if (isCredentialPrompt(found.packageName, found.className)) return
         val isOwnSettings = found.packageName == packageName && !found.className.endsWith("LockActivity")
         val next = if (isOwnSettings) "$packageName/ui" else found.packageName
         if (next != current) logEvent(this, "foreground ${found.packageName}/${found.className.substringAfterLast('.')}")
         current = next
+        currentClass = found.className
         foregroundPackage = next
     }
 
@@ -179,6 +188,10 @@ class EnforcementService : Service() {
         val pkg = activity.substringBefore('/')
         if (pkg == packageName && !activity.endsWith("LockActivity")) "$pkg/ui" else pkg
     }.distinct()
+
+    /** Web apps on screen. Kept apart from the packages above, because their browser is still the app the VPN has to cover. */
+    private fun visibleWebApps(): List<String> =
+        (listOf(currentClass) + visible.map { it.substringAfter('/') }).mapNotNull { webAppShown(it, lastWebApp) }.distinct()
 
     // Fingerprint and PIN prompts (Google Pay, banking apps) are drawn by Settings, which Sleep may block.
     private fun isCredentialPrompt(pkg: String, activity: String) =
@@ -223,7 +236,7 @@ class EnforcementService : Service() {
         val clock = LocalDateTime.now()
         val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
         fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, allowed) else planVerdict(pkg, plan) != Verdict.ALLOW
-        val foreground = (listOf(latest) + visiblePackages()).firstOrNull(::needsCover) ?: latest
+        val foreground = (visibleWebApps() + latest + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = planVerdict(foreground, plan)
         val covered = if (lockNeeded) lockCovers(foreground, sleepBlocked, allowed) else verdict != Verdict.ALLOW
         morningPrompt(now, clock, config, lockNeeded || active != null || isPomodoroActive(loadPomodoro(this), now))
