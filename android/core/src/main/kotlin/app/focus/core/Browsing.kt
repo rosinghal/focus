@@ -28,26 +28,6 @@ fun webAppShown(className: String, lastWebApp: String?): String? =
 
 private val WEB_APP_SCREEN = Regex("(SameTask)?WebApkActivity\\d*")
 
-/** How long a blocked page may stay in the address bar before the block screen returns: enough to type another address. */
-const val REOFFER_MS = 15_000L
-
-/** Reads come every few seconds while a browser is in front, so a longer gap means you were elsewhere. */
-const val READ_GAP_MS = 7_000L
-
-data class BlockedPage(val entry: String, val sinceMs: Long, val lastReadMs: Long)
-
-/**
- * Follows a blocked page in the address bar, and says whether to show the block screen: at once for a newly seen page,
- * then every [REOFFER_MS] while it stays there, because a page that had already loaded works without the network.
- */
-fun afterBlockedRead(page: BlockedPage?, entry: String?, nowMs: Long): Pair<BlockedPage?, Boolean> = when {
-    entry == null -> null to false
-    page?.entry != entry -> BlockedPage(entry, nowMs, nowMs) to true
-    nowMs - page.lastReadMs > READ_GAP_MS -> BlockedPage(entry, nowMs, nowMs) to false
-    nowMs - page.sinceMs >= REOFFER_MS -> BlockedPage(entry, nowMs, nowMs) to true
-    else -> page.copy(lastReadMs = nowMs) to false
-}
-
 /** The blocked entry that covers the page in the address bar, or null when that page is allowed. */
 fun blockedEntryFor(host: String, blocked: Set<String>): String? =
     siteOfHost(host).let { site -> blocked.filter { siteMatches(site, setOf(it)) }.maxByOrNull { it.length } }

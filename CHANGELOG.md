@@ -7,7 +7,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 - Android: a website installed as an app (such as a game added from Chrome) is blocked again each time you open it after its mode ends. It could be reopened and used while still loaded, because Android reports it as the browser.
-- Android: with the address-bar reader on, a blocked website that stays open in a browser tab gets the block screen again every 15 seconds. Before, it was shown once and a page that had already loaded stayed usable after its mode ended.
 
 ## [1.85.0] - 2026-12-29
 

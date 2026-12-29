@@ -49,10 +49,7 @@ isn't counted. To add it, grant `WRITE_SECURE_SETTINGS` once over adb so Focus s
 browser is in front (payment apps refuse to open next to an accessibility service), or turn it on in Accessibility
 settings. A page opened from a link can finish loading before the address bar shows it; the block screen covers it then. Private DNS and the browser's
 Secure DNS bypass the VPN. A blocked site offers its mode once per visit: **Not now** returns to the browser, and the site
-stays refused. With the
-address-bar reader, a blocked page that stays open, even one that had already loaded, gets the block screen again every
-15 seconds. Without the reader, a page that had already loaded can stay usable in its tab. A page in full screen hides
-the address bar, so the reader can miss it.
+stays blocked without asking again until you open another site. A page that had already loaded can stay usable in its tab.
 
 A website installed as an app (a web app from Chrome) follows the modes like any other app, also when you reopen it while
 it is still loaded. Android doesn't say which web app a browser screen shows, so with several installed Focus goes by the
