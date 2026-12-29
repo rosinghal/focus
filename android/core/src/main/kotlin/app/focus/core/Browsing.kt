@@ -12,6 +12,22 @@ fun browsersIn(apps: List<InstalledApp>, definitions: Entertainment): Set<String
 
 fun vpnWanted(lastBrowserAtMs: Long, nowMs: Long): Boolean = lastBrowserAtMs > 0 && nowMs - lastBrowserAtMs <= VPN_GRACE_MS
 
+private const val WEB_APP_PREFIX = "org.chromium.webapk."
+
+/** The last installed web app opened under its own package, after [packageName] came to the front. */
+fun webAppAfter(lastWebApp: String?, packageName: String): String? =
+    if (packageName.startsWith(WEB_APP_PREFIX)) packageName else lastWebApp
+
+/**
+ * The installed web app this browser screen shows, or null for any other screen. A web app opens under its own package
+ * and at once hands over to a screen of its browser; reopening it shows only that screen. Android doesn't say which web
+ * app is in it, so it counts as the last one opened.
+ */
+fun webAppShown(className: String, lastWebApp: String?): String? =
+    lastWebApp?.takeIf { WEB_APP_SCREEN.matches(className.substringAfterLast('.')) }
+
+private val WEB_APP_SCREEN = Regex("(SameTask)?WebApkActivity\\d*")
+
 /** The blocked entry that covers the page in the address bar, or null when that page is allowed. */
 fun blockedEntryFor(host: String, blocked: Set<String>): String? =
     siteOfHost(host).let { site -> blocked.filter { siteMatches(site, setOf(it)) }.maxByOrNull { it.length } }

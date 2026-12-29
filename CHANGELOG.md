@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.85.1] - 2026-12-29
+
+### Fixed
+- Android: a website installed as an app (such as a game added from Chrome) is blocked again each time you open it after its mode ends. It could be reopened and used while still loaded, because Android reports it as the browser.
+
 ## [1.85.0] - 2026-12-29
 
 ### Changed

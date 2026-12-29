@@ -23,6 +23,33 @@ class BrowsingTest {
     }
 
     @Test
+    fun `an installed web app is recognised inside its browser's screen`() {
+        val game = "org.chromium.webapk.a8bf_v2"
+        val screen = "org.chromium.chrome.browser.webapps.SameTaskWebApkActivity"
+        assertNull(webAppShown(screen, null))
+        val opened = listOf(game, "com.android.chrome", "com.android.launcher").fold(null as String?, ::webAppAfter)
+        assertEquals(game, webAppShown(screen, opened))
+        assertEquals(game, webAppShown("org.chromium.chrome.browser.webapps.WebApkActivity3", opened))
+        assertNull(webAppShown("org.chromium.chrome.browser.ChromeTabbedActivity", opened))
+        assertNull(webAppShown("org.chromium.chrome.browser.customtabs.CustomTabActivity", opened))
+        assertNull(webAppShown("org.chromium.chrome.browser.webapps.WebappLauncherActivity", opened))
+        assertEquals("org.chromium.webapk.other", webAppAfter(opened, "org.chromium.webapk.other"))
+    }
+
+    @Test
+    fun `a reopened web app is held back again once its mode ends`() {
+        val game = "org.chromium.webapk.a8bf_v2"
+        val apps = listOf(InstalledApp(game, AppCategory.GAMES), InstalledApp("com.android.chrome", AppCategory.BROWSERS))
+        val mode = Mode(DEFAULT_MODE_ID, "Fun", selection = Entertainment(categories = setOf(AppCategory.GAMES)))
+        val browsers = setOf("com.android.chrome")
+        val shown = webAppShown("SameTaskWebApkActivity", game)!!
+        fun verdict(pkg: String, active: Mode?) = planVerdict(pkg, buildPlan(apps, listOf(mode), Entertainment(), active, browsers, browsers))
+        assertEquals(Verdict.ALLOW, verdict(shown, mode))
+        assertEquals(Verdict.OFFER, verdict(shown, null))
+        assertEquals(Verdict.ALLOW, verdict("com.android.chrome", null))
+    }
+
+    @Test
     fun `only the site in the address bar is refused`() {
         val blocked = setOf("youtube.com", "reddit.com")
         assertEquals("youtube.com", blockedEntryFor("www.youtube.com", blocked))
