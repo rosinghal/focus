@@ -91,13 +91,11 @@ private fun rememberCopy(code: String): Pair<Boolean, () -> Unit> {
 /** The newest code, shown under the clock on both the home and the sleep screen. Tapping it lists the rest. */
 @Composable
 fun CodeChip(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val shown = remember { loadCodeSettings(context).onHome }
     val (codes, now) = rememberCodes()
     var listing by remember { mutableStateOf(false) }
     if (listing) CodesPage({ listing = false })
     val code = codes.firstOrNull()
-    if (!shown || code == null) return
+    if (!CodesHub.onHome || code == null) return
     val (copied, copy) = rememberCopy(code.code)
     Row(
         modifier.padding(top = 16.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).clickable(onClickLabel = "Show all codes") { listing = true }

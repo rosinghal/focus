@@ -15,6 +15,7 @@ import java.net.URL
 import java.security.SecureRandom
 
 private const val WAIT_S = 50
+private const val KEY_BYTES = 32
 
 class RelayException(val status: Int) : IOException("relay returned $status")
 
@@ -28,6 +29,8 @@ fun parsePairing(text: String): Result<RelayConnection> = runCatching {
         data.getString("token"), data.getString("public_key"), data.getString("private_key"),
     )
     require(isRelayUrl(connection.url))
+    // RelayClient decodes these on every start, so a bad key must never be saved.
+    require(listOf(connection.publicKey, connection.privateKey).all { Base64.decode(it, Base64.DEFAULT).size == KEY_BYTES })
     connection
 }.recoverCatching { error ->
     throw if (error is IllegalStateException) error else IllegalArgumentException("That isn't a Focus code. Open Focus on the Mac, then Settings › Codes › Add an Android phone.")
@@ -55,7 +58,7 @@ class RelayClient(private val relay: RelayConnection) {
             if (status !in 200..299) throw RelayException(status)
             return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
-            waiting = null
+            if (waiting === connection) waiting = null
             connection.disconnect()
         }
     }

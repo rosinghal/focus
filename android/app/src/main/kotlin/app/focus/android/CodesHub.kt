@@ -66,6 +66,7 @@ fun loadCodeSettings(context: Context): CodeSettings = prefs(context).run {
 fun saveCodeSettings(context: Context, settings: CodeSettings) {
     prefs(context).edit().putBoolean("share", settings.share).putBoolean("notify", settings.notify)
         .putBoolean("onHome", settings.onHome).putBoolean("autoCopy", settings.autoCopy).apply()
+    CodesHub.onHome = settings.onHome
 }
 
 private fun storeKey(): SecretKey {
@@ -124,6 +125,8 @@ object CodesHub {
         private set
     var codes by mutableStateOf(emptyList<SharedCode>())
         private set
+    /** Observed by the home and sleep screens, which stay open behind settings. */
+    var onHome by mutableStateOf(true)
 
     private val screenOn = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -141,6 +144,7 @@ object CodesHub {
     private fun load(context: Context) {
         if (loaded) return
         loaded = true
+        onHome = loadCodeSettings(context).onHome
         connection = loadConnection(context)
         client = connection?.let(::RelayClient)
     }
@@ -164,7 +168,16 @@ object CodesHub {
         loaded = true
         client?.let { old -> sender.execute { old.interruptWait() } }
         connection = next
-        client = next?.let(::RelayClient)
+        synchronized(lock) {
+            client = next?.let(::RelayClient)
+            entries = emptyList()
+            codes = emptyList()
+            announced.clear()
+            ownCodes.clear()
+        }
+        app.getSystemService(NotificationManager::class.java).run {
+            activeNotifications.filter { it.id == CODE_NOTIFICATION_ID }.forEach { cancel(it.tag, it.id) }
+        }
         status = RelayStatus.OFFLINE
         listen(app)
     }
@@ -190,7 +203,7 @@ object CodesHub {
                 seen = batch.latest
                 failures = 0
                 status = RelayStatus.CONNECTED
-                batch.entries.forEach { add(app, it) }
+                batch.entries.forEach { add(app, it, relay) }
                 relay.waitForNew(seen)
             } catch (error: InterruptedException) {
                 return
@@ -203,15 +216,17 @@ object CodesHub {
                 }
                 status = if (failures == 0) status else RelayStatus.OFFLINE
                 // The first retry is immediate: it is usually only the open request being cut off.
-                if (failures > 0) Thread.sleep(RETRY_MS[minOf(failures - 1, RETRY_MS.lastIndex)])
+                if (failures > 0) synchronized(lock) { lock.wait(RETRY_MS[minOf(failures - 1, RETRY_MS.lastIndex)]) }
                 failures++
             }
         }
     }
 
-    private fun add(app: Context, entry: CodeEntry) {
+    private fun add(app: Context, entry: CodeEntry, relay: RelayClient) {
         val now = System.currentTimeMillis()
         val fresh = synchronized(lock) {
+            // Disconnected while this one was on its way.
+            if (client !== relay) return
             entries = addCodeEntry(entries, entry, now)
             codes = mergeCodes(entries, now)
             val code = codes.firstOrNull { it.code == entry.code.uppercase() } ?: return
@@ -271,10 +286,11 @@ object CodesHub {
         val app = context.applicationContext
         load(app)
         val now = System.currentTimeMillis()
-        val entry = if (client != null && loadCodeSettings(app).share && now - at < CODE_TTL_MS) toCodeEntry(CodeSource.ANDROID, from, text, minOf(at, now)) else null
+        val relay = client ?: return done()
+        val entry = if (loadCodeSettings(app).share && now - at < CODE_TTL_MS) toCodeEntry(CodeSource.ANDROID, from, text, minOf(at, now)) else null
         if (entry == null) return done()
         synchronized(lock) { ownCodes += entry.code.uppercase() }
-        add(app, entry)
+        add(app, entry, relay)
         val sending = sender.submit { share(app, entry) }
         // Android gives a receiver about 10 seconds; the enforcement service keeps later tries alive.
         sender.execute {
