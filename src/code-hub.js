@@ -149,10 +149,20 @@ const createHub = ({
     sweeper ??= setInterval(sweep, SWEEP_MS).unref();
   };
 
-  const useRelay = (connected) => {
+  // A phone keeps the device its invite made; a Mac makes its own when it joins.
+  const isUnused = (kind, device) => Boolean(device) && !(kind === 'android' && device.seen);
+
+  // Open invites would otherwise outlive the only Mac that knows when they run out.
+  const useRelay = async (connected) => {
+    const { relay: previous, invites } = settings;
     devices = [];
     update({ relay: connected, invites: [] });
     startRelay();
+    if (!previous || !invites.length) return;
+    const listed = await relay.listDevices(previous).catch(() => []);
+    for (const { id, kind } of invites) {
+      if (isUnused(kind, listed.find((device) => device.id === id))) await relay.removeDevice(previous, id).catch(() => {});
+    }
   };
 
   // Connections look open after sleep but are dead; codes seen before are not announced again.
@@ -166,7 +176,7 @@ const createHub = ({
     if (!url) return failure('Enter the relay address, starting with https://.');
     if (!String(setupKey ?? '').trim()) return failure('Enter the setup key.');
     try {
-      useRelay(
+      await useRelay(
         await relay.connect({
           url,
           setupKey: String(setupKey).trim(),
@@ -182,7 +192,7 @@ const createHub = ({
 
   const join = async (invite) => {
     try {
-      useRelay(await relay.join(invite));
+      await useRelay(await relay.join(invite));
       return { ok: true };
     } catch (error) {
       return failure(
@@ -195,7 +205,7 @@ const createHub = ({
   const disconnect = async () => {
     const { relay: connected } = settings;
     if (!connected) return;
-    useRelay(null);
+    await useRelay(null);
     await relay.removeDevice(connected, connected.device.id).catch(() => {});
   };
 
@@ -221,8 +231,7 @@ const createHub = ({
     const expired = invites.filter(({ until }) => until <= now());
     if (!expired.length || !(await refresh())) return;
     for (const { id, kind } of expired) {
-      const device = devices.find((item) => item.id === id);
-      if (device && !(kind === 'android' && device.seen)) {
+      if (isUnused(kind, devices.find((item) => item.id === id))) {
         if (!(await relay.removeDevice(connected, id).then(() => true, () => false))) continue;
       }
       dropInvite(id);

@@ -151,6 +151,16 @@ test('disconnecting takes only this Mac off the relay', async () => {
   assert.equal(hub.status().relay, null);
 });
 
+test('disconnecting revokes invites nobody used, and keeps phones that connected', async () => {
+  const { hub, log } = setUp({ relay: RELAY });
+  await hub.pair('mac', 'Priya');
+  await hub.pair('android');
+  log.devices.find(({ kind }) => kind === 'android').seen = true;
+  await hub.disconnect();
+  assert.deepEqual(log.removed, ['focus-invite-1', 'focus-mac-1']);
+  assert.deepEqual(log.saved.invites, []);
+});
+
 test('a used invite says so', async () => {
   const join = async () => Promise.reject(Object.assign(new Error('invalid_token'), { status: 401 }));
   const { hub } = setUp({}, { relay: { join } });

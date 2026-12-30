@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseAddress, hostFor, cleanPassword, toMessage } = require('../src/mail');
+const { EventEmitter } = require('node:events');
+const { parseAddress, hostFor, cleanPassword, toMessage, watch } = require('../src/mail');
 const { toEntry } = require('../src/codes');
 
 test('parseAddress trims and refuses anything else', () => {
@@ -36,4 +37,18 @@ test('a code is found in an HTML-only email', async () => {
     from: 'GitHub',
     at: 5,
   });
+});
+
+test('reconnect does not wait for the next retry when the mailbox is offline', async (t) => {
+  let attempts = 0;
+  const offline = () => {
+    attempts += 1;
+    return Object.assign(new EventEmitter(), { connect: () => Promise.reject(new Error('offline')), close: () => {} });
+  };
+  const mailbox = watch({}, { onMessage: () => {}, onStatus: () => {} }, offline);
+  t.after(mailbox.stop);
+  await new Promise(setImmediate);
+  assert.equal(attempts, 1);
+  mailbox.reconnect();
+  assert.equal(attempts, 2);
 });
