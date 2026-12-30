@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.87.0] - 2026-12-30
+
+### Added
+- Sign-in codes on Android. New codes arrive as a notification with **Copy code**, and the newest one sits on the home and sleep screens for 10 minutes. Set it up under **Setup › Codes**.
+- Your Android phone can share the codes texted to it, encrypted, with everyone connected to your relay. This needs the SMS permission.
+- Mac: **Add an Android phone** in the Codes tab shows a QR code to scan from Focus on the phone.
+- Copy new codes automatically on Android too. Off by default.
+
 ## [1.86.0] - 2026-12-30
 
 ### Added

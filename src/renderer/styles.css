@@ -281,6 +281,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .setup-foot span { flex: 1; }
 .setup-foot button { padding: 8px 14px; font-size: 13px; }
 .codes-setup button.link { padding: 0; border: none; background: none; color: var(--accent); font-size: inherit; }
+.codes-setup .qr { width: 216px; height: 216px; border-radius: 10px; background: #fff; }
 .codes-setup .pairing { font-size: 13px; color: var(--warn); }
 .codes-setup .pairing.connected { color: var(--ok); }
 .codes-setup .pairing.expired { color: var(--danger); }

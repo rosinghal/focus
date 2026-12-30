@@ -7,11 +7,13 @@ const COPIED_MS = 2000;
 const TRUST = 'Everyone connected sees every code that arrives, from every phone and mailbox, including bank codes. Only add people you trust.';
 
 const WHO = {
-  iphone: { title: 'Add an iPhone', text: 'An iPhone only sends its codes. They show on every Mac connected here.' },
+  android: { title: 'Add an Android phone', text: `The phone sends its codes here and shows everyone's. ${TRUST}` },
+  iphone: { title: 'Add an iPhone', text: 'An iPhone only sends its codes. They show on every Mac and Android phone connected here.' },
   mac: { title: 'Invite another Mac', text: TRUST },
 };
 
 const PAIRING = {
+  android: { waiting: 'Waiting for the phone…', connected: 'Connected ✓', expired: 'This code ran out. Close this and add the phone again.' },
   iphone: { waiting: 'Waiting for the first text…', connected: 'First text received ✓', expired: 'This iPhone was removed.' },
   mac: { waiting: 'Waiting for them to join. You can close this.', connected: 'They joined ✓', expired: 'This invite ran out. Make a new one.' },
 };
@@ -50,6 +52,7 @@ const watchPairing = async (kind) => {
   status.textContent = PAIRING[kind][state];
   status.className = `pairing ${state}`;
   if (state === 'waiting') setTimeout(watchPairing, CHECK_MS, kind);
+  if (state === 'expired') $('qr').classList.add('hidden');
 };
 
 onSubmit('connect', async (values) => {
@@ -75,6 +78,7 @@ onSubmit('who', async ({ name }) => {
   const result = await setup('pair', { kind: pairKind, name });
   if (!result?.ok) return result ?? { ok: false };
   pairing = result;
+  if (result.qr) $('qr').src = result.qr;
   show(pairKind);
   watchPairing(pairKind);
   return result;
@@ -91,6 +95,7 @@ document.querySelectorAll('[data-copy]').forEach((button) => {
   });
 });
 $('guide').addEventListener('click', () => setup('guide'));
+$('done-android').addEventListener('click', () => setup('next', 'android'));
 $('done-iphone').addEventListener('click', () => setup('next', 'iphone'));
 
 if (WHO[pairKind]) {

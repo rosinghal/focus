@@ -239,8 +239,11 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
   relay's device list is the source of truth (labels `Focus <kind>: <name>`, tokens labelled `Focus <device id>`). An invite
   for a Mac is swapped for the Mac's own keys in `join`; unused invites are revoked (`sweep`). `codes.json` holds secrets and
   `hub.status()` must not leak them. A code is announced once (`onNew`), only when under 2 minutes old, never over the lock.
-  In a meeting digits are hidden in the card, menu and title. `SealedBox` in
-  `Relay.kt` is libsodium's sealed box on BouncyCastle; the Android app doesn't use codes yet.
+  In a meeting digits are hidden in the card, menu and title. Android: `CodesHub` (`CodesHub.kt`) fetches only while the
+  screen is on, `SmsReceiver` seals and sends texts, `CodeChip` / `CodesPage` (`CodesUi.kt`) are shared by the home and sleep
+  screens, `SealedBox` in `Relay.kt` is libsodium's sealed box on BouncyCastle. Pairing needs a scan or paste plus a confirm,
+  never a link: a link could quietly send someone's codes to a stranger's relay. Keep Android `targetSdk` below 37, or
+  ordinary code texts are hidden from Focus for 3 hours.
 - System shutdown must not be blocked (`powerMonitor` `shutdown` sets `systemShuttingDown`).
 
 ## Testing the real app
