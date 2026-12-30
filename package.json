@@ -1,6 +1,6 @@
 {
   "name": "focus",
-  "version": "1.85.2",
+  "version": "1.85.3",
   "description": "A macOS menu-bar app that locks every screen during sleep hours, Screen Time style.",
   "main": "src/main.js",
   "scripts": {
@@ -48,7 +48,9 @@
     "@ai-sdk/deepseek": "^3.0.76",
     "ai": "^7.0.157",
     "baileys": "7.0.0-rc14",
+    "imapflow": "^2.15.3",
     "libsodium-wrappers-sumo": "^0.9.0",
+    "mailparser": "^3.15.17",
     "qrcode": "1.5.4",
     "zod": "^4.6.7"
   }
