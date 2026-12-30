@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.86.0] - 2026-12-30
+
+### Added
+- Sign-in codes on the Mac. Codes texted to your iPhone or Mac, or sent by email, show in the corner with a **Copy** button (⌥⌘C) and stay at the top of the menu for 10 minutes. The same code from several places shows once, and digits stay hidden during meetings.
+- A **Codes** tab in Settings to choose where codes come from. Email and Messages work on their own; iPhones and other Macs share codes, encrypted, through a relay you run yourself. Setup is in [docs/codes.md](docs/codes.md).
+- Several people can share one account: invite another person's Mac, name each phone, and remove a device at any time. Everyone connected sees every code.
+- Copy new codes automatically. Off by default.
+
 ## [1.85.3] - 2026-12-30
 
 ### Added

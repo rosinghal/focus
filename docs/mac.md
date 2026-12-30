@@ -96,6 +96,16 @@ permission, which macOS asks for the first time). Close it to skip it for that m
 While a mode, pomodoro or sleep-hours unlock is active, the menu bar shows a countdown next to the icon; otherwise,
 after a minute with nothing running, the minutes without one (`○ 12m`).
 
+### Sign-in codes
+
+<img src="screenshots/codes-card.png" alt="A sign-in code" width="320" align="right" />
+
+Codes from your iPhone, this Mac's Messages and your email show in the top-right corner with a **Copy** button (or ⌥⌘C),
+and stay in the menu bar for 10 minutes. Set it up in Settings › Codes. How it works, sharing with other people and
+privacy are in [Sign-in codes](codes.md).
+
+<br clear="right" />
+
 ### Today's report
 
 <img src="screenshots/report.png" alt="Today's report" width="300" align="right" />
@@ -168,6 +178,9 @@ to ClickUp and DeepSeek. WhatsApp codes are hashed and kept in memory only.
 With a DeepSeek key saved, one summary of what you did during a pomodoro — the frontmost app and open browser
 pages, nothing else on disk — is sent to DeepSeek with the task's name, tags and description so it can rate the
 focus level; the level and its one-sentence note are the only things kept.
+
+Sign-in codes are never written to disk. Relay keys and mailbox passwords are, in plain text: see
+[Sign-in codes](codes.md#privacy).
 
 WhatsApp messages are sent with [Baileys](https://github.com/WhiskeySockets/Baileys), an unofficial WhatsApp Web
 client, so WhatsApp could flag the account for automation.

@@ -55,6 +55,7 @@ const meeting = require('./meeting');
 const report = require('./report');
 const nudge = require('./nudge');
 const shutdown = require('./shutdown');
+const { createCodesApp } = require('./codes-app');
 
 const TICK_MS = 5000;
 const TITLE_TICK_MS = 1000;
@@ -116,6 +117,7 @@ let clickupClient = null;
 let quitAllowed = false;
 let sessionOffer = null;
 let tray = null;
+let codesApp = null;
 let relockWarned = false;
 let systemShuttingDown = false;
 // Memory only: since when this lock has been up, and when apps were first asked to quit during it.
@@ -244,6 +246,7 @@ const showLock = () => {
   settingsWindow?.destroy();
   blockedWindow?.destroy();
   pomodoroWindow?.destroy();
+  codesApp.onLock();
   const primaryId = screen.getPrimaryDisplay().id;
   lockWindows = screen
     .getAllDisplays()
@@ -586,7 +589,7 @@ const updateTrayTitle = () => {
         pomodoroUntil: state.pomodoro?.until ?? 0,
       })
     : null;
-  const title = end ? formatCountdown(end - now.getTime()) : isConfigured(config) ? nudge.unfocusedTitle(unfocused) : '';
+  const title = codesApp.title() ?? (end ? formatCountdown(end - now.getTime()) : isConfigured(config) ? nudge.unfocusedTitle(unfocused) : '');
   tray.setTitle(title, { fontType: 'monospacedDigit' });
 };
 
@@ -626,6 +629,7 @@ const updateTray = (now) => {
   tray.setToolTip(`Focus — ${statusLabel(now)}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...codesApp.menu(),
       { label: statusLabel(now), enabled: false },
       ...(unlocked ? [{ label: 'Lock Now', click: lockNow }] : []),
       ...(inSession()
@@ -827,8 +831,14 @@ const enforceTabs = async (processes, session, offer) => {
 
 const REMINDER_SIZE = { width: 300, height: 124 };
 
-const reminderBounds = () => {
+// Small windows stack in the corner: the timer, then a code, then a reminder or nudge.
+const cornerBounds = (size) => {
   const below = timerWindow && !timerWindow.isDestroyed() ? timerWindow.getBounds() : null;
+  return placement.topRight(activeDisplay().workArea, size, TIMER_MARGIN, below);
+};
+
+const reminderBounds = () => {
+  const below = codesApp.cardBounds() ?? (timerWindow && !timerWindow.isDestroyed() ? timerWindow.getBounds() : null);
   return placement.topRight(activeDisplay().workArea, REMINDER_SIZE, TIMER_MARGIN, below);
 };
 
@@ -838,6 +848,7 @@ const moveTo = (win, bounds) => {
 
 const followCursor = () => {
   if (timerWindow && !timerWindow.isDestroyed()) moveTo(timerWindow, timerBounds());
+  codesApp.placeCard();
   if (reminderWindow && !reminderWindow.isDestroyed()) moveTo(reminderWindow, reminderBounds());
   if (nudgeWindow && !nudgeWindow.isDestroyed()) moveTo(nudgeWindow, reminderBounds());
 };
@@ -1568,13 +1579,32 @@ const start = () => {
     });
     if (whatsappClient.status !== 'unlinked') whatsappClient.connect();
 
+    codesApp = createCodesApp({
+      settings: store.loadCodes(),
+      save: store.saveCodes,
+      preload: PRELOAD,
+      renderer: RENDERER,
+      settingsWindow: () => settingsWindow,
+      cornerBounds,
+      onActiveDisplay,
+      inMeeting: () => Boolean(meetingState.kind),
+      isLocked: () => lockWindows.length > 0,
+      onChange: () => {
+        updateTray(new Date());
+        updateTrayTitle();
+        followCursor();
+      },
+    });
+
     registerIpc();
     createTray();
+    codesApp.start();
     setTimeout(checkForUpdate, appUpdate.FIRST_CHECK_MS);
     setInterval(checkForUpdate, appUpdate.UPDATE_CHECK_MS);
     globalShortcut.register(POMODORO_SHORTCUT, showPomodoro);
 
     powerMonitor.on('resume', relockAfterWake);
+    powerMonitor.on('resume', codesApp.wake);
     powerMonitor.on('unlock-screen', relockAfterWake);
     if (process.platform === 'darwin') {
       systemPreferences.subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', bringLockToFront);
