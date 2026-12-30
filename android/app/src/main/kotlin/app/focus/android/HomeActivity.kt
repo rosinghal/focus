@@ -160,6 +160,7 @@ class HomeActivity : ComponentActivity() {
                 modifier = Modifier.clip(MaterialTheme.shapes.large).clickable { open(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }.padding(horizontal = 20.dp, vertical = 4.dp),
             )
             Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CodeChip()
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
                 reverseLayout = true,

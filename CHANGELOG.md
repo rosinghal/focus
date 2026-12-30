@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.86.0] - 2026-12-30
+
+### Added
+- Sign-in codes on every device. Codes texted to your Android phone, iPhone or Mac, or sent by email, show on the Mac and on Android with a **Copy** button, and the same code from several places shows once. They travel encrypted through a relay you run yourself. Setup is in [docs/codes.md](docs/codes.md).
+- Several people can share one account: name each phone, invite another person's Mac, and remove a device at any time. Everyone connected sees every code.
+- Mac: a **Codes** tab in Settings, a card in the corner when a code arrives (⌥⌘C copies it), and codes at the top of the menu for 10 minutes. Digits stay hidden during meetings.
+- Android: a notification with **Copy code**, the newest code on the home and sleep screens, and **Codes** in Setup. Sharing texts from the phone needs the SMS permission.
+- Copy new codes automatically, on the Mac and on Android. Off by default.
+
 ## [1.85.1] - 2026-12-29
 
 ### Fixed

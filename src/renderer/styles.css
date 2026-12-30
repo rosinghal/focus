@@ -241,3 +241,53 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .mode-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
 .mode-card .row { margin-bottom: 8px; }
+
+/* Codes */
+.code-card { padding-bottom: 16px; }
+.code-card .muted { font-size: 13px; }
+.code-card .timer-actions span { font-size: 12px; }
+.code-card.leaving { opacity: 0.6; }
+.code-card.leaving:hover { opacity: 1; }
+.code-digits { font-size: 36px; font-weight: 300; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.code-card .code-digits.muted { font-size: 36px; }
+.settings .code-rows { list-style: none; margin: 0; padding: 0; }
+.code-rows li { display: flex; align-items: center; gap: 8px; padding: 11px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.code-rows li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.code-rows small,
+.check small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.code-rows button,
+.codes-foot button { flex: none; padding: 7px 12px; font-size: 13px; }
+.settings label.check,
+.codes-setup label.check { display: flex; gap: 10px; margin: 10px 0 0; font-size: 14px; color: var(--text); }
+.settings .check input,
+.codes-setup .check input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--accent); }
+.codes-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--border); }
+.codes-foot.plain { justify-content: flex-start; margin-top: 12px; padding-top: 0; border: none; }
+.codes-foot p { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+#codes-message { min-height: 18px; margin-top: 12px; }
+
+.codes-setup > * { min-height: 100vh; display: flex; flex-direction: column; gap: 16px; padding: 26px 28px; }
+.codes-setup .center { align-items: center; text-align: center; }
+.codes-setup h1 { margin: 0; font-size: 22px; }
+.codes-setup p { margin: 0; font-size: 14px; line-height: 1.5; }
+.codes-setup .small { font-size: 12px; }
+.codes-setup .error { min-height: 20px; font-size: 13px; }
+.codes-setup label { font-size: 13px; color: var(--muted); }
+.codes-setup label input,
+.codes-setup label textarea { margin-top: 5px; }
+.codes-setup label > small { display: block; margin-top: 5px; font-size: 12px; }
+.codes-setup textarea { resize: none; font-family: ui-monospace, monospace; font-size: 12px; }
+.codes-setup .setup-foot { align-self: stretch; display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.setup-foot span { flex: 1; }
+.setup-foot button { padding: 8px 14px; font-size: 13px; }
+.codes-setup button.link { padding: 0; border: none; background: none; color: var(--accent); font-size: inherit; }
+.codes-setup .qr { width: 216px; height: 216px; border-radius: 10px; background: #fff; }
+.codes-setup .pairing { font-size: 13px; color: var(--warn); }
+.codes-setup .pairing.connected { color: var(--ok); }
+.codes-setup .pairing.expired { color: var(--danger); }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; counter-reset: step; }
+.steps li { display: flex; gap: 12px; counter-increment: step; font-size: 14px; line-height: 1.4; }
+.steps li::before { content: counter(step); flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--border); text-align: center; line-height: 24px; font-size: 12px; font-weight: 600; }
+.steps small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.step-buttons { display: flex; gap: 8px; margin-top: 8px; }
+.step-buttons button { padding: 8px 14px; font-size: 13px; }

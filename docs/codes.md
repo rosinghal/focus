@@ -1,0 +1,89 @@
+# Sign-in codes on every device
+
+Focus collects sign-in codes from your phones, your Mac and your email, and shows them on the Mac and on Android. The same
+code arriving twice (a text and an email, or the same text on two devices) shows as one. Back to [Focus for Mac](mac.md) or
+[Focus for Android](android.md).
+
+<p>
+  <img src="screenshots/codes-card.png" alt="A code in the corner of the Mac's screen" width="320" />
+  <img src="screenshots/android-codes.png" alt="Recent codes on Android" width="240" />
+</p>
+
+## When a code arrives
+
+**On the Mac**, a card in the top-right corner shows the code, who it's from and where it arrived, without taking focus.
+Click **Copy** or press ⌥⌘C while it's open. It closes after 45 seconds; the code stays at the top of the menu for 10
+minutes. During a meeting the digits stay hidden until you click **Show**, so they don't end up in a shared screen.
+
+**On Android**, a notification has a **Copy code** button (codes texted to that same phone don't notify twice), and the
+newest code sits under the clock on Focus's home and sleep screens for 10 minutes. Tap it for all recent codes. New codes
+are fetched while the screen is on, and as soon as it turns on.
+
+A new code from the same sender within 5 minutes replaces the earlier one.
+
+**Copy automatically** is off by default on both. Turn it on in the Codes tab on the Mac, or under Setup › Codes on
+Android. It replaces whatever you copied last.
+
+## Where codes come from
+
+| From | How |
+| --- | --- |
+| Android phone | Focus for Android reads texts as they arrive (SMS permission). |
+| iPhone | A Shortcuts automation sends texts containing "OTP" or "code". Apple doesn't let apps read texts. |
+| Mac | The Messages app on the Mac, which also has your iPhone's texts if text message forwarding is on. Needs Full Disk Access. |
+| Email | Gmail or any mailbox with IMAP, checked by the Mac while it's awake. Gmail needs an [app password](https://myaccount.google.com/apppasswords). |
+
+Email and Messages work on the Mac without a relay. Everything else needs one.
+
+## Set up a relay
+
+Devices reach each other through a relay: a small server you run yourself. Focus works with the `otp-share` relay (its
+repository is private, so ask its author for access). It needs Node 20 or newer, an HTTPS address, and two settings:
+
+- `BOOTSTRAP_ADMIN_TOKEN`: a long random text, such as from `openssl rand -base64 32`. This is the **setup key** Focus asks
+  for. Focus uses it once to make its own key, so you can remove it from the server afterwards.
+- `DATA_DIR`: a folder that is kept when you update the server.
+
+## Connect your devices
+
+<img src="screenshots/codes-settings.png" alt="Codes tab in the Mac's settings" width="360" align="right" />
+
+1. **Mac:** Settings › Codes › **Connect…**, then enter the relay's address and setup key. Use **Copy recovery passphrase**
+   and keep it in a password manager: it reconnects the relay if you lose the Mac.
+2. **Android:** on the Mac choose **Add an Android phone**. On the phone, open Focus › Setup › Codes and tap **Scan the
+   code on the Mac** (or paste it as text). The code stops working after 5 minutes. If Android calls the SMS permission
+   restricted, open App info, tap ⋮ and allow restricted settings first.
+3. **iPhone:** on the Mac choose **Add an iPhone** and follow the four steps in Shortcuts.
+4. **Send a test code** checks the whole path.
+
+<br clear="right" />
+
+## Share with other people
+
+One relay is one account, and several people can use it. Everyone connected sees every code from every phone and mailbox,
+**including bank codes**, so only add people you trust.
+
+- Their phone: **Add an Android phone** or **Add an iPhone**, with their name under **Whose is it?**
+- Their Mac: **Invite another Mac** makes an invite to send them privately. They choose Settings › Codes › **Connect…** ›
+  **I have an invite**. It works once, within an hour. Their Mac can then add their own phones.
+
+Anyone with a connected Mac can add and remove devices. **Remove** stops a device from sending and seeing new codes at once.
+People who shouldn't see each other's codes need separate relays.
+
+## Privacy
+
+- Codes are encrypted on the device that receives them, and only connected devices can open them. The relay keeps the
+  encrypted code for 10 minutes. It can see when codes arrive and from which device.
+- The exception is the iPhone: Shortcuts can't encrypt, so the relay sees the whole text for a moment before locking it.
+- From Android, the Mac and email, only the code and the sender's name leave the device, never the message.
+- Focus never writes a code to disk. The Mac keeps the relay's keys and mailbox passwords in plain text in
+  `~/Library/Application Support/Focus/codes.json`, readable only by your account. Android encrypts its keys with the
+  phone's key store.
+- Focus's own unlock codes are never shared.
+
+## Limits
+
+- Android 17 hides texts made for autofill (ending like `@site.com #123456`) from apps for 3 hours, so those can't be shared.
+- A number is treated as a code when the message says so ("OTP", "verification code"…). An email has to be explicit about
+  it, so a few unusual ones are missed.
+- Nothing shows while the Mac is locked for sleep hours. Android shows codes on the sleep screen too.
