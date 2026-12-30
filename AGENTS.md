@@ -63,6 +63,8 @@ npm run dist     # unsigned macOS .dmg in dist/ (CSC_IDENTITY_AUTO_DISCOVERY=fal
 | `src/placement.js` | Pure window bounds: `centered` and `topRight` (stacked `below` another window) in a display's work area, `sameBounds`. |
 | `src/codes.js` | Pure sign-in code logic, ported to `Codes.kt`: `detectCode`, sender names, the relay payload, `mergeEntries`, card and menu text. |
 | `src/relay.js` | Client for the otp-share relay: libsodium sealing, signed `send`, `listen` (long poll), first `connect`, `invite`/`join`, devices. |
+| `src/messages.js`, `src/mail.js` | New texts from the Messages database (`node:sqlite`, read-only) and new mail over IMAP (`imapflow`). |
+| `src/code-hub.js` | Everything that brings codes in, and the relay account's devices and invites. No Electron; tested with fakes. |
 | `src/config.js` | Pure config defaults, validation (`parseRecipient` for the WhatsApp number) and `applySettings`. |
 | `src/update.js` | Mac update check: `newestUpdate` (newest release with a DMG for this chip), `fetchReleases`; `checkForUpdate` in `main.js` runs at launch + every `UPDATE_CHECK_MS`, tray item opens the DMG. No auto-install (the app is unsigned). |
 | `src/store.js` | JSON persistence in `userData` (`config.json`, `state.json`, `history.json`, `pomodoros.json`). |
@@ -78,7 +80,7 @@ npm run dist     # unsigned macOS .dmg in dist/ (CSC_IDENTITY_AUTO_DISCOVERY=fal
 
 ## Conventions
 
-- Plain CommonJS JavaScript, no build step. Prefer pure functions; keep side effects in `main.js`, `store.js`, `whatsapp.js`, `relay.js`, `judge` in `ai.js` and `createClient` in `clickup.js`.
+- Plain CommonJS JavaScript, no build step. Prefer pure functions; keep side effects in `main.js`, `store.js`, `whatsapp.js`, `code-hub.js`, `relay.js`, `mail.js`, `messages.js`, `judge` in `ai.js` and `createClient` in `clickup.js`.
 - Baileys is ESM-only, so `whatsapp.js` loads it with `await import('baileys')`. `FOCUS_WHATSAPP_DRY_RUN=1` logs
   codes to stdout instead of sending them, for end-to-end tests.
 - Comments only for a non-obvious *why*. No banners or narration.
@@ -228,13 +230,15 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
   count from `state.sessionLog`.
 - Windows other than the lock open on the display under the mouse cursor (`activeDisplay`, `placement.centered`);
   the timer and reminder sit in that display's top-right corner and the tick loop moves them there (`followCursor`).
-- **Sign-in codes** (rules and relay client only; neither app uses them yet): every source becomes an entry
+- **Sign-in codes** (neither app uses them yet): every source becomes an entry
   `{code, source, from, at}`; entries merge when showing (same code within `MERGE_WINDOW_MS` is one, a newer code from the
   same sender replaces the older). Only the code and sender go to the relay, never the message. `OWN_CODE` keeps Focus's own
   unlock codes out; keep it matching `otp.js`. `src/codes.js` and `Codes.kt` must detect and merge the same way, so change
   both with their tests. The relay's protocol belongs to the otp-share project; one relay is one account and any connected
   Mac is an admin. The relay's device list is the source of truth (labels `Focus <kind>: <name>`, tokens labelled
-  `Focus <device id>`). An invite for a Mac is swapped for the Mac's own keys in `join`. `SealedBox` in `Relay.kt` is libsodium's sealed box on BouncyCastle.
+  `Focus <device id>`). An invite for a Mac is swapped for the Mac's own keys in `join`;
+  unused invites are revoked (`sweep`). A code is announced once (`onNew`), only when under 2 minutes old.
+  `hub.status()` must not leak keys, passwords or codes. `SealedBox` in `Relay.kt` is libsodium's sealed box on BouncyCastle.
 - System shutdown must not be blocked (`powerMonitor` `shutdown` sets `systemShuttingDown`).
 
 ## Testing the real app
