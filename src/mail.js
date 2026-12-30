@@ -101,7 +101,12 @@ const watch = (account, { onMessage, onStatus }) => {
     const current = newClient(account);
     client = current;
     let reading = Promise.resolve();
-    const read = () => (reading = reading.then(readNew).catch(() => current.close()));
+    const read = async () => {
+      reading = reading.then(readNew).catch(() => current.close());
+      await reading;
+      // Left alone, the client listens for new mail only after 15 quiet seconds.
+      if (current.usable) current.idle().catch(() => {});
+    };
     current.on('error', () => {});
     current.on('close', () => {
       if (stopped || client !== current) return;

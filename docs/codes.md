@@ -30,7 +30,7 @@ Android. It replaces whatever you copied last.
 | --- | --- |
 | Android phone | Focus for Android reads texts as they arrive (SMS permission). |
 | iPhone | A Shortcuts automation sends texts containing "OTP" or "code". Apple doesn't let apps read texts. |
-| Mac | The Messages app on the Mac, which also has your iPhone's texts if text message forwarding is on. Needs Full Disk Access. |
+| Mac | The Messages app on the Mac, which also has your iPhone's texts if text message forwarding is on. Needs Full Disk Access, which macOS may ask for again after an update because Focus isn't signed. |
 | Email | Gmail or any mailbox with IMAP, checked by the Mac while it's awake. Gmail needs an [app password](https://myaccount.google.com/apppasswords). |
 
 Email and Messages work on the Mac without a relay. Everything else needs one.
