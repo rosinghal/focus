@@ -66,7 +66,7 @@ const toMessage = async (source) => {
 };
 
 // Keeps one connection open per account and reads each new inbox message as it lands, without marking it read.
-const watch = (account, { onMessage, onStatus }) => {
+const watch = (account, { onMessage, onStatus }, createClient = newClient) => {
   let stopped = false;
   let failures = 0;
   let client = null;
@@ -98,7 +98,7 @@ const watch = (account, { onMessage, onStatus }) => {
   };
 
   const start = async () => {
-    const current = newClient(account);
+    const current = createClient(account);
     client = current;
     let reading = Promise.resolve();
     const read = async () => {
@@ -135,7 +135,10 @@ const watch = (account, { onMessage, onStatus }) => {
   return {
     reconnect: () => {
       failures = 0;
-      client?.close();
+      if (!timer) return client?.close();
+      clearTimeout(timer);
+      timer = null;
+      start();
     },
     stop: () => {
       stopped = true;
