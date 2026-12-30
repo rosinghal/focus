@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.85.2] - 2026-12-30
+
+### Added
+- Groundwork for sharing sign-in codes between devices: recognising and merging codes, and the encrypted connection to a relay. Neither app uses it yet, so nothing looks or works differently.
+
 ## [1.85.1] - 2026-12-29
 
 ### Fixed
