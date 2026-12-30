@@ -185,6 +185,15 @@ test("a phone's code is not a Mac invite", async (t) => {
   await assert.rejects(relay.join('hello'), /bad-invite/);
 });
 
+test('a relay that swaps in its own public key is refused', async (t) => {
+  const { db, url } = await startRelay(t);
+  const { passphrase } = await relay.connect({ url, setupKey: SETUP_KEY });
+  const devices = db.devices.length;
+  db.keybundle.public_key = (await relay.newKeys()).publicKey;
+  await assert.rejects(relay.connect({ url, setupKey: SETUP_KEY, passphrase }), /wrong-key/);
+  assert.equal(db.devices.length, devices);
+});
+
 test('a relay that is already set up asks for its passphrase', async (t) => {
   const { url } = await startRelay(t);
   const first = await relay.connect({ url, setupKey: SETUP_KEY });

@@ -39,6 +39,11 @@ const newKeys = async () => {
   return { publicKey: toBase64(publicKey), privateKey: toBase64(privateKey) };
 };
 
+const publicKeyOf = async (privateKey) => {
+  const sodium = await loadSodium();
+  return toBase64(sodium.crypto_scalarmult_base(fromBase64(privateKey)));
+};
+
 const newPassphrase = () =>
   Array.from({ length: 16 }, () => PASSPHRASE_LETTERS[randomInt(PASSPHRASE_LETTERS.length)])
     .join('')
@@ -170,12 +175,12 @@ const setUpKeys = async (setup, { passphrase, replace }) => {
   });
   if (bundle && !replace) {
     if (!passphrase) throw relayError(0, 'already-set-up');
-    try {
-      const privateKey = await unwrapPrivateKey(bundle.wrapped_private_key, passphrase);
-      return { publicKey: bundle.public_key, privateKey, passphrase };
-    } catch {
+    const privateKey = await unwrapPrivateKey(bundle.wrapped_private_key, passphrase).catch(() => {
       throw relayError(0, 'wrong-passphrase');
-    }
+    });
+    // A tampered relay could offer its own public key here and read every code sealed with it.
+    if ((await publicKeyOf(privateKey)) !== bundle.public_key) throw relayError(0, 'wrong-key');
+    return { publicKey: bundle.public_key, privateKey, passphrase };
   }
   const keys = await newKeys();
   const created = newPassphrase();

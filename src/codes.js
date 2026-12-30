@@ -8,7 +8,7 @@ const KEYWORD =
 const CANDIDATE = /(?<![\w.,/:+*₹$€£-])(?:[A-Z]{1,3}-)?(\d{3}[ -]\d{3}|\d{4,8}|(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8})(?![\w*]|[-/:]\d|[.,]\d)/g;
 // Numbers that sit next to codes in bank and delivery messages: amounts, card or account endings, order references.
 const NOT_A_CODE_BEFORE =
-  /(?:\b(?:rs|inr|usd|eur|gbp|ending(?: (?:in|with))?|a\/c|acct|account(?: no)?|card(?: no)?|order(?: no)?|ref(?:erence)?(?: no)?|call|dial|since)\b[ .:#]*|[₹$€£#]\s*)$/i;
+  /(?:\b(?:rs|inr|usd|eur|gbp|ending(?: (?:in|with))?|(?:a\/c|acct|account|card|order|ref(?:erence)?)(?: (?:no|number))?|call|dial|since)\b[ .:#]*|[₹$€£#]\s*)$/i;
 // The last line of a text made for autofill: "@example.com #123456" (the WebOTP format).
 const AUTOFILL = /(?:^|\n)@([a-z0-9.-]+\.[a-z]{2,})\s+#([A-Za-z0-9]{4,10})\b/i;
 

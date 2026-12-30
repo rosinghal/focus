@@ -25,44 +25,51 @@ data class SharedCode(
     val replaced: Boolean = false,
 )
 
+/**
+ * The ASCII meaning of \w and \b, which is what JavaScript uses. Android reads the shorthands (and \d) as Unicode, unlike
+ * the JVM that runs the tests, and Kotlin's `$` also matches before a last newline, so these patterns use none of them.
+ */
+private const val WORD = "A-Za-z0-9_"
+private const val EDGE = "(?:(?<![$WORD])(?=[$WORD])|(?<=[$WORD])(?![$WORD]))"
+
 private val KEYWORD = Regex(
-    "\\b(?:otp|one[- ]?time|passcode|pass ?code|verification|verify|verifying|security code|login code|log[- ]?in|sign[- ]?in|" +
-        "2fa|two[- ]factor|authenticat\\w*|code|pin)\\b",
+    "$EDGE(?:otp|one[- ]?time|passcode|pass ?code|verification|verify|verifying|security code|login code|log[- ]?in|sign[- ]?in|" +
+        "2fa|two[- ]factor|authenticat[$WORD]*|code|pin)$EDGE",
     RegexOption.IGNORE_CASE,
 )
 private val CANDIDATE = Regex(
-    "(?<![\\w.,/:+*₹$€£-])(?:[A-Z]{1,3}-)?(\\d{3}[ -]\\d{3}|\\d{4,8}|(?=[A-Z0-9]*\\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8})" +
-        "(?![\\w*]|[-/:]\\d|[.,]\\d)",
+    "(?<![$WORD.,/:+*₹$€£-])(?:[A-Z]{1,3}-)?([0-9]{3}[ -][0-9]{3}|[0-9]{4,8}|(?=[A-Z0-9]*[0-9])(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8})" +
+        "(?![$WORD*]|[-/:][0-9]|[.,][0-9])",
 )
 
 /** Numbers that sit next to codes in bank and delivery messages: amounts, card or account endings, order references. */
 private val NOT_A_CODE_BEFORE = Regex(
-    "(?:\\b(?:rs|inr|usd|eur|gbp|ending(?: (?:in|with))?|a/c|acct|account(?: no)?|card(?: no)?|order(?: no)?|" +
-        "ref(?:erence)?(?: no)?|call|dial|since)\\b[ .:#]*|[₹$€£#]\\s*)$",
+    "(?:$EDGE(?:rs|inr|usd|eur|gbp|ending(?: (?:in|with))?|(?:a/c|acct|account|card|order|ref(?:erence)?)" +
+        "(?: (?:no|number))?|call|dial|since)$EDGE[ .:#]*|[₹$€£#]\\s*)\\z",
     RegexOption.IGNORE_CASE,
 )
 
 /** The last line of a text made for autofill: "@example.com #123456" (the WebOTP format). */
-private val AUTOFILL = Regex("(?:^|\\n)@([a-z0-9.-]+\\.[a-z]{2,})\\s+#([A-Za-z0-9]{4,10})\\b", RegexOption.IGNORE_CASE)
+private val AUTOFILL = Regex("(?:^|\\n)@([a-z0-9.-]+\\.[a-z]{2,})\\s+#([A-Za-z0-9]{4,10})$EDGE", RegexOption.IGNORE_CASE)
 
 /** Phrases that name a sign-in code. An advert has to use one of them before its number counts. */
 private val STRONG = Regex(
-    "\\b(?:otp|passcode|one[- ]time (?:pass|code|pin)\\w*|(?:verification|security|log[- ]?in|sign[- ]?in|confirmation|" +
+    "$EDGE(?:otp|passcode|one[- ]time (?:pass|code|pin)[$WORD]*|(?:verification|security|log[- ]?in|sign[- ]?in|confirmation|" +
         "authentication|access|authorization|single[- ]use|2fa|two[- ]factor) (?:pass)?code|code is|" +
-        "your (?:[\\w.-]+ ){0,3}code|enter (?:this|the|following) code)\\b",
+        "your (?:[$WORD.-]+ ){0,3}code|enter (?:this|the|following) code)$EDGE",
     RegexOption.IGNORE_CASE,
 )
 private val PROMO = Regex(
-    "% off|\\b(?:coupon|promo|discount|voucher|cashback|referral|redeem|sale ends|free delivery|checkout)\\b",
+    "% off|$EDGE(?:coupon|promo|discount|voucher|cashback|referral|redeem|sale ends|free delivery|checkout)$EDGE",
     RegexOption.IGNORE_CASE,
 )
 
 /** Focus's own unlock codes must never come back to the person who is locked out. */
-private val OWN_CODE = Regex("^\\s*Focus: someone wants\\b")
-private val EMAIL_SENDER = Regex("^\\s*\"?([^\"<]*?)\"?\\s*<?[^\\s<@]+@([^\\s>]+)>?\\s*$")
-private val NUMBER = Regex("^\\+?[\\d\\s()-]+$")
-private val YEAR = Regex("^(?:19|20)\\d\\d$")
-private val SHARED = Regex("^[A-Za-z0-9]{3,12}$")
+private val OWN_CODE = Regex("^\\s*Focus: someone wants$EDGE")
+private val EMAIL_SENDER = Regex("^\\s*\"?([^\"<]*?)\"?\\s*<?[^\\s<@]+@([^\\s>]+)>?\\s*\\z")
+private val NUMBER = Regex("^\\+?[0-9\\s()-]+\\z")
+private val YEAR = Regex("^(?:19|20)[0-9][0-9]\\z")
+private val SHARED = Regex("^[A-Za-z0-9]{3,12}\\z")
 
 private fun distance(keyword: IntRange, candidate: IntRange): Int =
     if (candidate.first > keyword.last) candidate.first - keyword.last - 1 else maxOf(0, keyword.first - candidate.last - 1)
@@ -85,7 +92,7 @@ fun detectCode(text: String): String? {
 fun codeSenderName(sender: String): String {
     EMAIL_SENDER.find(sender)?.let { return it.groupValues[1].ifEmpty { it.groupValues[2] } }
     // Indian SMS headers carry the operator and message type around the name: "VM-HDFCBK-S".
-    return sender.trim().replace(Regex("^[A-Z]{2}-"), "").replace(Regex("-[A-Z]$"), "")
+    return sender.trim().replace(Regex("^[A-Z]{2}-"), "").replace(Regex("-[A-Z]\\z"), "")
 }
 
 private fun serviceName(sender: String, text: String) =

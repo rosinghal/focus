@@ -21,6 +21,10 @@ class CodesTest {
             "INR 15,000.00 to be debited from A/c XX8812. OTP: 551203" to "551203",
             "Copyright 2026 Acme. Your sign-in code is 77120456" to "77120456",
             "Your code is 2026" to "2026",
+            "Your OTP for A/c No. XX8812 is 551203" to "551203",
+            "OTP for account number 88123456 is 902211" to "902211",
+            "Sign in to your Acme account\n482913 is your code" to "482913",
+            "OTPは123456です" to "123456",
             "Enter this to log in.\n\n@github.com #839201" to "839201",
         ).forEach { (text, code) -> assertEquals(code, detectCode(text), text) }
     }

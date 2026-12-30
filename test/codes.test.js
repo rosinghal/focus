@@ -29,6 +29,10 @@ test('detectCode finds codes in common messages', () => {
     'INR 15,000.00 to be debited from A/c XX8812. OTP: 551203': '551203',
     'Copyright 2026 Acme. Your sign-in code is 77120456': '77120456',
     'Your code is 2026': '2026',
+    'Your OTP for A/c No. XX8812 is 551203': '551203',
+    'OTP for account number 88123456 is 902211': '902211',
+    'Sign in to your Acme account\n482913 is your code': '482913',
+    'OTPは123456です': '123456',
     'Enter this to log in.\n\n@github.com #839201': '839201',
   };
   for (const [text, code] of Object.entries(cases)) assert.equal(detectCode(text), code, text);
