@@ -1000,7 +1000,8 @@ const watchMeeting = async (processes) => {
     if (kind) hideNudge();
     else if (!locked) meetingEnded = true;
     meetingState = { kind, awaySince: 0, presenting: false, fullScreenDismissed: false };
-    updateTray(new Date());
+    // Hides or shows the digits of an open code card, and updates the tray.
+    codesApp.refresh();
   }
   const now = Date.now();
   const away = meeting.isAway(kind, scan);

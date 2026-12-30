@@ -228,6 +228,7 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
       hub.start();
     },
     wake: hub.wake,
+    refresh,
     menu,
     title: () => (shown && !inMeeting() ? codes.formatCode(shown.code) : null),
     placeCard,
