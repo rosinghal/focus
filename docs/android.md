@@ -59,11 +59,6 @@ one opened last.
 Choose Focus as your home app from **Setup**. It looks like the sleep screen: your chosen apps as plain text, with
 Phone, Messages and Camera below. **Swipe left** for every app in expandable category groups with search, and the **cog** at the top right opens Focus settings, **swipe right** for Google, **swipe down** for notifications. In sleep hours it shows the lock. The sleep screen waits for the phone's own unlock first, so it never draws over the phone's lock screen.
 
-### Sign-in codes (optional)
-Codes from your other phones, Mac and email arrive as a notification with **Copy code**, and the newest one sits on the
-home and sleep screens for 10 minutes. This phone can share the codes texted to it. Set it up under **Setup › Codes**;
-details are in [Sign-in codes](codes.md).
-
 ### Pomodoro, report and updates
 A Pomodoro tab (25/5, optional ClickUp tasks, an optional mode running alongside, a once-a-morning prompt), a nightly
 score and today's report, a reminder before sleep hours, and updates from GitHub releases.
@@ -86,8 +81,8 @@ cd android
 
 ## Privacy
 
-Everything stays on the phone, except sign-in codes if you connect a relay ([what is sent](codes.md#privacy)). With Website blocking on, Focus reads only the browser's address bar while a browser is
-in front, and keeps time per site (not per page) for 24 hours. The network is used for the update check, ClickUp (if you add a token), your relay (if you connect one) and the
+Everything stays on the phone. With Website blocking on, Focus reads only the browser's address bar while a browser is
+in front, and keeps time per site (not per page) for 24 hours. The network is used for the update check, ClickUp (if you add a token) and the
 local VPN's DNS forwarding.
 
 ## Limits

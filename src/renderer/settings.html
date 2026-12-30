@@ -14,7 +14,6 @@
       <nav class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="schedule">Schedule</button>
         <button type="button" role="tab" data-tab="modes">Modes</button>
-        <button type="button" role="tab" data-tab="codes">Codes</button>
         <button type="button" role="tab" data-tab="passcode">Passcode</button>
       </nav>
 
@@ -95,27 +94,6 @@
         <ul id="messages"></ul>
       </form>
 
-      <section class="panel" role="tabpanel" data-panel="codes">
-        <h2>Where codes come from</h2>
-        <ul id="code-sources" class="code-rows"></ul>
-        <h2>When a code arrives</h2>
-        <label class="check"><input type="checkbox" id="codes-showCard" />
-          <span>Show it in the corner of the screen<small>Never takes over what you're typing</small></span>
-        </label>
-        <label class="check"><input type="checkbox" id="codes-autoCopy" />
-          <span>Copy it automatically<small>Replaces whatever you copied last</small></span>
-        </label>
-        <div class="codes-foot">
-          <p class="muted" id="codes-relay"></p>
-          <button type="button" id="codes-test">Send a test code</button>
-        </div>
-        <div class="codes-foot plain hidden" id="codes-relay-actions">
-          <button type="button" id="codes-passphrase">Copy recovery passphrase</button>
-          <button type="button" id="codes-disconnect">Disconnect</button>
-        </div>
-        <p class="muted hint" id="codes-message" role="status"></p>
-      </section>
-
       <section class="panel" role="tabpanel" data-panel="passcode">
         <h2>WhatsApp</h2>
         <p class="muted hint" id="wa-hint"></p>
@@ -144,16 +122,7 @@
         </div>
       </form>
     </dialog>
-    <dialog id="codes-dialog" class="confirm-dialog">
-      <h2 id="codes-dialog-title"></h2>
-      <p class="muted hint" id="codes-dialog-text"></p>
-      <div class="actions">
-        <button type="button" id="codes-dialog-cancel">Cancel</button>
-        <button type="button" class="primary" id="codes-dialog-ok"></button>
-      </div>
-    </dialog>
     <script src="escape.js"></script>
-    <script src="codes-tab.js"></script>
     <script src="settings.js"></script>
   </body>
 </html>

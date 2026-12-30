@@ -93,8 +93,6 @@ const fillForm = (settings) => {
 const showTab = (name) => {
   document.querySelectorAll('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', tab.dataset.tab === name));
   document.querySelectorAll('[data-panel]').forEach((panel) => panel.classList.toggle('hidden', panel.dataset.panel !== name));
-  // The Codes tab applies each change at once.
-  $('save-row').classList.toggle('hidden', name === 'codes');
 };
 
 const firstInvalidPanel = () => $('form').querySelector(':invalid')?.closest('[data-panel]')?.dataset.panel;
@@ -176,7 +174,6 @@ const init = async () => {
   $('version').textContent = `Focus ${settings.version}`;
   showTab(settings.hasPasscode ? 'schedule' : 'passcode');
   renderWhatsApp(settings.whatsapp);
-  await initCodes();
   window.focusLock.onWhatsAppUpdate(renderWhatsApp);
   if (!settings.editable) {
     $('locked').classList.remove('hidden');

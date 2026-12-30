@@ -138,7 +138,6 @@ class MainActivity : ComponentActivity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         installed = launchableApps(this)
         TabRequest.tab = intent.getIntExtra(EXTRA_TAB, -1)
-        CodesRequest.open = intent.getBooleanExtra(EXTRA_CODES, false)
         setContent {
             val labels = remember(installed) { installed.associate { it.packageName to appLabel(this, it.packageName) } }
             ScreenRoot {
@@ -176,7 +175,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         TabRequest.tab = intent.getIntExtra(EXTRA_TAB, -1)
-        CodesRequest.open = intent.getBooleanExtra(EXTRA_CODES, false)
     }
 
     override fun onResume() {
@@ -517,7 +515,6 @@ fun SettingsScreen(
                     isHome = remember(resumes) { launcherPackage(context) == context.packageName },
                     onChoose = { context.startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) },
                 )
-                CodesSection(resumes)
                 UpdateSection()
                 Section("Troubleshooting") {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -545,8 +542,6 @@ fun SettingsScreen(
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
     }
-
-    if (CodesRequest.open) CodesPage({ CodesRequest.open = false }, onSetup = { CodesRequest.open = false; tab = 2 })
 
     if (creatingCategory) {
         var name by remember { mutableStateOf("") }

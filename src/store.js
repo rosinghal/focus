@@ -1,7 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { withDefaults } = require('./config');
-const { NO_CODES } = require('./code-hub');
 
 const readJson = (file) => {
   try {
@@ -21,7 +20,6 @@ const createStore = (dir) => {
   const stateFile = path.join(dir, 'state.json');
   const historyFile = path.join(dir, 'history.json');
   const pomodorosFile = path.join(dir, 'pomodoros.json');
-  const codesFile = path.join(dir, 'codes.json');
   return {
     loadConfig: () => withDefaults(readJson(configFile)),
     saveConfig: (config) => writeJson(configFile, config),
@@ -44,9 +42,6 @@ const createStore = (dir) => {
     saveHistory: (events) => writeJson(historyFile, { events }),
     loadPomodoros: () => readJson(pomodorosFile).entries ?? [],
     savePomodoros: (entries) => writeJson(pomodorosFile, { entries }),
-    // Holds keys and mailbox passwords, never codes.
-    loadCodes: () => ({ ...NO_CODES, ...readJson(codesFile) }),
-    saveCodes: (settings) => writeJson(codesFile, settings),
   };
 };
 

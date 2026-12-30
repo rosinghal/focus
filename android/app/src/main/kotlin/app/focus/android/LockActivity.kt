@@ -210,7 +210,6 @@ class LockActivity : ComponentActivity() {
                 }
 
                 if (home) {
-                    CodeChip()
                     val total = (toMinutes(config.schedule.end) - toMinutes(config.schedule.start) + MINUTES_PER_DAY) % MINUTES_PER_DAY
                     val passed = (1f - untilEnd.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
                     Spacer(Modifier.height(14.dp))
