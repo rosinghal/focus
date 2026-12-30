@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { randomInt } = require('node:crypto');
 const { BrowserWindow, app, clipboard, globalShortcut, ipcMain, shell } = require('electron');
+const QRCode = require('qrcode');
 const codes = require('./codes');
 const placement = require('./placement');
 const { createHub } = require('./code-hub');
@@ -15,6 +16,7 @@ const RELAY_GUIDE = 'https://github.com/rosinghal/focus/blob/main/docs/codes.md#
 const FULL_DISK_ACCESS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
 const SETUP_SIZES = {
   connect: { width: 480, height: 540 },
+  android: { width: 480, height: 540 },
   iphone: { width: 480, height: 680 },
   mac: { width: 480, height: 480 },
   mail: { width: 480, height: 540 },
@@ -144,7 +146,7 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
   };
 
   const pair = async ({ kind, name } = {}) => {
-    if (!['iphone', 'mac'].includes(kind)) return { ok: false };
+    if (!['android', 'iphone', 'mac'].includes(kind)) return { ok: false };
     const result = await hub.pair(kind, name);
     if (!result.ok) return result;
     if (!isOpen(setupWindow)) {
@@ -152,7 +154,9 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
       return { ok: false };
     }
     pairingId = result.id;
-    return result;
+    return kind === 'android'
+      ? { ...result, qr: await QRCode.toDataURL(result.text, { margin: 2, width: 480, errorCorrectionLevel: 'L' }) }
+      : result;
   };
 
   const setupActions = {

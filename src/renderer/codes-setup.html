@@ -10,7 +10,7 @@
     <main class="codes-setup">
       <form data-step="connect" autocomplete="off">
         <h1>Get your codes everywhere</h1>
-        <p class="muted">Sign-in codes from your phones, this Mac and your email show up here.
+        <p class="muted">Sign-in codes from your phones, this Mac and your email show up here and on your Android phone.
           They pass through your own small server, called a relay, and are deleted after 10 minutes.
           <button type="button" class="link" id="guide">How to set one up</button></p>
         <label>Relay address <input name="url" type="text" spellcheck="false" placeholder="https://codes.example.com" required /></label>
@@ -50,7 +50,9 @@
         <h1 id="done-title"></h1>
         <p class="muted" id="done-text"></p>
         <div class="setup-foot">
-          <button type="button" id="done-iphone" class="primary">Add an iPhone</button>
+          <button type="button" id="done-iphone">Add an iPhone</button>
+          <span></span>
+          <button type="button" id="done-android" class="primary">Add your Android phone</button>
         </div>
       </section>
 
@@ -65,6 +67,20 @@
           <button type="submit" class="primary">Continue</button>
         </div>
       </form>
+
+      <section data-step="android" class="hidden center">
+        <h1>Scan this on the phone</h1>
+        <p class="muted">In Focus on the phone, open <b>Setup › Codes</b> and tap <b>Scan</b>. It asks for the SMS
+          permission, and that's it.</p>
+        <img id="qr" class="qr" alt="QR code for the phone" />
+        <p class="muted small">Anyone who scans this can read your codes. It stops working in 5 minutes.</p>
+        <p class="pairing" role="status"></p>
+        <div class="setup-foot">
+          <button type="button" data-copy="text">Copy as text instead</button>
+          <span></span>
+          <button type="button" class="primary" data-close>Done</button>
+        </div>
+      </section>
 
       <section data-step="iphone" class="hidden">
         <h1>Add an iPhone</h1>
@@ -83,7 +99,8 @@
           <li><span>Turn off Screen Unknown Senders
             <small>Settings › Apps › Messages. Otherwise bank texts don't start the shortcut.</small></span></li>
         </ol>
-        <p class="muted small">Your relay sees these texts for a moment before locking them.</p>
+        <p class="muted small">Your relay sees these texts for a moment before locking them. Android codes are locked on the
+          phone itself.</p>
         <div class="setup-foot">
           <p class="pairing" role="status"></p>
           <span></span>

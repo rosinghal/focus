@@ -96,6 +96,7 @@ const relayRows = (devices) => {
   const setup = (step) => () => act('setup', step);
   return [
     ...devices.filter(({ self }) => !self).map(deviceRow),
+    codeRow('Add an Android phone', 'Yours, or someone you share codes with', rowButton('Add…', setup('android'), 'Add an Android phone')),
     codeRow('Add an iPhone', 'Set up once with the Shortcuts app', rowButton('Add…', setup('iphone'), 'Add an iPhone')),
     codeRow('Invite another Mac', 'For your other Mac, or another person', rowButton('Invite…', setup('mac'), 'Invite another Mac')),
   ];

@@ -100,7 +100,7 @@ after a minute with nothing running, the minutes without one (`○ 12m`).
 
 <img src="screenshots/codes-card.png" alt="A sign-in code" width="320" align="right" />
 
-Codes from your iPhone, this Mac's Messages and your email show in the top-right corner with a **Copy** button (or ⌥⌘C),
+Codes from your phones, this Mac's Messages and your email show in the top-right corner with a **Copy** button (or ⌥⌘C),
 and stay in the menu bar for 10 minutes. Set it up in Settings › Codes. How it works, sharing with other people and
 privacy are in [Sign-in codes](codes.md).
 

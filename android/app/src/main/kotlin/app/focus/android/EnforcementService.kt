@@ -110,11 +110,13 @@ class EnforcementService : Service() {
             .apply {
                 createNotificationChannel(NotificationChannel(CHANNEL, "Focus", NotificationManager.IMPORTANCE_LOW))
                 createNotificationChannel(NotificationChannel(WIND_DOWN_CHANNEL, "Sleep hours reminder", NotificationManager.IMPORTANCE_DEFAULT))
+                createNotificationChannel(NotificationChannel(CODES_CHANNEL, "Sign-in codes", NotificationManager.IMPORTANCE_HIGH))
                 createNotificationChannel(NotificationChannel(POMODORO_CHANNEL, "Pomodoro", NotificationManager.IMPORTANCE_HIGH))
             }
         startForeground(NOTIFICATION_ID, notification(Banner(Banner.Kind.IDLE, 0L)))
         lastWebApp = loadLastWebApp(this)
         logEvent(this, "service created")
+        CodesHub.start(this)
         handler.post(tick)
     }
 
@@ -127,6 +129,7 @@ class EnforcementService : Service() {
     override fun onDestroy() {
         logEvent(this, "service destroyed")
         handler.removeCallbacks(tick)
+        CodesHub.stop(this)
         anchor?.let { getSystemService(WindowManager::class.java).removeView(it) }
         super.onDestroy()
     }
