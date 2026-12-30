@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+    <title>Focus</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="codes-setup">
+      <form data-step="connect" autocomplete="off">
+        <h1>Get your codes everywhere</h1>
+        <p class="muted">Sign-in codes from your phones, this Mac and your email show up here.
+          They pass through your own small server, called a relay, and are deleted after 10 minutes.
+          <button type="button" class="link" id="guide">How to set one up</button></p>
+        <label>Relay address <input name="url" type="text" spellcheck="false" placeholder="https://codes.example.com" required /></label>
+        <label>Relay setup key <input name="setupKey" type="password" required />
+          <small>Used once, then forgotten.</small>
+        </label>
+        <div id="already" class="hidden">
+          <label>Recovery passphrase <input name="passphrase" type="text" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" /></label>
+          <label class="check"><input name="replace" type="checkbox" />
+            <span>I lost it, start over<small>Everyone connected to this relay has to be added again.</small></span>
+          </label>
+        </div>
+        <p class="error" role="alert"></p>
+        <div class="setup-foot">
+          <button type="button" class="link" data-go="join">I have an invite</button>
+          <span></span>
+          <button type="button" data-close>Not now</button>
+          <button type="submit" class="primary">Connect</button>
+        </div>
+      </form>
+
+      <form data-step="join" class="hidden" autocomplete="off">
+        <h1>Join with an invite</h1>
+        <p class="muted">Paste the invite someone sent you. You'll both see every code that arrives for either of you, so
+          only join people you trust.</p>
+        <label>Invite <textarea name="invite" rows="5" spellcheck="false" required></textarea></label>
+        <p class="error" role="alert"></p>
+        <div class="setup-foot">
+          <button type="button" class="link" data-go="connect">Set up a relay instead</button>
+          <span></span>
+          <button type="button" data-close>Not now</button>
+          <button type="submit" class="primary">Join</button>
+        </div>
+      </form>
+
+      <section data-step="done" class="hidden center">
+        <h1 id="done-title"></h1>
+        <p class="muted" id="done-text"></p>
+        <div class="setup-foot">
+          <button type="button" id="done-iphone" class="primary">Add an iPhone</button>
+        </div>
+      </section>
+
+      <form data-step="who" class="hidden" autocomplete="off">
+        <h1 id="who-title"></h1>
+        <label>Whose is it? <input name="name" type="text" maxlength="40" spellcheck="false" placeholder="Leave empty if it's yours" /></label>
+        <p class="muted" id="who-text"></p>
+        <p class="error" role="alert"></p>
+        <div class="setup-foot">
+          <span></span>
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary">Continue</button>
+        </div>
+      </form>
+
+      <section data-step="iphone" class="hidden">
+        <h1>Add an iPhone</h1>
+        <p class="muted">Apple doesn't let apps read texts, so the iPhone's own Shortcuts app sends them. About 3 minutes, once.</p>
+        <ol class="steps">
+          <li><span>In Shortcuts, open Automation, tap + and pick Message
+            <small>Message contains “OTP”. Choose Run Immediately.</small></span></li>
+          <li><span>Add “Get Contents of URL” and paste these two
+            <small>Method POST, with the key as the Authorization header. In the JSON body, set message to the text's
+              Content and sender to its Sender.</small>
+            <span class="step-buttons">
+              <button type="button" data-copy="address">Copy address</button>
+              <button type="button" data-copy="key">Copy key</button>
+            </span></span></li>
+          <li><span>Do it again for the word “code”<small>Catches texts that never say OTP.</small></span></li>
+          <li><span>Turn off Screen Unknown Senders
+            <small>Settings › Apps › Messages. Otherwise bank texts don't start the shortcut.</small></span></li>
+        </ol>
+        <p class="muted small">Your relay sees these texts for a moment before locking them.</p>
+        <div class="setup-foot">
+          <p class="pairing" role="status"></p>
+          <span></span>
+          <button type="button" class="primary" data-close>Done</button>
+        </div>
+      </section>
+
+      <section data-step="mac" class="hidden">
+        <h1>Send them this invite</h1>
+        <p class="muted">On the other Mac: Focus › Settings › Codes › Connect, then <b>I have an invite</b>. It works once,
+          within an hour. Send it privately: until it's used, anyone who has it can read your codes.</p>
+        <button type="button" class="primary" data-copy="text">Copy invite</button>
+        <p class="pairing" role="status"></p>
+        <div class="setup-foot"><span></span><button type="button" data-close>Done</button></div>
+      </section>
+
+      <form data-step="mail" class="hidden" autocomplete="off">
+        <h1>Add an email account</h1>
+        <p class="muted">Focus reads new mail on this Mac only to find codes, and never marks it read. Gmail needs an
+          <b>app password</b>: myaccount.google.com/apppasswords.</p>
+        <label>Email address <input name="address" type="email" spellcheck="false" placeholder="you@example.com" required /></label>
+        <label>Password <input name="password" type="password" required />
+          <small>Kept in Focus's own files on this Mac.</small>
+        </label>
+        <label>Mail server (optional) <input name="host" type="text" spellcheck="false" placeholder="Found from your address" /></label>
+        <p class="error" role="alert"></p>
+        <div class="setup-foot">
+          <span></span>
+          <button type="button" data-close>Cancel</button>
+          <button type="submit" class="primary">Add</button>
+        </div>
+      </form>
+    </main>
+    <script src="escape.js"></script>
+    <script src="codes-setup.js"></script>
+  </body>
+</html>
