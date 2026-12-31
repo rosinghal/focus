@@ -157,9 +157,11 @@ const createLauncher = ({ home, env = process.env, releasesUrl = RELEASES_URL, l
     }
     if (stopping) return;
     await stopChild();
-    save({ failed: digest });
-    if (previous) start(previous);
-    log(`Relay ${version} did not start properly${previous ? `, back on ${previous}` : ''}`);
+    if (previous) {
+      save({ failed: digest });
+      start(previous);
+    }
+    log(`Relay ${version} did not start properly, ${previous ? `back on ${previous}` : 'trying again shortly'}`);
   };
 
   const update = async () => {

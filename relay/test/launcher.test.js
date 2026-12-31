@@ -31,7 +31,7 @@ const freePort = async () => {
   return port;
 };
 
-const setUp = async (t) => {
+const setUp = async (t, timings = {}) => {
   const builds = {};
   const downloads = [];
   const github = http.createServer((req, res) => {
@@ -53,6 +53,7 @@ const setUp = async (t) => {
       log: () => {},
       healthMs: 5000,
       restartMs: 50,
+      ...timings,
     });
     t.after(() => launcher.stop());
     return launcher;
@@ -146,4 +147,19 @@ test('a broken update goes back to the previous relay and is not tried again', a
   builds['1.1.1'] = answering('fixed');
   await launcher.update();
   assert.equal((await health()).name, 'fixed');
+});
+
+test('a first install that cannot start is tried again', async (t) => {
+  const { builds, home, make, health } = await setUp(t, { healthMs: 2000 });
+  const blocker = path.join(home, 'blocked');
+  fs.writeFileSync(blocker, '');
+  const index = Buffer.from(JSON.parse(answering('one')).files['index.js'], 'base64');
+  builds['1.0.0'] = buildOf(`if (require('node:fs').existsSync(${JSON.stringify(blocker)})) process.exit(1);\n${index}`);
+  const launcher = make();
+  await launcher.run();
+  assert.equal(launcher.version(), undefined);
+
+  fs.rmSync(blocker);
+  await launcher.update();
+  assert.equal((await health()).name, 'one');
 });

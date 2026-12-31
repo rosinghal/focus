@@ -3,9 +3,9 @@
 The server that passes encrypted sign-in codes between devices. Setup is in [docs/codes.md](../docs/codes.md#set-up-a-relay).
 
 `index.js`, `lib/`, `public/`, `test/server.test.js` and `test/seal.test.js` come from the `server/` folder of
-`otp-share` (commit `626973f`), added with its author's permission. The code is unchanged; only the tests' path to
-libsodium differs. Its extractor test reads a file from the `otp-share` Android app, so `test/otp-extract.test.js` here
-replaces it.
+`otp-share` (commit `626973f`), added with its author's permission. They have since been changed here, so
+don't copy a newer version over them: the git history shows what differs. The original extractor test reads a file from the
+`otp-share` Android app, so `test/otp-extract.test.js` here replaces it.
 
 The rest belongs to Focus:
 
