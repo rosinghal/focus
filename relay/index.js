@@ -74,7 +74,9 @@ function createApp(config) {
   // upstream is never the thing that severs a long-poll mid-flight.
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 70_000;
-  server.requestTimeout = 0;
+  // Covers only receiving a request, so a long-poll isn't cut off, but one sent
+  // a byte at a time can't hold a connection forever.
+  server.requestTimeout = 75_000;
 
   const sweeper = setInterval(() => {
     const removed = store.sweep();

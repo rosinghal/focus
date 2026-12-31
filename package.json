@@ -1,6 +1,6 @@
 {
   "name": "focus",
-  "version": "1.88.0",
+  "version": "1.89.1",
   "description": "A macOS menu-bar app that locks every screen during sleep hours, Screen Time style.",
   "main": "src/main.js",
   "scripts": {
@@ -24,7 +24,7 @@
   ],
   "type": "commonjs",
   "devDependencies": {
-    "electron": "^44.7.0",
+    "electron": "^44.13.4",
     "electron-builder": "^26.15.3"
   },
   "productName": "Focus",

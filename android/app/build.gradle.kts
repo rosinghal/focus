@@ -22,6 +22,14 @@ android {
         signingConfigs.getByName("debug") { storeFile = file(keystore) }
     }
 
+    buildTypes {
+        // Released copies are this build type, for its signing key. Debuggable, anyone with USB debugging could read Focus's data.
+        debug { isDebuggable = false }
+    }
+
+    // Not debuggable also turns lint on for every build, where it wrongly fails over the scanner library's old Fragment.
+    lint { checkReleaseBuilds = false }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

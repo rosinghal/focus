@@ -70,9 +70,13 @@ class JsonFile {
   }
 }
 
+// The audit log is kept in two files of at most this size, so it can't fill the disk.
+const AUDIT_MAX_BYTES = 5 * 1024 * 1024;
+
 class Store {
-  constructor(dataDir) {
+  constructor(dataDir, { auditMaxBytes = AUDIT_MAX_BYTES } = {}) {
     this.dataDir = dataDir;
+    this.auditMaxBytes = auditMaxBytes;
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     // Tighten an existing directory too -- device secrets live here.
     try {
@@ -91,6 +95,8 @@ class Store {
     this.meta = new JsonFile(path.join(dataDir, 'meta.json'), { next_seq: 1 });
 
     this.auditPath = path.join(dataDir, 'audit.jsonl');
+    this.oldAuditPath = path.join(dataDir, 'audit.old.jsonl');
+    this.auditBytes = fs.statSync(this.auditPath, { throwIfNoEntry: false })?.size ?? 0;
 
     // Replay defence for ingest: nonces seen recently. Memory-only by design --
     // a restart widens the replay window to the clock-skew bound at worst.
@@ -332,22 +338,29 @@ class Store {
    * ciphertext -- the log is for accountability, not a second copy of secrets.
    */
   audit(entry) {
-    const line = JSON.stringify({ ts: new Date().toISOString(), ...entry });
+    const line = `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`;
     try {
-      fs.appendFileSync(this.auditPath, `${line}\n`, { mode: 0o600 });
+      if (this.auditBytes > 0 && this.auditBytes + Buffer.byteLength(line) > this.auditMaxBytes) {
+        fs.renameSync(this.auditPath, this.oldAuditPath);
+        this.auditBytes = 0;
+      }
+      fs.appendFileSync(this.auditPath, line, { mode: 0o600 });
+      this.auditBytes += Buffer.byteLength(line);
     } catch (err) {
       console.error('[audit] write failed:', err.message);
     }
   }
 
   readAudit(limit = 200) {
-    let raw;
-    try {
-      raw = fs.readFileSync(this.auditPath, 'utf8');
-    } catch (err) {
-      if (err.code === 'ENOENT') return [];
-      throw err;
-    }
+    const read = (file) => {
+      try {
+        return fs.readFileSync(file, 'utf8');
+      } catch (err) {
+        if (err.code === 'ENOENT') return '';
+        throw err;
+      }
+    };
+    const raw = read(this.oldAuditPath) + read(this.auditPath);
     return raw
       .split('\n')
       .filter(Boolean)
