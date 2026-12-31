@@ -163,7 +163,9 @@ const createHub = ({
     devices = [];
     update({ relay: connected, invites: [], leaving: [...settings.leaving, ...left] });
     startRelay();
-    await finishLeaving();
+    // A new relay is ready to use even while the old one doesn't answer.
+    const finished = finishLeaving();
+    if (leave) await finished;
   };
 
   const revokeLeft = async ({ url, token, invites, self }) => {

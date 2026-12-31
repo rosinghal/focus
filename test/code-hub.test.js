@@ -186,6 +186,13 @@ test('disconnecting while the relay is unreachable takes this Mac and its invite
   assert.deepEqual(log.saved.leaving, []);
 });
 
+test('connecting to a new relay does not wait for an old one that hangs', { timeout: 2000 }, async () => {
+  const old = { url: 'https://old.example.com', token: 'old', invites: [], self: 'focus-mac-0', until: Infinity };
+  const { hub, log } = setUp({ relay: null, leaving: [old] }, { relay: { removeDevice: () => new Promise(() => {}) } });
+  assert.deepEqual(await hub.join('invite'), { ok: true });
+  assert.deepEqual(log.saved.leaving, [old]);
+});
+
 test('an invite whose removal was cut off is tried again', async () => {
   const { hub, log } = setUp({ relay: RELAY });
   const { id } = await hub.pair('android');

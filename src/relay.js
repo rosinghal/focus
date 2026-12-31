@@ -241,7 +241,8 @@ const join = async (text) => {
     passphrase: data.passphrase,
     ...(await enrolMac(invited, data.name)),
   };
-  await removeDevice(relay, data.device_id);
+  // The invite's token goes last, so a join that is cut off can be tried again.
+  await removeDevice(relay, data.device_id, { itself: true });
   return relay;
 };
 
