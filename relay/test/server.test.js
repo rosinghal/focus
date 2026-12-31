@@ -480,6 +480,22 @@ test('wait: an explicit cursor replays everything after it', async (t) => {
   assert.equal(body.after_seq, body.otp.seq, 'cursor advances past the record just returned');
 });
 
+test('wait: a token revoked while waiting gets nothing', async (t) => {
+  const app = await startApp();
+  t.after(() => stopApp(app));
+
+  const device = await makeDevice(app);
+  const reader = await makeToken(app, ['read']);
+  const waiting = fetch(`${app.base}/api/v1/otps/wait?timeout=5`, { headers: { Authorization: `Bearer ${reader.token}` } });
+  while (!app.store.waiters.size) await new Promise((resolve) => setTimeout(resolve, 5));
+
+  await fetch(`${app.base}/api/v1/tokens/${reader.id}`, { method: 'DELETE', headers: admin(app) });
+  await signedIngest(app, { deviceId: device.id, secret: device.secret, ciphertext: CIPHERTEXT });
+  const res = await waiting;
+  assert.equal(res.status, 401);
+  assert.equal((await res.json()).otp, undefined);
+});
+
 test('ordering: codes arriving in the same second stay unambiguous', async (t) => {
   // created_at has one-second resolution, so ordering by it is undefined for a
   // burst. The sequence number is what makes "latest" mean the newest code.
@@ -562,9 +578,18 @@ test('keybundle: readable only with a token, writable only by admin', async (t) 
   const incomplete = await fetch(`${app.base}/api/v1/keybundle`, {
     method: 'PUT',
     headers: { ...admin(app), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ public_key: 'x', wrapped_private_key: { salt: 'a' } }),
+    body: JSON.stringify({ public_key: bundle.public_key, wrapped_private_key: { salt: 'a' } }),
   });
   assert.equal(incomplete.status, 400);
+  assert.equal((await incomplete.json()).error, 'incomplete_wrapped_private_key');
+
+  const badKey = await fetch(`${app.base}/api/v1/keybundle`, {
+    method: 'PUT',
+    headers: { ...admin(app), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...bundle, public_key: 'x' }),
+  });
+  assert.equal(badKey.status, 400);
+  assert.equal((await badKey.json()).error, 'malformed_public_key');
 });
 
 // ----------------------------------------------------------------------- audit
@@ -619,6 +644,35 @@ test('rate limit: ingest is capped per device', async (t) => {
   assert.deepEqual(statuses.slice(3), [429, 429], 'a stolen device secret cannot flood the relay');
 });
 
+test('rate limit: unsigned requests do not use up a device\'s limit', async (t) => {
+  const app = await startApp({ rateLimits: { ingestPerHour: 2, readPerHour: 1000, anonPerMinute: 1000 } });
+  t.after(() => stopApp(app));
+  const device = await makeDevice(app);
+
+  for (let i = 0; i < 5; i += 1) {
+    const res = await fetch(`${app.base}/api/v1/ingest`, { method: 'POST', headers: { 'X-Device-Id': device.id }, body: '{}' });
+    assert.equal(res.status, 401);
+  }
+  const signed = await signedIngest(app, { deviceId: device.id, secret: device.secret, ciphertext: CIPHERTEXT });
+  assert.equal(signed.status, 201);
+});
+
+test('rate limit: failed logins are capped per address and stop filling the audit log', async (t) => {
+  const app = await startApp({ rateLimits: { ingestPerHour: 1000, readPerHour: 1000, anonPerMinute: 3 } });
+  t.after(() => stopApp(app));
+  const reader = await makeToken(app, ['read']);
+
+  const statuses = [];
+  for (let i = 0; i < 5; i += 1) {
+    statuses.push((await fetch(`${app.base}/api/v1/otps`, { headers: { Authorization: 'Bearer otps_bogus' } })).status);
+  }
+  assert.deepEqual(statuses, [401, 401, 401, 429, 429]);
+  assert.equal(app.store.readAudit().filter((entry) => entry.event === 'auth_fail').length, 3);
+
+  const valid = await fetch(`${app.base}/api/v1/otps`, { headers: { Authorization: `Bearer ${reader.token}` } });
+  assert.equal(valid.status, 200, 'a real reader at the same address is not locked out');
+});
+
 test('rate limit: reader token brute force is throttled', async (t) => {
   const app = await startApp({ rateLimits: { ingestPerHour: 1000, readPerHour: 2, anonPerMinute: 1000 } });
   t.after(() => stopApp(app));
@@ -643,6 +697,12 @@ test('hardening: static serving refuses path traversal', async (t) => {
     assert.ok(!body.includes('module.exports'), `${attack} must not serve source`);
     assert.ok(!body.includes('root:'), `${attack} must not escape the public root`);
   }
+});
+
+test('hardening: a malformed path is a client error', async (t) => {
+  const app = await startApp();
+  t.after(() => stopApp(app));
+  assert.equal((await fetch(`${app.base}/%`)).status, 400);
 });
 
 test('hardening: security headers are set and responses are uncacheable', async (t) => {
@@ -699,6 +759,7 @@ test('healthz: reports provisioning state without authentication', async (t) => 
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.equal(body.provisioned, false);
+  assert.equal(body.pending_otps, undefined, 'must not reveal when a code arrives');
 });
 
 test('router: unknown API endpoints 404 rather than falling through to static', async (t) => {

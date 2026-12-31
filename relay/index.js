@@ -48,7 +48,6 @@ function createApp(config) {
         sendJson(res, 200, {
           ok: true,
           provisioned: Boolean(store.getKeybundle()),
-          pending_otps: store.listOtps({ limit: 100 }).length,
           uptime_seconds: Math.floor((Date.now() - startedAt) / 1000),
         });
         return;

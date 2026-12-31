@@ -39,6 +39,8 @@ function createRouter({ store, config, limiter }) {
   function requireReader(req, res, scope = 'read') {
     const auth = verifyReaderToken({ store, req, config, requiredScope: scope });
     if (!auth.ok) {
+      // Before the audit, which is never trimmed: guessing must not fill the disk.
+      if (!rateLimit(res, `auth:${ip(req)}`, config.rateLimits.anonPerMinute, 60)) return null;
       store.audit({
         event: 'auth_fail',
         surface: 'reader',
@@ -65,10 +67,10 @@ function createRouter({ store, config, limiter }) {
       return;
     }
 
-    // Rate-limit on the claimed device id before doing HMAC work, and on IP so
-    // an unauthenticated flood can't spin the CPU on signature verification.
+    // By IP before the HMAC work, so an unauthenticated flood can't spin the CPU.
+    // The device's own limit counts only signed requests, further down; otherwise
+    // anyone who knows its id could use it up.
     const claimedDevice = String(req.headers['x-device-id'] || 'unknown').slice(0, 64);
-    if (!rateLimit(res, `ingest:${claimedDevice}`, config.rateLimits.ingestPerHour, 3600)) return;
     if (!rateLimit(res, `anon:${ip(req)}`, config.rateLimits.anonPerMinute, 60)) return;
 
     const auth = verifyDeviceRequest({ store, req, body, config });
@@ -84,6 +86,7 @@ function createRouter({ store, config, limiter }) {
       sendError(res, auth.status, auth.error, auth.detail);
       return;
     }
+    if (!rateLimit(res, `ingest:${auth.device.id}`, config.rateLimits.ingestPerHour, 3600)) return;
 
     let payload;
     try {
@@ -300,6 +303,11 @@ function createRouter({ store, config, limiter }) {
 
     const record = await store.waitForOtp({ afterSeq, timeoutMs: timeout * 1000 });
     if (aborted) return;
+    // The token may have been revoked while this request was waiting.
+    if (token.revoked) {
+      sendError(res, 401, 'invalid_token');
+      return;
+    }
 
     store.audit({
       event: 'read_wait',
@@ -365,6 +373,11 @@ function createRouter({ store, config, limiter }) {
     const { public_key: publicKey, wrapped_private_key: wrapped } = payload;
     if (typeof publicKey !== 'string' || !publicKey) {
       sendError(res, 400, 'missing_public_key');
+      return;
+    }
+    // The relay seals iPhone texts to this key, so a bad one would fail them all.
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(publicKey)) {
+      sendError(res, 400, 'malformed_public_key');
       return;
     }
     if (!wrapped || typeof wrapped !== 'object') {
