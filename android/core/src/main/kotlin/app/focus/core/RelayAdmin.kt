@@ -186,9 +186,10 @@ class RelayAdmin(private val url: String, private val token: String, private val
         val id = device.getString("id")
         try {
             val own = addToken(id)
-            if (wrapped != null) saveKeys(keys.publicKey, wrapped)
             // Starting over: the old devices have the old key, so none of them may stay.
-            if (bundle != null && wrapped != null) oldAccessLeft = !removeAllBut(id, own.getString("id"))
+            val old = if (bundle != null && wrapped != null) allBut(id, own.getString("id")) else emptyList()
+            if (wrapped != null) saveKeys(keys.publicKey, wrapped)
+            oldAccess = revoke(old)
             return RelayConnection(url, id, device.getString("secret"), own.getString("token"), keys.publicKey, keys.privateKey, keys.passphrase)
         } catch (error: Exception) {
             runCatching { removeDevice(id) }
@@ -196,8 +197,8 @@ class RelayAdmin(private val url: String, private val token: String, private val
         }
     }
 
-    /** Set when starting over couldn't take every old device off the relay. */
-    var oldAccessLeft = false
+    /** What starting over couldn't take off the relay, for [revoke] to try again. */
+    var oldAccess = emptyList<String>()
         private set
 
     private fun saveKeys(publicKey: String, wrapped: JSONObject) {
@@ -211,13 +212,13 @@ class RelayAdmin(private val url: String, private val token: String, private val
         }
     }
 
-    private fun removeAllBut(deviceId: String, tokenId: String): Boolean = runCatching {
-        val others = devices().filter { it.id != deviceId }.map { it.id }
-        val removals = tokens().map { it.getString("id") }.filter { it != tokenId }.map { { request("DELETE", "/tokens/$it") } } +
-            others.map { { request("DELETE", "/devices/$it") } }
-        // Every one is tried, even after one fails.
-        removals.map { remove -> runCatching { ignoringMissing { remove() } }.isSuccess }.all { it }
-    }.getOrDefault(false)
+    /** The relay's paths for every token and device but one's own. */
+    private fun allBut(deviceId: String, tokenId: String): List<String> =
+        tokens().map { it.getString("id") }.filter { it != tokenId }.map { "/tokens/$it" } +
+            devices().map { it.id }.filter { it != deviceId }.map { "/devices/$it" }
+
+    /** Tries every one of [paths] and answers with those still there. */
+    fun revoke(paths: List<String>): List<String> = paths.filterNot { path -> runCatching { ignoringMissing { request("DELETE", path) } }.isSuccess }
 
     /** Everything a Mac needs to join. The Mac swaps it for keys of its own, which uses it up. */
     fun inviteMac(relay: RelayConnection): Pair<String, String> {

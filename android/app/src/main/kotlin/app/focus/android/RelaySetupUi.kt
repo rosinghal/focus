@@ -112,7 +112,7 @@ fun ConnectPage(onClose: () -> Unit, onConnected: () -> Unit) = FullScreenModal(
         }
     }
 
-    Field("Relay address", address, { address = it; alreadySetUp = false })
+    Field("Relay address", address, { address = it; alreadySetUp = false; passphrase = "" })
     Field("Setup key", setupKey, { setupKey = it }, "Printed when the relay was installed. Used once, then forgotten.", secret = true)
     if (alreadySetUp) {
         Section("This relay is already set up", "Enter its recovery passphrase to add this phone.") {

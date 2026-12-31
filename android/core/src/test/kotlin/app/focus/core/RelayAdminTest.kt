@@ -165,18 +165,18 @@ class RelayAdminTest {
     }
 
     @Test
-    fun saysWhenStartingOverLeftOldAccess() {
+    fun retriesOldAccessThatStartingOverLeft() {
         val relay = FakeRelay()
         relay.admin().connect("", replace = false)
         relay.failOn = "DELETE /tokens"
         val setup = relay.admin()
-        setup.connect("", replace = true)
-        assertTrue(setup.oldAccessLeft)
+        val phone = setup.connect("", replace = true)
+        assertEquals(1, setup.oldAccess.size)
+        val admin = relay.admin(phone.token)
+        assertEquals(setup.oldAccess, admin.revoke(setup.oldAccess))
         relay.failOn = ""
-        val again = relay.admin()
-        again.connect("", replace = true)
-        assertFalse(again.oldAccessLeft)
-        assertEquals(1, relay.tokens.size)
+        assertTrue(admin.revoke(setup.oldAccess).isEmpty())
+        assertEquals(setOf(phone.token), relay.tokens.keys)
     }
 
     @Test

@@ -155,8 +155,10 @@ object CodesHub {
         private set
     /** The passphrase was just made and its screen hasn't been closed yet. */
     var passphraseIsNew by mutableStateOf(false)
-    /** Starting over couldn't remove every old device. */
-    var oldAccessLeft by mutableStateOf(false)
+    /** The setup screen should ask for the SMS permission. Kept here because the screen may be recreated while connecting. */
+    var askForTexts by mutableStateOf(false)
+    /** What starting over couldn't take off the relay yet; tried again until it's gone. */
+    var oldAccess by mutableStateOf(emptyList<String>())
         private set
     var settingUp by mutableStateOf(false)
         private set
@@ -180,6 +182,7 @@ object CodesHub {
         onHome = loadCodeSettings(context).onHome
         connection = loadConnection(context)
         invites = loadInvites(context)
+        oldAccess = prefs(context).getString("oldAccess", "").orEmpty().split(",").filter { it.isNotEmpty() }
         client = connection?.let(::RelayClient)
     }
 
@@ -203,7 +206,7 @@ object CodesHub {
         client?.let { old -> sender.execute { old.interruptWait() } }
         connection = next
         devices = null
-        oldAccessLeft = false
+        keepOldAccess(app, emptyList())
         keepInvites(app, emptyList())
         synchronized(lock) {
             client = next?.let(::RelayClient)
@@ -217,6 +220,11 @@ object CodesHub {
         }
         status = RelayStatus.OFFLINE
         listen(app)
+    }
+
+    private fun keepOldAccess(app: Context, paths: List<String>) {
+        oldAccess = paths
+        prefs(app).edit().putString("oldAccess", paths.joinToString(",")).apply()
     }
 
     private fun keepInvites(app: Context, next: List<OpenInvite>) {
@@ -236,14 +244,16 @@ object CodesHub {
             val result = runCatching {
                 if (key.any { it !in '!'..'~' }) throw SetupException(SetupProblem.REFUSED)
                 val admin = relayAdmin(url, key)
-                admin.connect(passphrase.trim(), replace) to admin.oldAccessLeft
+                admin.connect(passphrase.trim(), replace) to admin.oldAccess
             }
             app.mainExecutor.execute {
                 settingUp = false
                 result.onSuccess { (made, left) ->
                     connect(app, made)
                     passphraseIsNew = made.passphrase != passphrase.trim()
-                    oldAccessLeft = left
+                    askForTexts = !passphraseIsNew
+                    keepOldAccess(app, left)
+                    EnforcementService.start(app)
                     logEvent(app, "codes: connected with the setup key")
                     done(null)
                 }.onFailure {
@@ -313,6 +323,12 @@ object CodesHub {
         }
     }
 
+    private fun sweepOldAccess(app: Context, relay: RelayConnection) {
+        if (oldAccess.isEmpty()) return
+        val left = relayAdmin(relay.url, relay.token).revoke(oldAccess)
+        app.mainExecutor.execute { if (connection === relay) keepOldAccess(app, left) }
+    }
+
     /** Invites nobody used stop working after an hour. */
     private fun sweepInvites(app: Context, relay: RelayConnection) {
         val expired = invites.filter { it.until <= System.currentTimeMillis() }
@@ -336,7 +352,7 @@ object CodesHub {
         var seen = -1L
         var failures = 0
         while (client === relay && !Thread.currentThread().isInterrupted) {
-            connection?.let { sweepInvites(app, it) }
+            connection?.let { sweepInvites(app, it); sweepOldAccess(app, it) }
             if (!power.isInteractive) {
                 synchronized(lock) { if (!power.isInteractive) lock.wait(CODE_TTL_MS) }
                 continue

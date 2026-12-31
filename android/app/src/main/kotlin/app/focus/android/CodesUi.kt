@@ -224,7 +224,7 @@ fun CodesSection(resumes: Int) {
                     0 -> "Only this phone so far. Add your Mac."
                     else -> "This phone and $others other${if (others == 1) "" else "s"}"
                 }) { managing = true }
-                if (CodesHub.oldAccessLeft) Text("Some old devices couldn't be removed when you started over. Open Devices to remove them.", style = body, color = MaterialTheme.colorScheme.error)
+                if (CodesHub.oldAccess.isNotEmpty()) Text("Some old devices are still connected from before you started over. Focus keeps trying to remove them.", style = body, color = MaterialTheme.colorScheme.error)
             }
             ToggleRow("Share codes from this phone", "Reads texts as they arrive and sends only the code and who it's from. Needs the SMS permission.", settings.share && textsAllowed) {
                 change(settings.copy(share = it))
@@ -271,16 +271,19 @@ fun CodesSection(resumes: Int) {
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
         )
     }
+    LaunchedEffect(CodesHub.askForTexts) {
+        if (!CodesHub.askForTexts) return@LaunchedEffect
+        CodesHub.askForTexts = false
+        askForTexts()
+    }
     if (connecting) {
         ConnectPage({ connecting = false }) {
             connecting = false
             message = ""
-            EnforcementService.start(context)
-            if (!CodesHub.passphraseIsNew) askForTexts()
         }
     }
     connection?.passphrase?.let { passphrase ->
-        if (CodesHub.passphraseIsNew) PassphrasePage(passphrase, isNew = true) { CodesHub.passphraseIsNew = false; askForTexts() }
+        if (CodesHub.passphraseIsNew) PassphrasePage(passphrase, isNew = true) { CodesHub.passphraseIsNew = false; CodesHub.askForTexts = true }
         else if (showingPassphrase) PassphrasePage(passphrase, isNew = false) { showingPassphrase = false }
         if (managing) DevicesPage(connection.deviceId) { managing = false }
     }
