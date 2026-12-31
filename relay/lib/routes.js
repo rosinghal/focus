@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 
 const { verifyDeviceRequest, verifyShortcutToken, verifyReaderToken } = require('./auth');
-const { sendJson, sendError, readBody, parseJsonBody, clientIp } = require('./http');
+const { sendJson, sendError, readBody, parseJsonBody, clientIp, limitKey } = require('./http');
 const { extractOtp } = require('./otp-extract');
 const { sealToBase64 } = require('./seal');
 
@@ -39,8 +39,8 @@ function createRouter({ store, config, limiter }) {
   function requireReader(req, res, scope = 'read') {
     const auth = verifyReaderToken({ store, req, config, requiredScope: scope });
     if (!auth.ok) {
-      // Before the audit, which is never trimmed: guessing must not fill the disk.
-      if (!rateLimit(res, `auth:${ip(req)}`, config.rateLimits.anonPerMinute, 60)) return null;
+      // Before the audit: guessing must not push real entries out of it.
+      if (!rateLimit(res, `auth:${limitKey(ip(req))}`, config.rateLimits.anonPerMinute, 60)) return null;
       store.audit({
         event: 'auth_fail',
         surface: 'reader',
@@ -71,7 +71,7 @@ function createRouter({ store, config, limiter }) {
     // The device's own limit counts only signed requests, further down; otherwise
     // anyone who knows its id could use it up.
     const claimedDevice = String(req.headers['x-device-id'] || 'unknown').slice(0, 64);
-    if (!rateLimit(res, `anon:${ip(req)}`, config.rateLimits.anonPerMinute, 60)) return;
+    if (!rateLimit(res, `anon:${limitKey(ip(req))}`, config.rateLimits.anonPerMinute, 60)) return;
 
     const auth = verifyDeviceRequest({ store, req, body, config });
     if (!auth.ok) {
@@ -145,7 +145,7 @@ function createRouter({ store, config, limiter }) {
       return;
     }
 
-    if (!rateLimit(res, `anon:${ip(req)}`, config.rateLimits.anonPerMinute, 60)) return;
+    if (!rateLimit(res, `anon:${limitKey(ip(req))}`, config.rateLimits.anonPerMinute, 60)) return;
 
     const auth = verifyShortcutToken({ store, req });
     if (!auth.ok) {

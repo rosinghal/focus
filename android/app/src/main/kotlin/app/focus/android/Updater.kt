@@ -130,6 +130,8 @@ private fun download(context: Context, url: String): File {
 private fun install(context: Context, file: File) {
     val installer = context.packageManager.packageInstaller
     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+    // A download that isn't Focus is refused instead of being offered as a new app.
+    params.setAppPackageName(context.packageName)
     if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
     if (Build.VERSION.SDK_INT >= 34) params.setRequestUpdateOwnership(true)
     val id = installer.createSession(params)

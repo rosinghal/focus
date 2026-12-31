@@ -11,7 +11,7 @@ const { createApp } = require('../index');
 const { build } = require('../lib/config');
 const { sign } = require('../lib/auth');
 const { Store } = require('../lib/store');
-const { clientIp } = require('../lib/http');
+const { clientIp, limitKey } = require('../lib/http');
 
 // --------------------------------------------------------------------- harness
 
@@ -209,6 +209,18 @@ test('http: the client address is the one our proxy added, not one the client se
   const req = { headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.7' }, socket: { remoteAddress: '127.0.0.1' } };
   assert.equal(clientIp(req, true), '203.0.113.7');
   assert.equal(clientIp(req, false), '127.0.0.1');
+});
+
+test('http: one IPv6 network counts as one address for the limits', () => {
+  const key = '2001:db8:1:2::/64';
+  for (const ip of ['2001:db8:1:2::1', '2001:db8:1:2:aaaa:bbbb:cccc:dddd', '2001:0db8:0001:0002::ffff', '2001:db8:1:2::1.2.3.4']) {
+    assert.equal(limitKey(ip), key);
+  }
+  assert.notEqual(limitKey('2001:db8:1:3::1'), key);
+  assert.equal(limitKey('::1'), '0:0:0:0::/64');
+  assert.equal(limitKey('203.0.113.7'), '203.0.113.7');
+  assert.equal(limitKey('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.equal(limitKey('unknown'), 'unknown');
 });
 
 // ------------------------------------------------------------------ ingest auth
@@ -657,6 +669,24 @@ test('rate limit: unsigned requests do not use up a device\'s limit', async (t) 
   assert.equal(signed.status, 201);
 });
 
+test('audit: the log keeps the newest entries and stays within its size', (t) => {
+  const dir = tempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const names = ['audit.jsonl', 'audit.old.jsonl'];
+  const size = () => names.reduce((sum, name) => sum + (fs.statSync(path.join(dir, name), { throwIfNoEntry: false })?.size ?? 0), 0);
+
+  let store = new Store(dir, { auditMaxBytes: 1000 });
+  for (let i = 0; i < 100; i += 1) {
+    // A restart must not forget how big the file already is.
+    if (i === 50) store = new Store(dir, { auditMaxBytes: 1000 });
+    store.audit({ event: 'n', i });
+    assert.ok(size() <= 2000);
+  }
+  const kept = store.readAudit().map(({ i }) => i);
+  assert.ok(kept.length > 15);
+  assert.deepEqual(kept, kept.map((_, index) => 99 - index));
+});
+
 test('rate limit: failed logins are capped per address and stop filling the audit log', async (t) => {
   const app = await startApp({ rateLimits: { ingestPerHour: 1000, readPerHour: 1000, anonPerMinute: 3 } });
   t.after(() => stopApp(app));
@@ -671,6 +701,17 @@ test('rate limit: failed logins are capped per address and stop filling the audi
 
   const valid = await fetch(`${app.base}/api/v1/otps`, { headers: { Authorization: `Bearer ${reader.token}` } });
   assert.equal(valid.status, 200, 'a real reader at the same address is not locked out');
+});
+
+test('rate limit: changing address inside one IPv6 network does not reset the limit', async (t) => {
+  const app = await startApp({ rateLimits: { ingestPerHour: 1000, readPerHour: 1000, anonPerMinute: 2 } });
+  t.after(() => stopApp(app));
+  const attempt = async (route, method, last) =>
+    (await fetch(`${app.base}/api/v1${route}`, { method, headers: { 'X-Forwarded-For': `2001:db8:1:2::${last}` } })).status;
+
+  for (const [route, method] of [['/otps', 'GET'], ['/ingest', 'POST']]) {
+    assert.deepEqual([await attempt(route, method, 1), await attempt(route, method, 2), await attempt(route, method, 3)], [401, 401, 429]);
+  }
 });
 
 test('rate limit: reader token brute force is throttled', async (t) => {

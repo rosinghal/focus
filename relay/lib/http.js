@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { isIPv6 } = require('node:net');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -120,6 +121,24 @@ function parseJsonBody(buf) {
   }
 }
 
+/**
+ * The address to count limits by. One IPv6 connection usually has a whole /64
+ * to pick addresses from, so those count as one.
+ */
+function limitKey(ip) {
+  const address = ip.split('%')[0];
+  if (!isIPv6(address)) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  const [head, tail] = address.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  // A dotted IPv4 ending stands for two groups.
+  const width = left.length + right.length + (address.includes('.') ? 1 : 0);
+  const groups = tail === undefined ? left : [...left, ...Array(8 - width).fill('0'), ...right];
+  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
+
 function clientIp(req, trustProxy) {
   if (trustProxy) {
     const forwarded = req.headers['x-forwarded-for'];
@@ -186,5 +205,6 @@ module.exports = {
   readBody,
   parseJsonBody,
   clientIp,
+  limitKey,
   serveStatic,
 };

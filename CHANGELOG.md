@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.89.1] - 2026-12-31
+
+### Changed
+- The Mac app's libraries, including Electron, are updated to versions without known security problems.
+- Releases are built with fewer permissions: code from dependencies runs in jobs that can't publish, and the GitHub Actions used are pinned to exact versions.
+
+### Fixed
+- Relay: the activity log can't fill the server's disk anymore. It keeps the newest entries, up to 10 MB.
+- Relay: limits on failed attempts count a whole IPv6 network as one address, and a request sent too slowly is dropped.
+- Android: released copies are no longer debuggable, so Focus's data can't be read over USB debugging, and an update that isn't Focus is refused.
+
 ## [1.89.0] - 2026-12-31
 
 ### Added

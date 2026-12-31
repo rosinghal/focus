@@ -9,15 +9,13 @@ on:
         description: Existing tag to build and attach DMGs to, e.g. v1.13.0
         required: true
 
+# Jobs that run dependencies' code can only read. Only release and upload-dmg, which run none, can publish.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
-
-env:
-  GH_TOKEN: ${{ github.token }}
 
 jobs:
   prep:
@@ -29,12 +27,14 @@ jobs:
       mac: ${{ steps.version.outputs.mac }}
       android: ${{ steps.version.outputs.android }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.tag || github.sha }}
+          persist-credentials: false
           fetch-depth: 0
       - id: version
         env:
+          GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
           version=$(node -p "require('./package.json').version")
@@ -63,10 +63,11 @@ jobs:
     if: needs.prep.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.tag || github.sha }}
-      - uses: actions/setup-node@v5
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm
@@ -80,14 +81,15 @@ jobs:
     if: needs.prep.outputs.skip != 'true' && needs.prep.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.tag || github.sha }}
-      - uses: actions/setup-java@v5
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-home-cache-cleanup: true
       # The app updates itself from this APK, so it must be signed with the key already on the phone.
@@ -106,7 +108,7 @@ jobs:
           got=$("$apksigner" verify --print-certs "$apk" | grep 'SHA-256' | head -1 | sed 's/.*: //')
           if [ "$want" != "$got" ]; then echo "::error::APK is signed with $got, not the phone's key $want"; exit 1; fi
           cp "$apk" "dist/focus-$VERSION.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: apk
           path: dist/*.apk
@@ -116,11 +118,14 @@ jobs:
     needs: [prep, test, android]
     if: ${{ !cancelled() && needs.prep.outputs.skip != 'true' && needs.test.result == 'success' && needs.android.result != 'failure' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.tag || github.sha }}
-      - uses: actions/download-artifact@v4
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: apk
           path: dist
@@ -131,6 +136,7 @@ jobs:
         run: |
           if [ -f relay/build.js ]; then node relay/build.js "dist/focus-relay-$VERSION.json"; fi
       - env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prep.outputs.version }}
           EXISTS: ${{ needs.prep.outputs.exists }}
           DMG: ${{ needs.prep.outputs.mac }}
@@ -170,10 +176,11 @@ jobs:
     if: ${{ !cancelled() && needs.release.result == 'success' && needs.prep.outputs.mac == 'true' }}
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.tag || github.sha }}
-      - uses: actions/setup-node@v5
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm
@@ -185,4 +192,27 @@ jobs:
           npx electron-builder --mac dmg --arm64 --x64 --publish never
           # electron-builder leaves the arch out of the x64 file name.
           if [ -f "dist/Focus-$VERSION.dmg" ]; then mv "dist/Focus-$VERSION.dmg" "dist/Focus-$VERSION-x64.dmg"; fi
-          gh release upload "v$VERSION" dist/*.dmg --clobber
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  upload-dmg:
+    needs: [prep, dmg]
+    if: ${{ !cancelled() && needs.dmg.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dmg
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prep.outputs.version }}
+        run: gh release upload "v$VERSION" dist/*.dmg --clobber
