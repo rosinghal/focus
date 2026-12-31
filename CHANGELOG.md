@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.87.1] - 2026-12-31
+
+### Added
+- Groundwork for including the sign-in code relay in Focus: how it stores data and checks who is asking. Nothing runs it yet, so nothing looks or works differently.
+
 ## [1.87.0] - 2026-12-30
 
 ### Added
