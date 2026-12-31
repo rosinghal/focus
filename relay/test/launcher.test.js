@@ -7,6 +7,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { spawn } = require('node:child_process');
 const { createLauncher, newestBuild, parseBuild, readEnv } = require('../launcher');
 const { pack } = require('../build');
 
@@ -162,4 +163,16 @@ test('a first install that cannot start is tried again', async (t) => {
   fs.rmSync(blocker);
   await launcher.update();
   assert.equal((await health()).name, 'one');
+});
+
+test('run as a program, it keeps everything in RELAY_HOME', async (t) => {
+  const { home } = await setUp(t);
+  const version = path.join(home, 'versions', '1.0.0');
+  fs.mkdirSync(version, { recursive: true });
+  fs.writeFileSync(path.join(version, 'index.js'), "require('node:fs').writeFileSync(process.env.DATA_DIR + '.seen', '');");
+  fs.writeFileSync(path.join(home, 'relay.json'), JSON.stringify({ version: '1.0.0' }));
+  const running = spawn(process.execPath, [path.join(__dirname, '..', 'launcher.js')], { env: { ...process.env, RELAY_HOME: home }, stdio: 'ignore' });
+  t.after(() => running.kill('SIGKILL'));
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(home, 'data.seen')); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(fs.existsSync(path.join(home, 'data.seen')));
 });

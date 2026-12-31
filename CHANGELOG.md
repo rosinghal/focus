@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.89.0] - 2026-12-31
+
+### Added
+- The sign-in code relay can run on a Dokku server, keeping its data and updating itself there too. See [docs/codes.md](docs/codes.md#on-dokku-instead).
+
 ## [1.88.0] - 2026-12-31
 
 ### Added
