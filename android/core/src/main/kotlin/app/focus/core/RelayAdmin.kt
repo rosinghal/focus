@@ -147,8 +147,8 @@ class RelayAdmin(private val url: String, private val token: String, private val
         JSONObject().put("id", "focus-${kind.id}-${random(3).joinToString("") { "%02x".format(it) }}").put("label", "Focus ${kind.title}"),
     )
 
-    private fun addToken(deviceId: String): String =
-        request("POST", "/tokens", JSONObject().put("label", tokenLabel(deviceId)).put("scopes", JSONArray(listOf("read", "admin")))).getString("token")
+    private fun addToken(deviceId: String): JSONObject =
+        request("POST", "/tokens", JSONObject().put("label", tokenLabel(deviceId)).put("scopes", JSONArray(listOf("read", "admin"))))
 
     private fun keybundle(): JSONObject? = try {
         request("GET", "/keybundle")
@@ -186,22 +186,45 @@ class RelayAdmin(private val url: String, private val token: String, private val
         val id = device.getString("id")
         try {
             val own = addToken(id)
-            if (wrapped != null) request("PUT", "/keybundle", JSONObject().put("public_key", keys.publicKey).put("wrapped_private_key", wrapped))
+            if (wrapped != null) saveKeys(keys.publicKey, wrapped)
             // Starting over: the old devices have the old key, so none of them may stay.
-            if (bundle != null && wrapped != null) runCatching { devices().filter { it.id != id }.forEach { old -> runCatching { removeDevice(old.id) } } }
-            return RelayConnection(url, id, device.getString("secret"), own, keys.publicKey, keys.privateKey, keys.passphrase)
+            if (bundle != null && wrapped != null) oldAccessLeft = !removeAllBut(id, own.getString("id"))
+            return RelayConnection(url, id, device.getString("secret"), own.getString("token"), keys.publicKey, keys.privateKey, keys.passphrase)
         } catch (error: Exception) {
             runCatching { removeDevice(id) }
             throw error
         }
     }
 
+    /** Set when starting over couldn't take every old device off the relay. */
+    var oldAccessLeft = false
+        private set
+
+    private fun saveKeys(publicKey: String, wrapped: JSONObject) {
+        try {
+            request("PUT", "/keybundle", JSONObject().put("public_key", publicKey).put("wrapped_private_key", wrapped))
+        } catch (error: RelayException) {
+            throw error
+        } catch (error: IOException) {
+            // The answer may have been lost after the relay saved them.
+            if (runCatching { keybundle()?.getString("public_key") }.getOrNull() != publicKey) throw error
+        }
+    }
+
+    private fun removeAllBut(deviceId: String, tokenId: String): Boolean = runCatching {
+        val others = devices().filter { it.id != deviceId }.map { it.id }
+        val removals = tokens().map { it.getString("id") }.filter { it != tokenId }.map { { request("DELETE", "/tokens/$it") } } +
+            others.map { { request("DELETE", "/devices/$it") } }
+        // Every one is tried, even after one fails.
+        removals.map { remove -> runCatching { ignoringMissing { remove() } }.isSuccess }.all { it }
+    }.getOrDefault(false)
+
     /** Everything a Mac needs to join. The Mac swaps it for keys of its own, which uses it up. */
     fun inviteMac(relay: RelayConnection): Pair<String, String> {
         val device = addDevice(DeviceKind.MAC)
         val id = device.getString("id")
         val invited = try {
-            addToken(id)
+            addToken(id).getString("token")
         } catch (error: Exception) {
             runCatching { removeDevice(id) }
             throw error
@@ -216,19 +239,32 @@ class RelayAdmin(private val url: String, private val token: String, private val
     }
 
     fun devices(): List<RelayDevice> {
-        val used = tokens().filter { it.optLong("last_used_at") > 0 }.map { it.optString("label") }.toSet()
+        val tokens = tokens()
+        val used = tokens.filter { it.optLong("last_used_at") > 0 }.map { it.optString("label") }.toSet()
         val list = request("GET", "/devices").getJSONArray("devices")
-        return (0 until list.length()).map(list::getJSONObject).filterNot { it.optBoolean("revoked") }.map {
+        val devices = (0 until list.length()).map(list::getJSONObject).filterNot { it.optBoolean("revoked") }.map {
             val id = it.getString("id")
             val last = it.optLong("last_seen_at")
             relayDevice(id, it.optString("label"), last * 1000, last > 0 || tokenLabel(id) in used)
         }
+        return devices + halfRemoved(tokens.map { it.optString("label") }, devices.map { it.id }.toSet())
     }
 
-    /** Tokens go last: a phone removing itself needs its own until then. */
-    fun removeDevice(id: String) {
+    /** Devices whose removal was cut off while their token still works. Listed, so they can be removed again. */
+    private fun halfRemoved(labels: List<String>, listed: Set<String>): List<RelayDevice> =
+        labels.mapNotNull { Regex("^Focus (focus-([a-z]+)-[0-9a-f]+)$").find(it)?.destructured }.distinctBy { it.component1() }
+            .filter { (id) -> id !in listed }
+            .map { (id, kind) -> RelayDevice(id, DeviceKind.entries.firstOrNull { it.id == kind } ?: DeviceKind.OTHER, "", 0, seen = true) }
+
+    /**
+     * Another device loses its token first: if that is cut off, it is still listed and can be removed again.
+     * One removing [itself] needs its token until the end.
+     */
+    fun removeDevice(id: String, itself: Boolean = false) {
         val owned = tokens().filter { it.optString("label") == tokenLabel(id) }
+        fun revoke() = owned.forEach { token -> ignoringMissing { request("DELETE", "/tokens/${token.getString("id")}") } }
+        if (!itself) revoke()
         ignoringMissing { request("DELETE", "/devices/$id") }
-        owned.forEach { token -> ignoringMissing { request("DELETE", "/tokens/${token.getString("id")}") } }
+        if (itself) revoke()
     }
 }

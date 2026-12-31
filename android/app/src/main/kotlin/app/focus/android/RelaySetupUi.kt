@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.focus.core.OpenInvite
 import app.focus.core.RelayDevice
 import app.focus.core.SetupProblem
@@ -48,7 +52,7 @@ import app.focus.core.deviceTitle
 import kotlinx.coroutines.delay
 
 private const val GUIDE_URL = "https://github.com/rosinghal/focus/blob/main/docs/codes.md#set-up-a-relay"
-private const val DEVICES_EVERY_MS = 5_000L
+private const val DEVICES_EVERY_MS = 10_000L
 private const val COPIED_FOR_MS = 2_000L
 private const val NO_ANSWER = "Couldn't reach the relay. Try again."
 
@@ -161,6 +165,13 @@ fun PassphrasePage(passphrase: String, isNew: Boolean, onClose: () -> Unit) =
     FullScreenModal(if (isNew) "Save this passphrase" else "Recovery passphrase", onClose, action = if (isNew) "Later" else "Done", secret = true) {
         val body = MaterialTheme.typography.bodyMedium
         val hint = MaterialTheme.colorScheme.onSurfaceVariant
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        // Coming back to Focus asks for the phone lock again.
+        DisposableEffect(lifecycle) {
+            val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP && !isNew) onClose() }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
         Text("It reconnects your codes if you lose this phone. Nobody can reset it, not even the relay.", style = MaterialTheme.typography.bodyLarge)
         PlainCard {
             Text(
@@ -279,9 +290,14 @@ private fun InvitePage(invite: OpenInvite, text: String, onClose: () -> Unit) = 
         when {
             waiting && !expired -> "Waiting for the Mac…"
             expired -> "This invite ran out. Make a new one."
-            else -> "The Mac joined ✓"
+            else -> "The invite was used ✓"
         },
         style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
     )
-    if (waiting && !expired) Text("It works once, within an hour. You can close this screen.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val detail = when {
+        expired -> ""
+        waiting -> "It works once, within an hour. You can close this screen."
+        else -> "If that wasn't your Mac, remove it under Devices now."
+    }
+    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

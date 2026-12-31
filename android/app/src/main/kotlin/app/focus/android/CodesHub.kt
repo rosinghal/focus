@@ -155,6 +155,9 @@ object CodesHub {
         private set
     /** The passphrase was just made and its screen hasn't been closed yet. */
     var passphraseIsNew by mutableStateOf(false)
+    /** Starting over couldn't remove every old device. */
+    var oldAccessLeft by mutableStateOf(false)
+        private set
     var settingUp by mutableStateOf(false)
         private set
 
@@ -200,6 +203,7 @@ object CodesHub {
         client?.let { old -> sender.execute { old.interruptWait() } }
         connection = next
         devices = null
+        oldAccessLeft = false
         keepInvites(app, emptyList())
         synchronized(lock) {
             client = next?.let(::RelayClient)
@@ -231,13 +235,15 @@ object CodesHub {
         sender.execute {
             val result = runCatching {
                 if (key.any { it !in '!'..'~' }) throw SetupException(SetupProblem.REFUSED)
-                relayAdmin(url, key).connect(passphrase.trim(), replace)
+                val admin = relayAdmin(url, key)
+                admin.connect(passphrase.trim(), replace) to admin.oldAccessLeft
             }
             app.mainExecutor.execute {
                 settingUp = false
-                result.onSuccess {
-                    connect(app, it)
-                    passphraseIsNew = it.passphrase != passphrase.trim()
+                result.onSuccess { (made, left) ->
+                    connect(app, made)
+                    passphraseIsNew = made.passphrase != passphrase.trim()
+                    oldAccessLeft = left
                     logEvent(app, "codes: connected with the setup key")
                     done(null)
                 }.onFailure {
@@ -264,7 +270,7 @@ object CodesHub {
         manage(context, { admin, _ -> admin.devices() }) { listed ->
             if (listed != null) {
                 devices = listed
-                // A Mac that joined has swapped its invite for keys of its own. One made since asking isn't listed yet.
+                // A Mac that joined has swapped its invite for keys of its own; a half-finished one is still listed. One made since asking isn't listed yet.
                 val used = asked.filter { invite -> listed.none { it.id == invite.id } }
                 if (used.isNotEmpty()) keepInvites(context.applicationContext, invites - used.toSet())
             }
@@ -288,15 +294,22 @@ object CodesHub {
         done(removed != null)
     }
 
-    /** Takes this phone and its unused invites off the relay too, when it may. */
-    fun disconnect(context: Context) {
-        val relay = connection
+    /**
+     * A phone that manages the relay first takes its unused invites and itself off it. [done] gets false when that
+     * failed: nothing is forgotten then, because only this phone knows which invites are still open.
+     */
+    fun disconnect(context: Context, evenIfUnreachable: Boolean, done: (Boolean) -> Unit) {
         val open = invites
-        connect(context, null)
-        if (relay?.passphrase == null) return
-        sender.execute {
-            val admin = relayAdmin(relay.url, relay.token)
-            (open.map { it.id } + relay.deviceId).forEach { id -> runCatching { admin.removeDevice(id) } }
+        if (connection?.passphrase == null || status == RelayStatus.REMOVED || evenIfUnreachable) {
+            connect(context, null)
+            return done(true)
+        }
+        manage(context, { admin, relay ->
+            open.forEach { admin.removeDevice(it.id) }
+            admin.removeDevice(relay.deviceId, itself = true)
+        }) { removed ->
+            if (removed != null) connect(context, null)
+            done(removed != null)
         }
     }
 

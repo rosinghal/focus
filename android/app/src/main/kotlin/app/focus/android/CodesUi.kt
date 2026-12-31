@@ -169,6 +169,7 @@ fun CodesSection(resumes: Int) {
     var message by remember { mutableStateOf("") }
     var pasting by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var unreachable by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(loadCodeSettings(context)) }
     var textsAllowed by remember(resumes) { mutableStateOf(canReadTexts(context)) }
     var refused by remember { mutableStateOf(false) }
@@ -223,6 +224,7 @@ fun CodesSection(resumes: Int) {
                     0 -> "Only this phone so far. Add your Mac."
                     else -> "This phone and $others other${if (others == 1) "" else "s"}"
                 }) { managing = true }
+                if (CodesHub.oldAccessLeft) Text("Some old devices couldn't be removed when you started over. Open Devices to remove them.", style = body, color = MaterialTheme.colorScheme.error)
             }
             ToggleRow("Share codes from this phone", "Reads texts as they arrive and sends only the code and who it's from. Needs the SMS permission.", settings.share && textsAllowed) {
                 change(settings.copy(share = it))
@@ -292,6 +294,18 @@ fun CodesSection(resumes: Int) {
             dismissButton = { TextButton(onClick = { pasting = false }) { Text("Cancel") } },
         )
     }
+    if (unreachable) {
+        AlertDialog(
+            onDismissRequest = { unreachable = false },
+            title = { Text("The relay didn't answer") },
+            text = {
+                val invites = if (CodesHub.invites.isEmpty()) "" else " An invite you made and nobody used keeps working too."
+                Text("This phone is still connected. If you disconnect anyway, its keys keep working on the relay until you remove it on another device.$invites")
+            },
+            confirmButton = { TextButton(onClick = { unreachable = false; CodesHub.disconnect(context, evenIfUnreachable = true) {} }) { Text("Disconnect anyway") } },
+            dismissButton = { TextButton(onClick = { unreachable = false }) { Text("Cancel") } },
+        )
+    }
     if (leaving) {
         AlertDialog(
             onDismissRequest = { leaving = false },
@@ -302,7 +316,11 @@ fun CodesSection(resumes: Int) {
                     else "It stops sharing and showing codes. Other devices stay connected. To connect this phone again you need the recovery passphrase and the setup key, or a Mac that's still connected.",
                 )
             },
-            confirmButton = { TextButton(onClick = { CodesHub.disconnect(context); leaving = false; message = "" }) { Text("Disconnect") } },
+            confirmButton = { TextButton(onClick = {
+                    leaving = false
+                    message = "Disconnecting…"
+                    CodesHub.disconnect(context, evenIfUnreachable = false) { done -> message = ""; unreachable = !done }
+                }) { Text("Disconnect") } },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text("Cancel") } },
         )
     }

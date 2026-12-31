@@ -127,7 +127,7 @@ Start with the Mac or an Android phone, whichever you have at hand. The first on
 2. Save the **recovery passphrase** in a password manager. It reconnects the relay if you lose the phone. You can see it again
    under Codes, after your fingerprint or PIN.
 3. To add a Mac later, open **Devices** there, tap **Make an invite** and send it to yourself. On the Mac choose Settings ›
-   Codes › **Connect…** › **I have an invite**. It works once, within an hour. The Mac can then add iPhones, more Android phones
+   Codes › **Connect…** › **I have an invite**. It works once, within an hour, as long as the phone is on and online to take it back. The Mac can then add iPhones, more Android phones
    and email.
 
 A relay that is already set up asks for its recovery passphrase. If you lost it, **start over** makes new keys and removes every

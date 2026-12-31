@@ -146,6 +146,40 @@ class RelayAdminTest {
     }
 
     @Test
+    fun aRemovalThatWasCutOffCanBeRepeated() {
+        val relay = FakeRelay()
+        val phone = relay.admin().connect("", replace = false)
+        val admin = relay.admin(phone.token)
+        val (id, _) = admin.inviteMac(phone)
+        relay.failOn = "DELETE /tokens"
+        assertFailsWith<RelayException> { admin.removeDevice(id) }
+        assertTrue(admin.devices().any { it.id == id })
+        // The Mac takes an invite's device off first, so its token can be what is left.
+        relay.failOn = ""
+        relay.devices.removeIf { it.getString("id") == id }
+        assertEquals(DeviceKind.MAC, admin.devices().single { it.id == id }.kind)
+        admin.removeDevice(id)
+        assertEquals(listOf(phone.deviceId), admin.devices().map { it.id })
+        admin.removeDevice(phone.deviceId, itself = true)
+        assertTrue(relay.tokens.isEmpty() && relay.devices.isEmpty())
+    }
+
+    @Test
+    fun saysWhenStartingOverLeftOldAccess() {
+        val relay = FakeRelay()
+        relay.admin().connect("", replace = false)
+        relay.failOn = "DELETE /tokens"
+        val setup = relay.admin()
+        setup.connect("", replace = true)
+        assertTrue(setup.oldAccessLeft)
+        relay.failOn = ""
+        val again = relay.admin()
+        again.connect("", replace = true)
+        assertFalse(again.oldAccessLeft)
+        assertEquals(1, relay.tokens.size)
+    }
+
+    @Test
     fun explainsWhatWentWrong() {
         assertEquals(SetupProblem.REFUSED, setupProblem(RelayException(401)))
         assertEquals(SetupProblem.BUSY, setupProblem(RelayException(429)))
