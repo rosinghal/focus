@@ -14,6 +14,11 @@ All notable changes to this project are documented here. The format follows
 - Relay: limits on failed attempts count a whole IPv6 network as one address, and a request sent too slowly is dropped.
 - Android: released copies are no longer debuggable, so Focus's data can't be read over USB debugging, and an update that isn't Focus is refused.
 
+## [1.89.0] - 2026-12-31
+
+### Added
+- The sign-in code relay can run on a Dokku server, keeping its data and updating itself there too. See [docs/codes.md](docs/codes.md#on-dokku-instead).
+
 ## [1.88.0] - 2026-12-31
 
 ### Added

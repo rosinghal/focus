@@ -63,6 +63,33 @@ Linux server with Node 20 or newer, and a web address for it with HTTPS, such as
 After connecting your Mac you can delete the `BOOTSTRAP_ADMIN_TOKEN` line from `/var/lib/focus-relay/.env` and run
 `sudo systemctl restart focus-relay`. Focus only needs the setup key once.
 
+### On Dokku instead
+
+If you already have a [Dokku](https://dokku.com) server, run the relay there as an app. First point `codes.example.com` at the
+server, then run these on it as root:
+
+```sh
+dokku apps:create otp-codes
+dokku builder:set otp-codes selected dockerfile
+dokku builder:set otp-codes build-dir relay
+dokku storage:ensure-directory --chown heroku otp-codes
+dokku storage:mount otp-codes /var/lib/dokku/data/storage/otp-codes:/data
+dokku checks:disable otp-codes
+dokku domains:set otp-codes codes.example.com
+dokku config:set --no-restart otp-codes BOOTSTRAP_ADMIN_TOKEN="$(openssl rand -hex 32)"
+dokku git:sync --build otp-codes https://github.com/rosinghal/focus.git main
+dokku letsencrypt:enable otp-codes
+```
+
+- `checks:disable` makes Dokku stop the old relay before it starts a new one. Two running at once would overwrite each
+  other's data.
+- The last line needs the [letsencrypt plugin](https://github.com/dokku/dokku-letsencrypt), with your email address set.
+- `dokku config:get otp-codes BOOTSTRAP_ADMIN_TOKEN` shows the **setup key**. After connecting your Mac, remove it with
+  `dokku config:unset otp-codes BOOTSTRAP_ADMIN_TOKEN`.
+- Devices, keys and the relay itself are in `/var/lib/dokku/data/storage/otp-codes`. Include that folder in your backups.
+- The relay updates itself as described below; Dokku isn't involved. `dokku logs otp-codes` shows what it's doing and
+  `dokku ps:restart otp-codes` checks for an update now. Repeat the `git:sync` line now and then to renew the updater and Node.
+
 ### Updates
 
 The relay checks Focus's releases every 6 hours and installs a new version by itself, with a pause of a few seconds. If the
