@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.87.2] - 2026-12-31
+
+### Added
+- Groundwork for the relay: finding the code in an iPhone's text and encrypting it before it is stored. Nothing runs it yet, so nothing looks or works differently.
+
 ## [1.87.1] - 2026-12-31
 
 ### Added
