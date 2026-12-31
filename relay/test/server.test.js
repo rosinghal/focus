@@ -70,6 +70,18 @@ test('store: a nonce can only be consumed once', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('store: codes that arrive between two polls are handed out one by one', async () => {
+  const dir = tempDir();
+  const store = new Store(dir);
+  for (const ciphertext of ['aaa', 'bbb']) store.addOtp({ ciphertext, deviceId: 'd1', ttlSeconds: 600 });
+
+  const first = await store.waitForOtp({ afterSeq: 0, timeoutMs: 1 });
+  const second = await store.waitForOtp({ afterSeq: first.seq, timeoutMs: 1 });
+  assert.deepEqual([first.ciphertext, second.ciphertext], ['aaa', 'bbb']);
+  store.closeSync();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // ----------------------------------------------------------------------- config
 
 test('config: reads .env.local, which is where the InstaPods CLI writes', (t) => {

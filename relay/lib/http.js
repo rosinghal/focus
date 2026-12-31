@@ -139,7 +139,13 @@ function clientIp(req, trustProxy) {
  * Path traversal is blocked by resolving and re-checking the prefix.
  */
 function serveStatic(root, urlPath, res) {
-  const decoded = decodeURIComponent(urlPath.split('?')[0]);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    sendError(res, 400, 'bad_path');
+    return true;
+  }
   const relative = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
   const resolved = path.resolve(root, relative);
 

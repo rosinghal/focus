@@ -296,7 +296,9 @@ class Store {
    * "only codes that arrive from now on" exact rather than approximately right.
    */
   waitForOtp({ afterSeq = 0, timeoutMs }) {
-    const existing = this.listOtps({ afterSeq, limit: 1 })[0];
+    // Oldest first: the caller resumes from the record it gets, so handing out
+    // the newest would skip any others that arrived between two polls.
+    const existing = this.listOtps({ afterSeq, limit: Infinity }).at(-1);
     if (existing) return Promise.resolve(existing);
 
     return new Promise((resolve) => {
