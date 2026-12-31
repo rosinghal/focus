@@ -114,7 +114,9 @@ function score(candidate, lowerBody, messageHasStrong) {
   const trimmedBefore = before.trimEnd();
   // The words that name the number, without a separator: "Order ID: 482913".
   const label = trimmedBefore.replace(/[\s:#-]+$/, '');
-  const words = label.split(/[ \t\n:;,([/]/);
+  // Once a code was mentioned, a separator introduces it: "code to log in to your account: 482913".
+  const codeMentioned = /\b(code|otp|passcode)\b/.test(lowerBody.slice(0, candidate.start));
+  const words = (codeMentioned ? trimmedBefore : label).split(/[ \t\n:;,([/]/);
   const previousWord = words[words.length - 1] || '';
 
   if (NEGATIVE_PREVIOUS_WORDS.has(previousWord)) total -= 20;

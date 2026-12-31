@@ -11,6 +11,8 @@ test('codes are found in common messages', () => {
   assert.equal(extractOtp('482913 is your Facebook code')?.code, '482913');
   assert.equal(extractOtp('Your OTP no: 482913')?.code, '482913');
   assert.equal(extractOtp('Your code is 12345678')?.code, '12345678');
+  assert.equal(extractOtp('Use this code to log in to your account: 482913')?.code, '482913');
+  assert.equal(extractOtp('Your OTP no: 48291')?.code, '48291');
 });
 
 test('a helpline number does not beat the code', () => {
