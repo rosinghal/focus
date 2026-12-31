@@ -44,7 +44,7 @@ const NEGATIVE_PREVIOUS_WORDS = new Set([
 ]);
 
 const NEGATIVE_PREVIOUS_PHRASES = ['ending with', 'ending in', 'ending', 'last 4 digits', 'last four digits',
-  'pin code', 'zip code', 'postal code', 'country code', 'area code'];
+  'pin code', 'zip code', 'postal code', 'country code', 'area code', 'a/c'];
 
 const MASKED_NUMBER = /^X{2,}[0-9]+$/;
 
@@ -95,6 +95,14 @@ function findCandidates(body) {
   return out;
 }
 
+const AMOUNT = /(\b(rs|inr|usd|eur|gbp)\b\.?|[$£€₹])\s*[0-9][0-9,]*(\.[0-9]+)?/g;
+
+const MENTION = '(?:code|otp|passcode|one[- ]time password)';
+const NUMBER = '[0-9]{3}[ -]?[0-9]';
+// The sentence already gave its code: "482913 is your OTP", "your OTP is 482913", "OTP no: 482913".
+const CODE_GIVEN = new RegExp(`${NUMBER}.*\\b${MENTION}\\b|\\b(?:is|${MENTION}(?: no| number)?)\\b\\W*${NUMBER}`);
+const CODE_MENTIONED = new RegExp(`\\b${MENTION}\\b`);
+
 function score(candidate, lowerBody, messageHasStrong) {
   let total = 10;
   const { value } = candidate;
@@ -115,15 +123,16 @@ function score(candidate, lowerBody, messageHasStrong) {
   // The words that name the number, without a separator: "Order ID: 482913".
   const label = trimmedBefore.replace(/[\s:#-]+$/, '');
   // Once its sentence mentions a code, a separator introduces it: "code to log in to your account: 482913".
-  // Not when the sentence already had a number: "482913 is your OTP, ref no: 998877".
-  const sentence = lowerBody.slice(0, candidate.start).split(/[.!?]\s|\n/).pop();
-  const codeMentioned = /\b(code|otp|passcode|one[- ]time password)\b/.test(sentence) && !/[0-9]{4}/.test(sentence);
+  // Not once the code itself was given: "482913 is your OTP, ref no: 998877".
+  const sentence = lowerBody.slice(0, candidate.start).replace(AMOUNT, '').split(/[.!?]\s|\n/).pop();
+  const codeMentioned = CODE_MENTIONED.test(sentence) && !CODE_GIVEN.test(sentence);
   const words = (codeMentioned ? trimmedBefore : label).split(/[ \t\n:;,([/]/);
   const previousWord = words[words.length - 1] || '';
 
   if (NEGATIVE_PREVIOUS_WORDS.has(previousWord)) total -= 20;
   if (NEGATIVE_PREVIOUS_PHRASES.some((p) => label.endsWith(p))) total -= 20;
   if (CURRENCY_SUFFIXES.some((s) => trimmedBefore.endsWith(s))) total -= 20;
+  if (/^\s*(rs|inr|usd|eur|gbp|rupees|dollars|euros|pounds)\b/.test(after)) total -= 20;
   if (trimmedBefore.endsWith('x')) total -= 20;
 
   const decimalBefore = trimmedBefore.endsWith('.') && isDigit(trimmedBefore.at(-2));
