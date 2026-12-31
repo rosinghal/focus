@@ -303,7 +303,8 @@ fun CodesSection(resumes: Int) {
             title = { Text("The relay didn't answer") },
             text = {
                 val invites = if (CodesHub.invites.isEmpty()) "" else " An invite you made and nobody used keeps working too."
-                Text("This phone is still connected. If you disconnect anyway, its keys keep working on the relay until you remove it on another device.$invites")
+                val old = if (CodesHub.oldAccess.isEmpty()) "" else " So do devices from before you started over."
+                Text("This phone is still connected. If you disconnect anyway, its keys keep working on the relay until you remove it on another device.$invites$old")
             },
             confirmButton = { TextButton(onClick = { unreachable = false; CodesHub.disconnect(context, evenIfUnreachable = true) {} }) { Text("Disconnect anyway") } },
             dismissButton = { TextButton(onClick = { unreachable = false }) { Text("Cancel") } },

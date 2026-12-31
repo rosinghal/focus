@@ -306,15 +306,17 @@ object CodesHub {
 
     /**
      * A phone that manages the relay first takes its unused invites and itself off it. [done] gets false when that
-     * failed: nothing is forgotten then, because only this phone knows which invites are still open.
+     * failed: nothing is forgotten then, because only this phone knows which invites and old devices still have access.
      */
     fun disconnect(context: Context, evenIfUnreachable: Boolean, done: (Boolean) -> Unit) {
         val open = invites
+        val old = oldAccess
         if (connection?.passphrase == null || status == RelayStatus.REMOVED || evenIfUnreachable) {
             connect(context, null)
             return done(true)
         }
         manage(context, { admin, relay ->
+            check(admin.revoke(old).isEmpty()) { "old access left" }
             open.forEach { admin.removeDevice(it.id) }
             admin.removeDevice(relay.deviceId, itself = true)
         }) { removed ->
