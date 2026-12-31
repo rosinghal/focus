@@ -256,23 +256,36 @@ const ignoreMissing = (error) => {
   if (error.status !== 404) throw error;
 };
 
-// Tokens go last: a Mac removing itself needs its own until then.
-const removeDevice = async (relay, id) => {
+// Another device loses its token first: if that is cut off, it is still listed and can be removed again.
+// A Mac removing itself needs its own token until the end.
+const removeDevice = async (relay, id, { itself = id === relay.device?.id } = {}) => {
   const tokens = (await listTokens(relay)).filter(({ label }) => label === tokenLabel(id));
+  const revoke = async () => {
+    for (const token of tokens) await admin(relay, 'DELETE', `/tokens/${token.id}`).catch(ignoreMissing);
+  };
+  if (!itself) await revoke();
   await admin(relay, 'DELETE', `/devices/${id}`).catch(ignoreMissing);
-  for (const token of tokens) await admin(relay, 'DELETE', `/tokens/${token.id}`).catch(ignoreMissing);
+  if (itself) await revoke();
+};
+
+// Devices whose removal was cut off while their token still works. Listed, so they can be removed again.
+const halfRemoved = (tokens, listed) => {
+  const ids = tokens.map(({ label }) => String(label).match(/^Focus (focus-(?:mac|android|iphone)-[0-9a-f]+)$/)?.[1]);
+  return [...new Set(ids)]
+    .filter((id) => id && !listed.has(id))
+    .map((id) => ({ id, kind: id.split('-')[1], name: '', lastAt: 0, seen: true, halfRemoved: true }));
 };
 
 const listDevices = async (relay) => {
   const [{ devices }, tokens] = await Promise.all([admin(relay, 'GET', '/devices'), listTokens(relay)]);
-  return devices
-    .filter((device) => !device.revoked)
-    .map((device) => ({
-      id: device.id,
-      ...parseLabel(device.label),
-      lastAt: (device.last_seen_at ?? 0) * 1000,
-      seen: Boolean(device.last_seen_at || tokens.find(({ label }) => label === tokenLabel(device.id))?.last_used_at),
-    }));
+  const active = devices.filter((device) => !device.revoked);
+  const listed = active.map((device) => ({
+    id: device.id,
+    ...parseLabel(device.label),
+    lastAt: (device.last_seen_at ?? 0) * 1000,
+    seen: Boolean(device.last_seen_at || tokens.find(({ label }) => label === tokenLabel(device.id))?.last_used_at),
+  }));
+  return [...listed, ...halfRemoved(tokens, new Set(active.map(({ id }) => id)))];
 };
 
 const pause = (ms, signal) =>

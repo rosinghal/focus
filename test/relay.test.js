@@ -153,6 +153,16 @@ test('removing a phone cuts off both its keys', async (t) => {
   assert.equal(db.tokens.length, 2);
 });
 
+test('a device that kept its token is still listed and can be removed again', async (t) => {
+  const { db, url } = await startRelay(t);
+  const mac = await relay.connect({ url, setupKey: SETUP_KEY });
+  const { id } = await relay.invite(mac, 'mac');
+  db.devices = db.devices.filter((device) => device.id !== id);
+  assert.deepEqual((await relay.listDevices(mac)).map((device) => [device.id, device.halfRemoved ?? false]), [[mac.device.id, false], [id, true]]);
+  await relay.removeDevice(mac, id);
+  assert.equal(db.tokens.length, 2);
+});
+
 test('an iPhone gets an address and a key for Shortcuts', async (t) => {
   const { url } = await startRelay(t);
   const mac = await relay.connect({ url, setupKey: SETUP_KEY });

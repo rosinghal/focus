@@ -161,6 +161,41 @@ test('disconnecting revokes invites nobody used, and keeps phones that connected
   assert.deepEqual(log.saved.invites, []);
 });
 
+test('disconnecting while the relay is unreachable takes this Mac and its invites off later', async () => {
+  const offline = { on: true };
+  const removed = [];
+  const { hub, log } = setUp(
+    { relay: RELAY, leaving: [] },
+    {
+      relay: {
+        removeDevice: async ({ token }, id, options) => {
+          if (offline.on) throw new Error('offline');
+          removed.push([token, id, options?.itself ?? false]);
+        },
+      },
+    },
+  );
+  await hub.pair('mac', 'Priya');
+  await hub.disconnect();
+  assert.equal(hub.status().relay, null);
+  assert.equal(log.saved.leaving.length, 1);
+  assert.equal(JSON.stringify(hub.status()).includes('secret'), false);
+  offline.on = false;
+  await hub.sweep();
+  assert.deepEqual(removed, [['secret-token', 'focus-invite-1', false], ['secret-token', 'focus-mac-1', true]]);
+  assert.deepEqual(log.saved.leaving, []);
+});
+
+test('an invite whose removal was cut off is tried again', async () => {
+  const { hub, log } = setUp({ relay: RELAY });
+  const { id } = await hub.pair('android');
+  log.devices = [device('mac'), device('android', { seen: true, halfRemoved: true })];
+  log.clock += 6 * 60 * 1000;
+  await hub.sweep();
+  assert.deepEqual(log.removed, [id]);
+  assert.deepEqual(log.saved.invites, []);
+});
+
 test('a used invite says so', async () => {
   const join = async () => Promise.reject(Object.assign(new Error('invalid_token'), { status: 401 }));
   const { hub } = setUp({}, { relay: { join } });
