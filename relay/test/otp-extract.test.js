@@ -13,6 +13,13 @@ test('codes are found in common messages', () => {
   assert.equal(extractOtp('Your code is 12345678')?.code, '12345678');
   assert.equal(extractOtp('Use this code to log in to your account: 482913')?.code, '482913');
   assert.equal(extractOtp('Your OTP no: 48291')?.code, '48291');
+  assert.equal(extractOtp('One-time password for your account: 482913')?.code, '482913');
+});
+
+test('a reference or order number does not beat the code', () => {
+  assert.equal(extractOtp('482913 is your OTP. Ref no: 998877')?.code, '482913');
+  assert.equal(extractOtp('482913 is your OTP, ref no: 998877')?.code, '482913');
+  assert.equal(extractOtp('Your OTP is 4821. Order ID: 482913')?.code, '4821');
 });
 
 test('a helpline number does not beat the code', () => {

@@ -114,8 +114,10 @@ function score(candidate, lowerBody, messageHasStrong) {
   const trimmedBefore = before.trimEnd();
   // The words that name the number, without a separator: "Order ID: 482913".
   const label = trimmedBefore.replace(/[\s:#-]+$/, '');
-  // Once a code was mentioned, a separator introduces it: "code to log in to your account: 482913".
-  const codeMentioned = /\b(code|otp|passcode)\b/.test(lowerBody.slice(0, candidate.start));
+  // Once its sentence mentions a code, a separator introduces it: "code to log in to your account: 482913".
+  // Not when the sentence already had a number: "482913 is your OTP, ref no: 998877".
+  const sentence = lowerBody.slice(0, candidate.start).split(/[.!?]\s|\n/).pop();
+  const codeMentioned = /\b(code|otp|passcode|one[- ]time password)\b/.test(sentence) && !/[0-9]{4}/.test(sentence);
   const words = (codeMentioned ? trimmedBefore : label).split(/[ \t\n:;,([/]/);
   const previousWord = words[words.length - 1] || '';
 
