@@ -5,9 +5,9 @@
  *
  * The relay hands this page sealed boxes and a passphrase-wrapped private key.
  * Everything that turns those into a readable code happens here, in the tab.
- * The passphrase is never transmitted, and the unwrapped private key is held in
- * a module-scoped variable only -- never localStorage, never sessionStorage --
- * so closing or locking the tab genuinely takes the ability to decrypt with it.
+ * The passphrase is never transmitted. The unwrapped private key stays in this
+ * tab's memory, unless "Stay unlocked" is ticked, as it is by default: then it is
+ * also kept, unencrypted, in this browser's localStorage until Lock is pressed.
  */
 
 const TOKEN_KEY = 'otp-share.token';
@@ -29,7 +29,7 @@ function setConn(state) {
 
 let sodium = null;
 let readerPublicKey = null;
-let readerPrivateKey = null; // in memory only, for the life of this tab
+let readerPrivateKey = null;
 let pollAbort = null;
 const seen = new Map(); // id -> { record, payload, node }
 
@@ -316,11 +316,13 @@ async function copy(text, button) {
     try { document.execCommand('copy'); } catch { /* nothing more to try */ }
     ta.remove();
   }
-  const original = button.textContent;
+  // Kept from the first click: by the second one the button may still say Copied.
+  button.dataset.label ??= button.textContent;
+  clearTimeout(Number(button.dataset.timer));
   button.textContent = 'Copied';
   button.classList.add('done');
-  setTimeout(() => {
-    button.textContent = original;
+  button.dataset.timer = setTimeout(() => {
+    button.textContent = button.dataset.label;
     button.classList.remove('done');
   }, 1600);
 }
@@ -538,7 +540,7 @@ el('copy-env').addEventListener('click', (event) => copy(cliEnvBlock(), event.cu
 el('copy-json').addEventListener('click', (event) => copy(cliConfigJson(), event.currentTarget));
 
 window.sodiumReady
-  .then((ready) => {
+  .then(async (ready) => {
     sodium = ready;
     if (!token) {
       show('noauth');
@@ -546,7 +548,21 @@ window.sodiumReady
     }
 
     // Already trusted on this device: straight to the codes.
-    const saved = loadRemembered();
+    let saved = loadRemembered();
+    if (saved && saved.pk && saved.sk) {
+      let current;
+      try {
+        current = (await api('/keybundle')).body;
+      } catch (err) {
+        fail(err);
+        return;
+      }
+      // Set up again since, so the saved key opens nothing that arrives now.
+      if (current.public_key !== saved.pk) {
+        forgetRemembered();
+        saved = null;
+      }
+    }
     if (saved && saved.pk && saved.sk) {
       readerPublicKey = sodium.from_base64(saved.pk, sodium.base64_variants.ORIGINAL);
       readerPrivateKey = sodium.from_base64(saved.sk, sodium.base64_variants.ORIGINAL);
