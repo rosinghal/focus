@@ -60,7 +60,7 @@ Linux server with Node 20 or newer, and a web address for it with HTTPS, such as
    With nginx, use `proxy_pass http://127.0.0.1:3000;` and pass on `X-Forwarded-For` and `X-Forwarded-Proto`.
 3. Open `https://codes.example.com/healthz`. It should say `"ok":true`.
 
-After connecting your Mac you can delete the `BOOTSTRAP_ADMIN_TOKEN` line from `/var/lib/focus-relay/.env` and run
+After connecting your first device you can delete the `BOOTSTRAP_ADMIN_TOKEN` line from `/var/lib/focus-relay/.env` and run
 `sudo systemctl restart focus-relay`. Focus only needs the setup key once.
 
 ### On Dokku instead
@@ -84,7 +84,7 @@ dokku letsencrypt:enable otp-codes
 - `checks:disable` makes Dokku stop the old relay before it starts a new one. Two running at once would overwrite each
   other's data.
 - The last line needs the [letsencrypt plugin](https://github.com/dokku/dokku-letsencrypt), with your email address set.
-- `dokku config:get otp-codes BOOTSTRAP_ADMIN_TOKEN` shows the **setup key**. After connecting your Mac, remove it with
+- `dokku config:get otp-codes BOOTSTRAP_ADMIN_TOKEN` shows the **setup key**. After connecting your first device, remove it with
   `dokku config:unset otp-codes BOOTSTRAP_ADMIN_TOKEN`.
 - Devices, keys and the relay itself are in `/var/lib/dokku/data/storage/otp-codes`. Include that folder in your backups.
 - The relay updates itself as described below; Dokku isn't involved. `dokku logs otp-codes` shows what it's doing and
@@ -105,6 +105,10 @@ of its own with a `.env` file (`BOOTSTRAP_ADMIN_TOKEN`, `PORT`, `HOST`) and star
 
 ## Connect your devices
 
+Start with the Mac or an Android phone, whichever you have at hand. The first one asks for the relay's address and setup key.
+
+### Start with the Mac
+
 <img src="screenshots/codes-settings.png" alt="Codes tab in the Mac's settings" width="360" align="right" />
 
 1. **Mac:** Settings › Codes › **Connect…**, then enter the relay's address and setup key. Use **Copy recovery passphrase**
@@ -117,6 +121,18 @@ of its own with a `.env` file (`BOOTSTRAP_ADMIN_TOKEN`, `PORT`, `HOST`) and star
 
 <br clear="right" />
 
+### Start with an Android phone
+
+1. On the phone, open Focus › Setup › Codes and tap **Set up with a relay**. Enter the relay's address and setup key.
+2. Save the **recovery passphrase** in a password manager. It reconnects the relay if you lose the phone. You can see it again
+   under Codes, after your fingerprint or PIN.
+3. To add a Mac later, open **Devices** there, tap **Make an invite** and send it to yourself. On the Mac choose Settings ›
+   Codes › **Connect…** › **I have an invite**. It works once, within an hour. The Mac can then add iPhones, more Android phones
+   and email.
+
+A relay that is already set up asks for its recovery passphrase. If you lost it, **start over** makes new keys and removes every
+device, so they have to be added again.
+
 ## Share with other people
 
 One relay is one account, and several people can use it. Everyone connected sees every code from every phone and mailbox,
@@ -126,7 +142,7 @@ One relay is one account, and several people can use it. Everyone connected sees
 - Their Mac: **Invite another Mac** makes an invite to send them privately. They choose Settings › Codes › **Connect…** ›
   **I have an invite**. It works once, within an hour. Their Mac can then add their own phones.
 
-Anyone with a connected Mac can add and remove devices. **Remove** stops a device from sending and seeing new codes at once.
+Anyone with a connected Mac, or a phone that was connected with the setup key, can add and remove devices. **Remove** stops a device from sending and seeing new codes at once.
 People who shouldn't see each other's codes need separate relays.
 
 ## Privacy

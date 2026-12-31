@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.90.0] - 2026-12-31
+
+### Added
+- Android: connect to a relay from the phone, without a Mac. Under Setup › Codes, choose **Set up with a relay** and enter its address and setup key. Focus shows a recovery passphrase to save.
+- Android: a phone connected this way lists the connected devices, can remove them, and makes invites for a Mac to join later. Each asks for your fingerprint or PIN.
+
 ## [1.89.1] - 2026-12-31
 
 ### Changed

@@ -61,7 +61,7 @@ Phone, Messages and Camera below. **Swipe left** for every app in expandable cat
 
 ### Sign-in codes (optional)
 Codes from your other phones, Mac and email arrive as a notification with **Copy code**, and the newest one sits on the
-home and sleep screens for 10 minutes. This phone can share the codes texted to it. Set it up under **Setup › Codes**;
+home and sleep screens for 10 minutes. This phone can share the codes texted to it. Set it up under **Setup › Codes**, with or without a Mac;
 details are in [Sign-in codes](codes.md).
 
 ### Pomodoro, report and updates
