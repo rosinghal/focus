@@ -112,11 +112,13 @@ function score(candidate, lowerBody, messageHasStrong) {
   if (!vouched) return 0;
 
   const trimmedBefore = before.trimEnd();
-  const words = trimmedBefore.split(/[ \t\n:;,([/]/);
+  // The words that name the number, without a separator: "Order ID: 482913".
+  const label = trimmedBefore.replace(/[\s:#-]+$/, '');
+  const words = label.split(/[ \t\n:;,([/]/);
   const previousWord = words[words.length - 1] || '';
 
   if (NEGATIVE_PREVIOUS_WORDS.has(previousWord)) total -= 20;
-  if (NEGATIVE_PREVIOUS_PHRASES.some((p) => trimmedBefore.endsWith(p))) total -= 20;
+  if (NEGATIVE_PREVIOUS_PHRASES.some((p) => label.endsWith(p))) total -= 20;
   if (CURRENCY_SUFFIXES.some((s) => trimmedBefore.endsWith(s))) total -= 20;
   if (trimmedBefore.endsWith('x')) total -= 20;
 
