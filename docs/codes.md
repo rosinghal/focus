@@ -37,12 +37,44 @@ Email and Messages work on the Mac without a relay. Everything else needs one.
 
 ## Set up a relay
 
-Devices reach each other through a relay: a small server you run yourself. Focus works with the `otp-share` relay (its
-repository is private, so ask its author for access). It needs Node 20 or newer, an HTTPS address, and two settings:
+Devices reach each other through a relay: a small server you run yourself. Its code is in [`relay/`](../relay). You need a
+Linux server with Node 20 or newer, and a web address for it with HTTPS, such as `codes.example.com`.
 
-- `BOOTSTRAP_ADMIN_TOKEN`: a long random text, such as from `openssl rand -base64 32`. This is the **setup key** Focus asks
-  for. Focus uses it once to make its own key, so you can remove it from the server afterwards.
-- `DATA_DIR`: a folder that is kept when you update the server.
+1. On the server, run:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/rosinghal/focus/main/relay/install.sh | sudo bash
+   ```
+
+   It creates a `focus-relay` service that starts with the server, and prints the **setup key** Focus asks for. If port 3000
+   is taken, end the command with `sudo PORT=3100 bash` instead.
+2. Point your web address at it. With [Caddy](https://caddyserver.com), which also takes care of HTTPS, add this to
+   `/etc/caddy/Caddyfile` and run `sudo systemctl reload caddy`:
+
+   ```
+   codes.example.com {
+     reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+   With nginx, use `proxy_pass http://127.0.0.1:3000;` and pass on `X-Forwarded-For` and `X-Forwarded-Proto`.
+3. Open `https://codes.example.com/healthz`. It should say `"ok":true`.
+
+After connecting your Mac you can delete the `BOOTSTRAP_ADMIN_TOKEN` line from `/var/lib/focus-relay/.env` and run
+`sudo systemctl restart focus-relay`. Focus only needs the setup key once.
+
+### Updates
+
+The relay checks Focus's releases every 6 hours and installs a new version by itself, with a pause of a few seconds. If the
+new version doesn't start, it goes back to the previous one. Nothing logs in to your server, and devices, keys and settings
+in `/var/lib/focus-relay` are kept.
+
+- See what it's doing: `journalctl -u focus-relay`.
+- Check for an update now: `sudo systemctl restart focus-relay`.
+- The updater itself (`launcher.js`) doesn't change on its own. Run the install command again to renew it.
+
+Whoever can publish a Focus release decides what runs on your relay. To run it without systemd, put `launcher.js` in a folder
+of its own with a `.env` file (`BOOTSTRAP_ADMIN_TOKEN`, `PORT`, `HOST`) and start it with `node launcher.js`.
 
 ## Connect your devices
 
