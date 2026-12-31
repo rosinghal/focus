@@ -29,6 +29,9 @@ test('an amount or card number does not hide the code', () => {
   assert.equal(extractOtp('OTP for payment of Rs 5000 from your account: 482913')?.code, '482913');
   assert.equal(extractOtp('Your code 482913 USD 50.00 at Shop')?.code, '482913');
   assert.equal(extractOtp('Your code is 482913\nRs 500 at Amazon')?.code, '482913');
+  assert.equal(extractOtp('Payment of 5000 INR. 4821 is your OTP')?.code, '4821');
+  assert.equal(extractOtp('Paid 5000 INR - 4821 is your OTP')?.code, '4821');
+  assert.equal(extractOtp('Pay 5000 rupees. 4821 is your OTP')?.code, '4821');
   assert.equal(extractOtp('OTP to pay 5000 rupees from your account: 482913')?.code, '482913');
   assert.equal(extractOtp('OTP for card ending 4321 on your account: 482913')?.code, '482913');
   assert.equal(extractOtp('OTP to authorise Rs 12000 with your credit card: 482913')?.code, '482913');

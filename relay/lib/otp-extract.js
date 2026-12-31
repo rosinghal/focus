@@ -97,11 +97,16 @@ function findCandidates(body) {
 
 const AMOUNT = /(\b(rs|inr|usd|eur|gbp)\b\.?|[$£€₹])\s*[0-9][0-9,]*(\.[0-9]+)?/g;
 
+// "5000 INR", but not the start of the next amount: "482913 USD 50.00".
+const AMOUNT_UNIT = /^\s*(rupees|dollars|euros|pounds|rs(?!\.?[ \t]*[0-9])|(inr|usd|eur|gbp)(?![ \t]*[0-9]))\b/;
+
 const MENTION = '(?:code|otp|passcode|one[- ]time password)';
 const NUMBER = '[0-9]{3}[ -]?[0-9]';
 // The sentence already gave its code: "482913 is your OTP", "OTP no: 482913", "OTP to log in: 482913".
 const CODE_GIVEN = new RegExp(`${NUMBER}.*\\b${MENTION}\\b|\\b(?:is|${MENTION}(?: no| number)?)\\b\\W*${NUMBER}` +
   `|\\b${MENTION}\\b[^0-9]*(?::|\\s-)\\s*${NUMBER}`);
+// "482913 is your OTP" says so itself, whatever comes before it: "Paid 5000 INR - 482913 is your OTP".
+const CALLED_CODE = new RegExp(`^\\s*(?:is|as)\\b[^0-9.]*\\b${MENTION}\\b`);
 const CODE_MENTIONED = new RegExp(`\\b${MENTION}\\b`);
 
 function score(candidate, lowerBody, messageHasStrong) {
@@ -130,10 +135,12 @@ function score(candidate, lowerBody, messageHasStrong) {
   const words = (codeMentioned ? trimmedBefore : label).split(/[ \t\n:;,([/]/);
   const previousWord = words[words.length - 1] || '';
 
-  if (NEGATIVE_PREVIOUS_WORDS.has(previousWord)) total -= 20;
-  if (NEGATIVE_PREVIOUS_PHRASES.some((p) => label.endsWith(p))) total -= 20;
-  if (CURRENCY_SUFFIXES.some((s) => trimmedBefore.endsWith(s))) total -= 20;
-  if (/^\s*(rs|inr|usd|eur|gbp|rupees|dollars|euros|pounds)\b(?!\.?\s*[0-9])/.test(after)) total -= 20;
+  if (!CALLED_CODE.test(after)) {
+    if (NEGATIVE_PREVIOUS_WORDS.has(previousWord)) total -= 20;
+    if (NEGATIVE_PREVIOUS_PHRASES.some((p) => label.endsWith(p))) total -= 20;
+    if (CURRENCY_SUFFIXES.some((s) => trimmedBefore.endsWith(s))) total -= 20;
+  }
+  if (AMOUNT_UNIT.test(after)) total -= 20;
   if (trimmedBefore.endsWith('x')) total -= 20;
 
   const decimalBefore = trimmedBefore.endsWith('.') && isDigit(trimmedBefore.at(-2));
