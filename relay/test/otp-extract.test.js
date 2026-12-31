@@ -8,10 +8,19 @@ test('codes are found in common messages', () => {
   assert.equal(extractOtp('Your OTP is 482913. Do not share it with anyone.')?.code, '482913');
   assert.equal(extractOtp('482913 is your verification code')?.code, '482913');
   assert.equal(extractOtp('Your OTP for the purchase of Rs 1500 on card 4321 is 837261')?.code, '837261');
+  assert.equal(extractOtp('482913 is your Facebook code')?.code, '482913');
+  assert.equal(extractOtp('Your code is 12345678')?.code, '12345678');
+});
+
+test('a helpline number does not beat the code', () => {
+  assert.equal(extractOtp('123456 is your OTP. Not you? Call 1800 2098')?.code, '123456');
+  assert.equal(extractOtp('OTP is 4821. Not you? Call 180026 now')?.code, '4821');
 });
 
 test('messages without a code are left alone', () => {
   assert.equal(extractOtp('Never share your OTP with anyone.')?.code, undefined);
   assert.equal(extractOtp('Rs 2500 was debited from account 1234')?.code, undefined);
+  assert.equal(extractOtp('Use code SAVE20 at checkout for 20% off')?.code, undefined);
+  assert.equal(extractOtp('Deliver to PIN code 560001')?.code, undefined);
   assert.equal(extractOtp('See you at 6')?.code, undefined);
 });

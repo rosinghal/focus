@@ -3,11 +3,10 @@
 /**
  * Decides whether an SMS is a one-time passcode, and pulls the code out.
  *
- * A line-for-line port of android/.../OtpExtractor.kt, used only by the
- * Shortcuts endpoint: an iPhone automation posts the whole message, and the
- * relay has to find the code the way the Android app would have on-device.
- * Keep the two in step -- test/otp-extract.test.js runs the same corpus as
- * OtpCorpusTest.kt, so a change to one that is not made to the other fails.
+ * Used only by the Shortcuts endpoint: an iPhone automation posts the whole
+ * message, and the relay has to find the code itself. It began as a port of
+ * otp-share's OtpExtractor.kt, which isn't in this repo, and nothing keeps the
+ * two in step. Focus's own detector for texts it reads itself is src/codes.js.
  *
  * The costs are asymmetric: a miss costs one manually-typed code, while a
  * false positive puts an unrelated private message on the reader. So a message
@@ -27,7 +26,7 @@ const STRONG = [
 const WEAK = [
   'code is', 'code:', 'your code', 'pin is', 'pin:', 'otp:', 'token is',
   'verify', 'verification', 'authenticate', 'log in', 'login', 'sign in',
-  'signin', 'confirm', 'valid for', 'expires in', 'valid till',
+  'signin', ' code', 'confirm', 'valid for', 'expires in', 'valid till',
 ];
 
 const PROMO = [
@@ -39,12 +38,13 @@ const PROMO = [
 const NEGATIVE_PREVIOUS_WORDS = new Set([
   'rs', 'rs.', 'inr', 'usd', 'eur', 'gbp', 'amount', 'bal', 'balance',
   'avl', 'a/c', 'ac', 'acct', 'account', 'card', 'ref', 'ref.', 'txn',
-  'invoice', 'order', 'booking', 'seat', 'pnr', 'ticket', 'loan', 'emi',
+  'invoice', 'order', 'booking', 'seat', 'pnr', 'ticket', 'loan', 'emi', 'call', 'dial',
   'policy', 'tracking', 'awb', 'id', 'no', 'no.', 'number', 'vehicle',
   'appointment', 'flight', 'train', 'bill', 'receipt', 'points',
 ]);
 
-const NEGATIVE_PREVIOUS_PHRASES = ['ending with', 'ending in', 'ending', 'last 4 digits', 'last four digits'];
+const NEGATIVE_PREVIOUS_PHRASES = ['ending with', 'ending in', 'ending', 'last 4 digits', 'last four digits',
+  'pin code', 'zip code', 'postal code', 'country code', 'area code'];
 
 const MASKED_NUMBER = /^X{2,}[0-9]+$/;
 
@@ -136,7 +136,7 @@ function score(candidate, lowerBody, messageHasStrong) {
     if (timeBefore || timeAfter) total -= 10;
   }
 
-  if (value.length >= 8 && !has(STRONG, before)) total -= 8;
+  if (value.length >= 8 && !has(STRONG, before) && !has(WEAK, before)) total -= 8;
 
   return total;
 }
