@@ -11,4 +11,5 @@ The rest belongs to Focus:
 
 - `launcher.js` runs the relay on a server and updates it from Focus's releases.
 - `build.js` packs the relay into `focus-relay-<version>.json`, which `release.yml` attaches to every release.
+- `Dockerfile` runs the launcher in a container, for Dokku. Everything it keeps is in `/data`.
 - `install.sh` sets the launcher up as a systemd service.

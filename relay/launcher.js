@@ -3,6 +3,7 @@
 /**
  * Runs the Focus relay and keeps it up to date. One file with no dependencies: put it in a folder on any server with
  * Node 20 or newer and run it. It downloads the relay from Focus's releases, so it needs no login to the server.
+ * Everything it writes goes next to it, or in RELAY_HOME when that is set.
  */
 
 const fs = require('node:fs');
@@ -201,7 +202,7 @@ const createLauncher = ({ home, env = process.env, releasesUrl = RELEASES_URL, l
 };
 
 if (require.main === module) {
-  const launcher = createLauncher({ home: __dirname });
+  const launcher = createLauncher({ home: process.env.RELAY_HOME || __dirname });
   const quit = () => launcher.stop().then(() => process.exit(0));
   process.on('SIGTERM', quit);
   process.on('SIGINT', quit);
