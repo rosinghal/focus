@@ -22,6 +22,7 @@ test('a reference or order number does not beat the code', () => {
   assert.equal(extractOtp('482-913 is your OTP, ref no: 998877')?.code, '482913');
   assert.equal(extractOtp('Your OTP to log in: 4821, ref no: 998877')?.code, '4821');
   assert.equal(extractOtp('Your OTP is 4821 (ref: 998877)')?.code, '4821');
+  assert.equal(extractOtp('Card 482913 is active, your code is 4821')?.code, '4821');
   assert.equal(extractOtp('Your OTP is 4821. Order ID: 482913')?.code, '4821');
 });
 
@@ -49,5 +50,6 @@ test('messages without a code are left alone', () => {
   assert.equal(extractOtp('Deliver to PIN code 560001')?.code, undefined);
   assert.equal(extractOtp('Deliver to PIN code - 560001')?.code, undefined);
   assert.equal(extractOtp('Order ID: 482913. Show the QR code at the counter')?.code, undefined);
+  assert.equal(extractOtp('Order 482913 is ready, show QR code at the counter')?.code, undefined);
   assert.equal(extractOtp('See you at 6')?.code, undefined);
 });

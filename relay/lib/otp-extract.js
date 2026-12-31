@@ -106,7 +106,8 @@ const NUMBER = '[0-9]{3}[ -]?[0-9]';
 const CODE_GIVEN = new RegExp(`${NUMBER}.*\\b${MENTION}\\b|\\b(?:is|${MENTION}(?: no| number)?)\\b\\W*${NUMBER}` +
   `|\\b${MENTION}\\b[^0-9]*(?::|\\s-)\\s*${NUMBER}`);
 // "482913 is your OTP" says so itself, whatever comes before it: "Paid 5000 INR - 482913 is your OTP".
-const CALLED_CODE = new RegExp(`^\\s*(?:is|as)\\b[^0-9.]*\\b${MENTION}\\b`);
+const CALLED_CODE = new RegExp(
+  `^ *(?:is|as) +(?:(?:your|the|an?)\\b(?:[^0-9.,;:!?\\n ]| (?!-))*|[a-z]+ +)?\\b${MENTION}\\b`);
 const CODE_MENTIONED = new RegExp(`\\b${MENTION}\\b`);
 
 function score(candidate, lowerBody, messageHasStrong) {
