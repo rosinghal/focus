@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>OTP Share</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#128273;</text></svg>">
+</head>
+<body>
+
+<header class="bar">
+  <span class="brand">OTP&nbsp;Share</span>
+  <span id="conn" class="conn" data-state="idle" title="Connection to the relay"></span>
+  <button id="lock-btn" class="ghost" type="button" hidden>Lock</button>
+</header>
+
+<main id="app">
+
+  <!-- No reader token: the page is useless without an invite link. -->
+  <section id="screen-noauth" class="screen" hidden>
+    <h1>You need an invite link</h1>
+    <p class="muted">
+      This page only works when opened via a link that carries a reader token,
+      which looks like <code>https://&hellip;/#t=otps_&hellip;</code>
+    </p>
+    <p class="muted">Ask whoever runs this relay to send you one, or mint it yourself:</p>
+    <pre class="cmd">otp-share token add --label "your name"</pre>
+  </section>
+
+  <!-- Have a token, need the passphrase to unwrap the reader private key. -->
+  <section id="screen-locked" class="screen" hidden>
+    <h1>Unlock</h1>
+    <p class="muted">
+      Codes are encrypted end to end. Your passphrase unwraps the key in this
+      browser &mdash; it is never sent to the server.
+    </p>
+    <form id="unlock-form" autocomplete="off">
+      <label class="field">
+        <span>Passphrase</span>
+        <input id="passphrase" type="password" inputmode="text" autocapitalize="characters"
+               spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required>
+      </label>
+      <label class="check">
+        <input id="remember" type="checkbox" checked>
+        <span>Stay unlocked on this device <em>&mdash; skips the passphrase next time. Lock clears it.</em></span>
+      </label>
+      <button id="unlock-btn" class="primary" type="submit">Unlock</button>
+    </form>
+    <p id="unlock-status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- Unlocked: live codes. -->
+  <section id="screen-vault" class="screen" hidden>
+    <div id="empty" class="empty">
+      <div class="pulse"></div>
+      <p>Waiting for a code&hellip;</p>
+      <p class="muted small">Codes appear here the moment they reach your phone.</p>
+    </div>
+    <ul id="otp-list" class="otp-list"></ul>
+
+    <!--
+      Paired phones. Listing devices needs admin scope, so this stays hidden
+      for an ordinary reader token rather than showing them a permission error.
+    -->
+    <details id="devices-panel" class="export" hidden>
+      <summary>Paired phones</summary>
+      <div class="export-body">
+        <ul id="device-list" class="device-list"></ul>
+        <p class="muted small">
+          Each phone has its own secret and can be revoked on its own with
+          <code>otp-share device revoke &lt;id&gt;</code>. A phone can send codes;
+          it can never read one.
+        </p>
+      </div>
+    </details>
+
+    <!--
+      Handing the reader key to another machine. The unwrapped private key is
+      already in this tab, so showing it here adds no exposure the tab did not
+      already have -- but it is the credential that decrypts everything, so it
+      stays behind an explicit reveal.
+    -->
+    <details id="cli-export" class="export">
+      <summary>Set up the CLI on another machine</summary>
+      <div class="export-body">
+        <p class="muted small">
+          Paste this into a shell on the other machine, then run
+          <code>otp-share get --wait 60</code>. Requires
+          <code>npm i -g</code> from the repo's <code>cli/</code> first.
+        </p>
+        <pre id="cli-env" class="cmd"></pre>
+        <div class="export-actions">
+          <button id="copy-env" class="copy" type="button">Copy</button>
+          <button id="copy-json" class="ghost" type="button">Copy as config.json</button>
+        </div>
+        <p class="warn small">
+          <strong>OTP_SHARE_PRIVATE_KEY decrypts every code, past and future.</strong>
+          It needs no token and no passphrase. Move it over a channel you trust,
+          into a secrets store or <code>~/.otp-share/config.json</code> —
+          never a repo, a chat message, or a CI log.
+        </p>
+      </div>
+    </details>
+  </section>
+
+  <section id="screen-error" class="screen" hidden>
+    <h1>Something went wrong</h1>
+    <p id="error-text" class="status error"></p>
+    <button id="retry-btn" class="primary" type="button">Try again</button>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <span class="muted small">
+    The relay stores ciphertext only. Decryption happens in this tab.
+  </span>
+</footer>
+
+<script src="/vendor/sodium.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
