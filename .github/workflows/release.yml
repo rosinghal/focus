@@ -125,6 +125,11 @@ jobs:
           name: apk
           path: dist
         continue-on-error: true
+      # On every release, so a relay finds the newest one without searching. An unchanged relay is the same file and isn't restarted.
+      - env:
+          VERSION: ${{ needs.prep.outputs.version }}
+        run: |
+          if [ -f relay/build.js ]; then node relay/build.js "dist/focus-relay-$VERSION.json"; fi
       - env:
           VERSION: ${{ needs.prep.outputs.version }}
           EXISTS: ${{ needs.prep.outputs.exists }}
@@ -133,6 +138,7 @@ jobs:
         run: |
           files=()
           [ -f "dist/focus-$VERSION.apk" ] && files+=("dist/focus-$VERSION.apk")
+          [ -f "dist/focus-relay-$VERSION.json" ] && files+=("dist/focus-relay-$VERSION.json")
           if [ "$EXISTS" = true ]; then
             [ ${#files[@]} -gt 0 ] && gh release upload "v$VERSION" "${files[@]}" --clobber
             exit 0
@@ -146,6 +152,10 @@ jobs:
             fi
             if [ "$APK" = true ]; then
               echo "Android: **focus-$VERSION.apk**. Installed copies update themselves from it."
+              echo
+            fi
+            if [ -f "dist/focus-relay-$VERSION.json" ]; then
+              echo "**focus-relay-$VERSION.json** is for relay servers, which update themselves from it."
               echo
             fi
             echo "Full changelog: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"

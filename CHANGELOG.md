@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.88.0] - 2026-12-31
+
+### Added
+- The relay for sharing sign-in codes is now part of Focus, with one command to set it up on a Linux server. See [docs/codes.md](docs/codes.md#set-up-a-relay).
+- Relays set up this way update themselves from Focus's releases, and go back to the previous version if an update doesn't start.
+
 ## [1.87.4] - 2026-12-31
 
 ### Added
