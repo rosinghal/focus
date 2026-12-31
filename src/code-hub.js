@@ -7,10 +7,11 @@ const FRESH_MS = 2 * 60 * 1000;
 const PAIR_MS = 5 * 60 * 1000;
 const INVITE_MS = 60 * 60 * 1000;
 const SWEEP_MS = 60 * 1000;
+const GIVE_UP_MS = 30 * 24 * 60 * 60 * 1000;
 const SEND_RETRY_MS = [0, 3000, 15 * 1000, 60 * 1000];
 const MAX_MAILBOXES = 5;
 
-const NO_CODES = { relay: null, invites: [], mailboxes: [], messages: false, showCard: true, autoCopy: false };
+const NO_CODES = { relay: null, invites: [], leaving: [], mailboxes: [], messages: false, showCard: true, autoCopy: false };
 
 const CONNECT_ERRORS = {
   'already-set-up': 'This relay is already set up. Enter its recovery passphrase, or start over and add your phones again.',
@@ -150,18 +151,37 @@ const createHub = ({
   };
 
   // A phone keeps the device its invite made; a Mac makes its own when it joins.
-  const isUnused = (kind, device) => Boolean(device) && !(kind === 'android' && device.seen);
+  const isUnused = (kind, device) => Boolean(device) && (device.halfRemoved || !(kind === 'android' && device.seen));
 
-  // Open invites would otherwise outlive the only Mac that knows when they run out.
-  const useRelay = async (connected) => {
+  // Open invites would otherwise outlive the only Mac that knows when they run out. They are kept, with the token that
+  // can revoke them, until the relay has confirmed.
+  const useRelay = async (connected, { leave = false } = {}) => {
     const { relay: previous, invites } = settings;
+    const left = previous && (invites.length || leave)
+      ? [{ url: previous.url, token: previous.token, invites, self: leave ? previous.device.id : null, until: now() + GIVE_UP_MS }]
+      : [];
     devices = [];
-    update({ relay: connected, invites: [] });
+    update({ relay: connected, invites: [], leaving: [...settings.leaving, ...left] });
     startRelay();
-    if (!previous || !invites.length) return;
-    const listed = await relay.listDevices(previous).catch(() => []);
+    // A new relay is ready to use even while the old one doesn't answer.
+    const finished = finishLeaving();
+    if (leave) await finished;
+  };
+
+  const revokeLeft = async ({ url, token, invites, self }) => {
+    const left = { url, token };
+    const listed = invites.length ? await relay.listDevices(left) : [];
     for (const { id, kind } of invites) {
-      if (isUnused(kind, listed.find((device) => device.id === id))) await relay.removeDevice(previous, id).catch(() => {});
+      if (isUnused(kind, listed.find((device) => device.id === id))) await relay.removeDevice(left, id);
+    }
+    if (self) await relay.removeDevice(left, self, { itself: true });
+  };
+
+  const finishLeaving = async () => {
+    for (const item of settings.leaving) {
+      // A refused token means this Mac is off that relay already.
+      const done = await revokeLeft(item).then(() => true, (error) => [401, 403].includes(error?.status));
+      if (done || item.until <= now()) update({ leaving: settings.leaving.filter((other) => other !== item) });
     }
   };
 
@@ -203,10 +223,7 @@ const createHub = ({
 
   // Other people's devices stay connected; only this Mac leaves.
   const disconnect = async () => {
-    const { relay: connected } = settings;
-    if (!connected) return;
-    await useRelay(null);
-    await relay.removeDevice(connected, connected.device.id).catch(() => {});
+    if (settings.relay) await useRelay(null, { leave: true });
   };
 
   const refresh = async () => {
@@ -227,6 +244,7 @@ const createHub = ({
 
   // Invites nobody used stop working, even if Focus was closed while they ran out.
   const sweep = async () => {
+    await finishLeaving();
     const { relay: connected, invites } = settings;
     const expired = invites.filter(({ until }) => until <= now());
     if (!expired.length || !(await refresh())) return;
@@ -359,6 +377,7 @@ const createHub = ({
     join,
     refresh,
     disconnect,
+    sweep,
     pair,
     checkPairing,
     cancelPairing,

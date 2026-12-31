@@ -50,6 +50,7 @@ const startRelay = async (t) => {
     if (route === 'GET /tokens') return reply(200, { tokens: db.tokens });
     if (route === 'GET /devices') return reply(200, { devices: db.devices });
     if (req.method === 'DELETE') {
+      if (db.refuse?.(pathname)) return reply(503, { error: 'unavailable' });
       const [, list, id] = pathname.replace('/api/v1', '').split('/');
       db[list] = db[list].filter((entry) => entry.id !== id);
       return reply(200, { revoked: id });
@@ -153,6 +154,16 @@ test('removing a phone cuts off both its keys', async (t) => {
   assert.equal(db.tokens.length, 2);
 });
 
+test('a device that kept its token is still listed and can be removed again', async (t) => {
+  const { db, url } = await startRelay(t);
+  const mac = await relay.connect({ url, setupKey: SETUP_KEY });
+  const { id } = await relay.invite(mac, 'mac');
+  db.devices = db.devices.filter((device) => device.id !== id);
+  assert.deepEqual((await relay.listDevices(mac)).map((device) => [device.id, device.halfRemoved ?? false]), [[mac.device.id, false], [id, true]]);
+  await relay.removeDevice(mac, id);
+  assert.equal(db.tokens.length, 2);
+});
+
 test('an iPhone gets an address and a key for Shortcuts', async (t) => {
   const { url } = await startRelay(t);
   const mac = await relay.connect({ url, setupKey: SETUP_KEY });
@@ -176,6 +187,20 @@ test("another person's Mac joins with an invite that then stops working", async 
   await assert.rejects(relay.join(text), ({ status }) => status === 401);
   await relay.removeDevice(theirs, theirs.device.id);
   await assert.rejects(relay.listDevices(theirs), ({ status }) => status === 401);
+});
+
+test('a join that is cut off while the invite is taken back can be tried again', async (t) => {
+  const { db, url } = await startRelay(t);
+  const mac = await relay.connect({ url, setupKey: SETUP_KEY });
+  const { id, text } = await relay.invite(mac, 'mac');
+  for (const list of ['tokens', 'devices']) {
+    db.refuse = (path) => path.includes(`/${list}/`);
+    await assert.rejects(relay.join(text), ({ status }) => status === 503);
+  }
+  db.refuse = null;
+  await relay.join(text);
+  assert.equal((await relay.listDevices(mac)).some((device) => device.id === id), false);
+  await assert.rejects(relay.join(text), ({ status }) => status === 401);
 });
 
 test("a phone's code is not a Mac invite", async (t) => {

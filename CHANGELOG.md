@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.90.1] - 2026-12-31
+
+### Fixed
+- Mac: removing a device from the relay can't leave it with access anymore if the connection drops halfway. It stays listed until it's fully removed.
+- Mac: disconnecting while the relay can't be reached takes this Mac and its unused invites off it later, as soon as the relay answers.
+
 ## [1.90.0] - 2026-12-31
 
 ### Added

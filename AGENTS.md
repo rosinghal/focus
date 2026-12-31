@@ -239,7 +239,7 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
   keep it matching `otp.js`. `src/codes.js` and `Codes.kt` must detect and merge the same way, so change both with their tests.
   The relay's protocol belongs to the otp-share project; one relay is one account and any connected Mac is an admin, as is an Android phone connected with the setup key. The
   relay's device list is the source of truth (labels `Focus <kind>: <name>`, tokens labelled `Focus <device id>`). An invite
-  for a Mac is swapped for the Mac's own keys in `join`; unused invites are revoked (`sweep`). `codes.json` holds secrets and
+  for a Mac is swapped for the Mac's own keys in `join`; unused invites are revoked (`sweep`). A removal can be cut off: `listDevices` also returns devices of which only a token is left (`halfRemoved`), and what a disconnected Mac still has to take back waits in `leaving` in `codes.json`. `codes.json` holds secrets and
   `hub.status()` must not leak them. A code is announced once (`onNew`), only when under 2 minutes old, never over the lock.
   In a meeting digits are hidden in the card, menu and title. Android: `CodesHub` (`CodesHub.kt`) fetches only while the
   screen is on, `SmsReceiver` seals and sends texts, `CodeChip` / `CodesPage` (`CodesUi.kt`) are shared by the home and sleep
