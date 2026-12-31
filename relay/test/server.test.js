@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const { build } = require('../lib/config');
 const { Store } = require('../lib/store');
+const { clientIp } = require('../lib/http');
 
 // --------------------------------------------------------------------- harness
 
@@ -52,11 +53,12 @@ test('store: tokens are persisted only as hashes', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('store: a corrupt state file is quarantined rather than silently reset', () => {
+test('store: a corrupt state file stops every start rather than being silently reset', () => {
   const dir = tempDir();
   fs.writeFileSync(path.join(dir, 'tokens.json'), '{ this is not json');
   assert.throws(() => new Store(dir), /Corrupt store/);
-  assert.ok(fs.readdirSync(dir).some((f) => f.includes('.corrupt.')), 'original file is preserved');
+  assert.throws(() => new Store(dir), /Corrupt store/, 'a restart must not come up empty');
+  assert.equal(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8'), '{ this is not json');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -74,15 +76,10 @@ test('config: reads .env.local, which is where the InstaPods CLI writes', (t) =>
   // Regression: reading only .env made every `instapods env set` silently
   // ineffective on the pod -- DATA_DIR ignored, bootstrap token absent, so
   // provisioning failed with 401 against a pod that looked healthy.
-  const dir = tempDir();
-  const appDir = path.resolve(__dirname, '..');
-
+  const appDir = tempDir();
   const envPath = path.join(appDir, '.env');
   const localPath = path.join(appDir, '.env.local');
-  t.after(() => {
-    for (const p of [envPath, localPath]) fs.rmSync(p, { force: true });
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
+  t.after(() => fs.rmSync(appDir, { recursive: true, force: true }));
 
   fs.writeFileSync(envPath, 'OTP_TTL_SECONDS=111\nRATE_READ_PER_HOUR=222\n');
   fs.writeFileSync(localPath, 'OTP_TTL_SECONDS=333\n');
@@ -93,7 +90,7 @@ test('config: reads .env.local, which is where the InstaPods CLI writes', (t) =>
   delete process.env.RATE_READ_PER_HOUR;
 
   try {
-    const config = build();
+    const config = build(appDir);
     assert.equal(config.otpTtlSeconds, 333, '.env.local must win over .env');
     assert.equal(config.rateLimits.readPerHour, 222, '.env is still read for keys .env.local omits');
   } finally {
@@ -102,14 +99,22 @@ test('config: reads .env.local, which is where the InstaPods CLI writes', (t) =>
 });
 
 test('config: a real environment variable beats both files', (t) => {
-  const appDir = path.resolve(__dirname, '..');
+  const appDir = tempDir();
   const localPath = path.join(appDir, '.env.local');
   t.after(() => {
-    fs.rmSync(localPath, { force: true });
+    fs.rmSync(appDir, { recursive: true, force: true });
     delete process.env.OTP_TTL_SECONDS;
   });
 
   fs.writeFileSync(localPath, 'OTP_TTL_SECONDS=333\n');
   process.env.OTP_TTL_SECONDS = '444';
-  assert.equal(build().otpTtlSeconds, 444);
+  assert.equal(build(appDir).otpTtlSeconds, 444);
+});
+
+// ------------------------------------------------------------------ client ip
+
+test('http: the client address is the one our proxy added, not one the client sent', () => {
+  const req = { headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.7' }, socket: { remoteAddress: '127.0.0.1' } };
+  assert.equal(clientIp(req, true), '203.0.113.7');
+  assert.equal(clientIp(req, false), '127.0.0.1');
 });

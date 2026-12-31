@@ -1,3 +1,8 @@
 node_modules/
 dist/
 .DS_Store
+relay/.env
+relay/.env.local
+relay/data/
+relay/relay.json
+relay/versions/

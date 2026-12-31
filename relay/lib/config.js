@@ -51,8 +51,7 @@ function intOf(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function build() {
-  const appDir = path.resolve(__dirname, '..');
+function build(appDir = path.resolve(__dirname, '..')) {
   const env = {
     ...loadDotEnv(path.join(appDir, '.env')),
     ...loadDotEnv(path.join(appDir, '.env.local')),
@@ -65,7 +64,8 @@ function build() {
     port: intOf(env.PORT, 3000),
     host: env.HOST || '0.0.0.0',
 
-    // Kept outside appDir so `instapods deploy` file sync can never clobber it.
+    // Inside appDir by default. Set DATA_DIR to a folder outside it wherever an
+    // update replaces the app's files.
     dataDir: env.DATA_DIR || path.join(appDir, 'data'),
     publicDir: path.join(appDir, 'public'),
 

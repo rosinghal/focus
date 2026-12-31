@@ -31,11 +31,10 @@ class JsonFile {
     } catch (err) {
       if (err.code === 'ENOENT') return structuredClone(this.fallback);
       // A corrupt file must not be silently replaced with an empty one: that
-      // would throw away reader tokens. Preserve it and fail loudly instead.
+      // would throw away reader tokens. Leave it in place, so every start fails
+      // until someone repairs it.
       if (err instanceof SyntaxError) {
-        const quarantine = `${this.file}.corrupt.${Date.now()}`;
-        fs.renameSync(this.file, quarantine);
-        throw new Error(`Corrupt store ${this.file}; moved to ${quarantine}. Refusing to start.`);
+        throw new Error(`Corrupt store ${this.file}. Refusing to start until it is repaired or removed.`);
       }
       throw err;
     }

@@ -124,8 +124,9 @@ function clientIp(req, trustProxy) {
   if (trustProxy) {
     const forwarded = req.headers['x-forwarded-for'];
     if (forwarded) {
-      // Left-most entry is the original client as nginx saw it.
-      return String(forwarded).split(',')[0].trim();
+      // Right-most entry is the one our own proxy added. Anything before it came
+      // from the client, who could change it to dodge the per-IP limits.
+      return String(forwarded).split(',').at(-1).trim();
     }
     const real = req.headers['x-real-ip'];
     if (real) return String(real).trim();
