@@ -18,7 +18,10 @@ private const val MAC_BYTES = 16
 private const val NONCE_BYTES = 24
 const val RELAY_API = "/api/v1"
 
-/** What a phone gets when it is added on the Mac: its own keys for the relay, and the account's keys for the codes. */
+/**
+ * This phone's own keys for the relay, and the account's keys for the codes. Only a phone that connected with the setup
+ * key has the [passphrase]; its token can add and remove devices.
+ */
 data class RelayConnection(
     val url: String,
     val deviceId: String,
@@ -26,6 +29,7 @@ data class RelayConnection(
     val token: String,
     val publicKey: String,
     val privateKey: String,
+    val passphrase: String? = null,
 )
 
 /** Codes and keys may only travel over HTTPS; plain HTTP is for a relay on this machine. */
@@ -35,12 +39,33 @@ fun isRelayUrl(url: String): Boolean {
     return uri.scheme == "https" || (uri.scheme == "http" && uri.host in setOf("localhost", "127.0.0.1"))
 }
 
+/** The address as typed, made complete; null when it isn't one codes may travel to. */
+fun parseRelayUrl(input: String): String? {
+    val text = input.trim()
+    val uri = runCatching { URI(if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(text)) text else "https://$text") }.getOrNull() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    val port = if (uri.port == -1) "" else ":${uri.port}"
+    val url = "${uri.scheme.lowercase()}://$host$port${uri.rawPath.orEmpty().trimEnd('/')}"
+    return url.takeIf { uri.userInfo == null && ("." in host || host == "localhost") && isRelayUrl(it) }
+}
+
 private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
 
 fun relaySignature(secret: String, path: String, timestamp: Long, nonce: String, body: ByteArray): String {
     val digest = hex(MessageDigest.getInstance("SHA-256").digest(body))
     val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(secret.toByteArray(), "HmacSHA256")) }
     return hex(mac.doFinal(listOf("v1", "POST", path, "$timestamp", nonce, digest).joinToString("\n").toByteArray()))
+}
+
+private fun cipher(key: ByteArray, nonce: ByteArray): Pair<XSalsa20Engine, Poly1305> {
+    val stream = XSalsa20Engine().apply { init(true, ParametersWithIV(KeyParameter(key), nonce)) }
+    val macKey = ByteArray(KEY_BYTES).also { stream.processBytes(it, 0, it.size, it, 0) }
+    return stream to Poly1305().apply { init(KeyParameter(macKey)) }
+}
+
+private fun tag(mac: Poly1305, data: ByteArray) = ByteArray(MAC_BYTES).also {
+    mac.update(data, 0, data.size)
+    mac.doFinal(it, 0)
 }
 
 /** libsodium's `crypto_box_seal`: anyone can lock a message for the account, only its private key opens it. */
@@ -78,17 +103,6 @@ object SealedBox {
         }
     }
 
-    private fun cipher(key: ByteArray, nonce: ByteArray): Pair<XSalsa20Engine, Poly1305> {
-        val stream = XSalsa20Engine().apply { init(true, ParametersWithIV(KeyParameter(key), nonce)) }
-        val macKey = ByteArray(KEY_BYTES).also { stream.processBytes(it, 0, it.size, it, 0) }
-        return stream to Poly1305().apply { init(KeyParameter(macKey)) }
-    }
-
-    private fun tag(mac: Poly1305, data: ByteArray) = ByteArray(MAC_BYTES).also {
-        mac.update(data, 0, data.size)
-        mac.doFinal(it, 0)
-    }
-
     fun seal(publicKey: ByteArray, message: ByteArray): ByteArray {
         val secret = ByteArray(KEY_BYTES).also { X25519.generatePrivateKey(SecureRandom(), it) }
         val ephemeral = ByteArray(KEY_BYTES).also { X25519.scalarMultBase(secret, 0, it, 0) }
@@ -105,6 +119,23 @@ object SealedBox {
         val key = runCatching { boxKey(privateKey, ephemeral) }.getOrNull() ?: return null
         val (stream, mac) = cipher(key, nonce(ephemeral, publicKey))
         if (!MessageDigest.isEqual(expected, tag(mac, locked))) return null
+        return ByteArray(locked.size).also { stream.processBytes(locked, 0, locked.size, it, 0) }
+    }
+}
+
+/** libsodium's `crypto_secretbox_easy`: the same key locks and opens. */
+object SecretBox {
+    fun lock(key: ByteArray, nonce: ByteArray, message: ByteArray): ByteArray {
+        val (stream, mac) = cipher(key, nonce)
+        val locked = ByteArray(message.size).also { stream.processBytes(message, 0, message.size, it, 0) }
+        return tag(mac, locked) + locked
+    }
+
+    fun open(key: ByteArray, nonce: ByteArray, box: ByteArray): ByteArray? {
+        if (box.size < MAC_BYTES || nonce.size != NONCE_BYTES) return null
+        val locked = box.copyOfRange(MAC_BYTES, box.size)
+        val (stream, mac) = cipher(key, nonce)
+        if (!MessageDigest.isEqual(box.copyOfRange(0, MAC_BYTES), tag(mac, locked))) return null
         return ByteArray(locked.size).also { stream.processBytes(locked, 0, locked.size, it, 0) }
     }
 }

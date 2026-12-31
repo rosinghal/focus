@@ -27,12 +27,23 @@ import app.focus.core.CODE_MERGE_WINDOW_MS
 import app.focus.core.CODE_TTL_MS
 import app.focus.core.CodeEntry
 import app.focus.core.CodeSource
+import app.focus.core.INVITE_MS
+import app.focus.core.OpenInvite
+import app.focus.core.RelayAdmin
 import app.focus.core.RelayConnection
+import app.focus.core.RelayDevice
+import app.focus.core.RelayException
+import app.focus.core.SetupException
+import app.focus.core.SetupProblem
 import app.focus.core.SharedCode
 import app.focus.core.addCodeEntry
 import app.focus.core.codeSources
 import app.focus.core.formatCode
+import app.focus.core.formatInvites
 import app.focus.core.mergeCodes
+import app.focus.core.parseInvites
+import app.focus.core.parseRelayUrl
+import app.focus.core.setupProblem
 import app.focus.core.toCodeEntry
 import org.json.JSONObject
 import java.security.KeyStore
@@ -85,13 +96,15 @@ private fun loadConnection(context: Context): RelayConnection? = runCatching {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, storeKey(), GCMParameterSpec(128, iv)) }
     val data = JSONObject(cipher.doFinal(locked).decodeToString())
     fun field(name: String) = data.getString(name)
-    RelayConnection(field("url"), field("deviceId"), field("deviceSecret"), field("token"), field("publicKey"), field("privateKey"))
+    RelayConnection(field("url"), field("deviceId"), field("deviceSecret"), field("token"), field("publicKey"), field("privateKey"),
+        data.optString("passphrase").ifEmpty { null })
 }.getOrNull()
 
 private fun saveConnection(context: Context, connection: RelayConnection?) {
     if (connection == null) return prefs(context).edit().remove("relay").apply()
     val data = JSONObject().put("url", connection.url).put("deviceId", connection.deviceId).put("deviceSecret", connection.deviceSecret)
         .put("token", connection.token).put("publicKey", connection.publicKey).put("privateKey", connection.privateKey)
+        .putOpt("passphrase", connection.passphrase)
     val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, storeKey()) }
     val locked = cipher.doFinal(data.toString().toByteArray())
     prefs(context).edit().putString("relay", listOf(cipher.iv, locked).joinToString(":") { Base64.encodeToString(it, Base64.NO_WRAP) }).apply()
@@ -99,8 +112,15 @@ private fun saveConnection(context: Context, connection: RelayConnection?) {
 
 fun canReadTexts(context: Context) = context.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
-fun copyCode(context: Context, code: String) {
-    val clip = ClipData.newPlainText("Code", code)
+private fun loadInvites(context: Context) = parseInvites(prefs(context).getString("invites", "").orEmpty())
+
+private fun saveInvites(context: Context, invites: List<OpenInvite>) = prefs(context).edit().putString("invites", formatInvites(invites)).apply()
+
+fun copyCode(context: Context, code: String) = copySecret(context, "Code", code)
+
+/** Marked sensitive, so Android doesn't show it in the clipboard preview. */
+fun copySecret(context: Context, label: String, text: String) {
+    val clip = ClipData.newPlainText(label, text)
     if (Build.VERSION.SDK_INT >= 33) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }
@@ -128,6 +148,21 @@ object CodesHub {
     /** Observed by the home and sleep screens, which stay open behind settings. */
     var onHome by mutableStateOf(true)
 
+    /** Null until the relay has answered. Only filled while a screen asks for it. */
+    var devices by mutableStateOf<List<RelayDevice>?>(null)
+        private set
+    var invites by mutableStateOf(emptyList<OpenInvite>())
+        private set
+    /** The passphrase was just made and its screen hasn't been closed yet. */
+    var passphraseIsNew by mutableStateOf(false)
+    /** The setup screen should ask for the SMS permission. Kept here because the screen may be recreated while connecting. */
+    var askForTexts by mutableStateOf(false)
+    /** What starting over couldn't take off the relay yet; tried again until it's gone. */
+    var oldAccess by mutableStateOf(emptyList<String>())
+        private set
+    var settingUp by mutableStateOf(false)
+        private set
+
     private val screenOn = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             client?.let { sender.execute { it.interruptWait() } }
@@ -146,6 +181,8 @@ object CodesHub {
         loaded = true
         onHome = loadCodeSettings(context).onHome
         connection = loadConnection(context)
+        invites = loadInvites(context)
+        oldAccess = prefs(context).getString("oldAccess", "").orEmpty().split(",").filter { it.isNotEmpty() }
         client = connection?.let(::RelayClient)
     }
 
@@ -168,6 +205,9 @@ object CodesHub {
         loaded = true
         client?.let { old -> sender.execute { old.interruptWait() } }
         connection = next
+        devices = null
+        keepOldAccess(app, emptyList())
+        keepInvites(app, emptyList())
         synchronized(lock) {
             client = next?.let(::RelayClient)
             entries = emptyList()
@@ -182,6 +222,127 @@ object CodesHub {
         listen(app)
     }
 
+    private fun keepOldAccess(app: Context, paths: List<String>) {
+        oldAccess = paths
+        prefs(app).edit().putString("oldAccess", paths.joinToString(",")).apply()
+    }
+
+    private fun keepInvites(app: Context, next: List<OpenInvite>) {
+        invites = next
+        saveInvites(app, next)
+    }
+
+    /** Saves the connection itself, so closing the screen halfway can't lose the new passphrase. */
+    fun setUp(context: Context, address: String, setupKey: String, passphrase: String, replace: Boolean, done: (SetupProblem?) -> Unit) {
+        val app = context.applicationContext
+        val key = setupKey.trim()
+        val url = parseRelayUrl(address) ?: return done(SetupProblem.ADDRESS)
+        if (key.isEmpty()) return done(SetupProblem.NO_KEY)
+        if (settingUp) return
+        settingUp = true
+        sender.execute {
+            val result = runCatching {
+                if (key.any { it !in '!'..'~' }) throw SetupException(SetupProblem.REFUSED)
+                val admin = relayAdmin(url, key)
+                admin.connect(passphrase.trim(), replace) to admin.oldAccess
+            }
+            app.mainExecutor.execute {
+                settingUp = false
+                result.onSuccess { (made, left) ->
+                    connect(app, made)
+                    passphraseIsNew = made.passphrase != passphrase.trim()
+                    askForTexts = !passphraseIsNew
+                    keepOldAccess(app, left)
+                    EnforcementService.start(app)
+                    logEvent(app, "codes: connected with the setup key")
+                    done(null)
+                }.onFailure {
+                    val problem = setupProblem(it)
+                    logEvent(app, "codes: setup failed, $problem")
+                    done(problem)
+                }
+            }
+        }
+    }
+
+    /** Runs [work] on the relay as an admin, off the main thread; [done] gets null when it failed or the phone isn't one. */
+    private fun <T : Any> manage(context: Context, work: (RelayAdmin, RelayConnection) -> T, done: (T?) -> Unit) {
+        val app = context.applicationContext
+        val relay = connection?.takeIf { it.passphrase != null } ?: return done(null)
+        sender.execute {
+            val result = runCatching { work(relayAdmin(relay.url, relay.token), relay) }
+                .onFailure { logEvent(app, "codes: relay request failed, ${it.javaClass.simpleName}") }.getOrNull()
+            app.mainExecutor.execute { done(result.takeIf { connection === relay }) }
+        }
+    }
+
+    fun refreshDevices(context: Context, done: (Boolean) -> Unit = {}) = invites.let { asked ->
+        manage(context, { admin, _ -> admin.devices() }) { listed ->
+            if (listed != null) {
+                devices = listed
+                // A Mac that joined has swapped its invite for keys of its own; a half-finished one is still listed. One made since asking isn't listed yet.
+                val used = asked.filter { invite -> listed.none { it.id == invite.id } }
+                if (used.isNotEmpty()) keepInvites(context.applicationContext, invites - used.toSet())
+            }
+            done(listed != null)
+        }
+    }
+
+    fun inviteMac(context: Context, done: (OpenInvite?, String) -> Unit) = manage(context, { admin, relay -> admin.inviteMac(relay) }) { made ->
+        if (made == null) return@manage done(null, "")
+        val invite = OpenInvite(made.first, System.currentTimeMillis() + INVITE_MS)
+        keepInvites(context.applicationContext, invites + invite)
+        refreshDevices(context)
+        done(invite, made.second)
+    }
+
+    fun removeDevice(context: Context, id: String, done: (Boolean) -> Unit) = manage(context, { admin, _ -> admin.removeDevice(id) }) { removed ->
+        if (removed != null) {
+            keepInvites(context.applicationContext, invites.filter { it.id != id })
+            devices = devices?.filter { it.id != id }
+        }
+        done(removed != null)
+    }
+
+    /**
+     * A phone that manages the relay first takes its unused invites and itself off it. [done] gets false when that
+     * failed: nothing is forgotten then, because only this phone knows which invites and old devices still have access.
+     */
+    fun disconnect(context: Context, evenIfUnreachable: Boolean, done: (Boolean) -> Unit) {
+        val open = invites
+        val old = oldAccess
+        if (connection?.passphrase == null || status == RelayStatus.REMOVED || evenIfUnreachable) {
+            connect(context, null)
+            return done(true)
+        }
+        manage(context, { admin, relay ->
+            check(admin.revoke(old).isEmpty()) { "old access left" }
+            open.forEach { admin.removeDevice(it.id) }
+            admin.removeDevice(relay.deviceId, itself = true)
+        }) { removed ->
+            if (removed != null) connect(context, null)
+            done(removed != null)
+        }
+    }
+
+    private fun sweepOldAccess(app: Context, relay: RelayConnection) {
+        if (oldAccess.isEmpty()) return
+        val left = relayAdmin(relay.url, relay.token).revoke(oldAccess)
+        app.mainExecutor.execute { if (connection === relay) keepOldAccess(app, left) }
+    }
+
+    /** Invites nobody used stop working after an hour. */
+    private fun sweepInvites(app: Context, relay: RelayConnection) {
+        val expired = invites.filter { it.until <= System.currentTimeMillis() }
+        if (expired.isEmpty()) return
+        val admin = relayAdmin(relay.url, relay.token)
+        expired.forEach { invite ->
+            runCatching { admin.removeDevice(invite.id) }.onSuccess {
+                app.mainExecutor.execute { keepInvites(app, invites.filter { it.id != invite.id }) }
+            }
+        }
+    }
+
     private fun listen(app: Context) {
         listener?.interrupt()
         val relay = client ?: return
@@ -193,6 +354,7 @@ object CodesHub {
         var seen = -1L
         var failures = 0
         while (client === relay && !Thread.currentThread().isInterrupted) {
+            connection?.let { sweepInvites(app, it); sweepOldAccess(app, it) }
             if (!power.isInteractive) {
                 synchronized(lock) { if (!power.isInteractive) lock.wait(CODE_TTL_MS) }
                 continue

@@ -3,21 +3,20 @@ package app.focus.android
 import android.util.Base64
 import app.focus.core.CodeEntry
 import app.focus.core.RELAY_API
+import app.focus.core.RelayAdmin
 import app.focus.core.RelayConnection
+import app.focus.core.RelayException
 import app.focus.core.SealedBox
 import app.focus.core.fromCodePayload
 import app.focus.core.isRelayUrl
 import app.focus.core.relaySignature
 import org.json.JSONObject
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
 
 private const val WAIT_S = 50
 private const val KEY_BYTES = 32
-
-class RelayException(val status: Int) : IOException("relay returned $status")
 
 /** Reads the text behind the QR code the Mac shows when adding an Android phone. */
 fun parsePairing(text: String): Result<RelayConnection> = runCatching {
@@ -36,6 +35,38 @@ fun parsePairing(text: String): Result<RelayConnection> = runCatching {
     throw if (error is IllegalStateException) error else IllegalArgumentException("That isn't a Focus code. Open Focus on the Mac, then Settings › Codes › Add an Android phone.")
 }
 
+/** One call to a relay. Redirects aren't followed, so keys can't be sent on to another address. */
+private fun call(url: String, timeoutS: Int = 15, onOpen: (HttpURLConnection) -> Unit = {}, prepare: HttpURLConnection.() -> Unit): String {
+    val connection = URL(url).openConnection() as HttpURLConnection
+    onOpen(connection)
+    try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 15_000
+        connection.readTimeout = timeoutS * 1000
+        connection.prepare()
+        val status = connection.responseCode
+        if (status !in 200..299) {
+            val reason = runCatching { JSONObject(connection.errorStream.bufferedReader().use { it.readText() }).optString("error") }.getOrDefault("")
+            throw RelayException(status, reason)
+        }
+        return connection.inputStream.bufferedReader().use { it.readText() }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+fun relayAdmin(url: String, token: String) = RelayAdmin(url, token) { method, path, bearer, body ->
+    call(url + RELAY_API + path) {
+        requestMethod = method
+        setRequestProperty("Authorization", "Bearer $bearer")
+        if (body != null) {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            outputStream.use { it.write(body.toByteArray()) }
+        }
+    }
+}
+
 /** Blocking calls: run them off the main thread. */
 class RelayClient(private val relay: RelayConnection) {
     private val publicKey = Base64.decode(relay.publicKey, Base64.DEFAULT)
@@ -47,19 +78,11 @@ class RelayClient(private val relay: RelayConnection) {
     data class Batch(val entries: List<CodeEntry>, val latest: Long)
 
     private fun request(path: String, timeoutS: Int = 15, prepare: HttpURLConnection.() -> Unit = {}): JSONObject {
-        val connection = URL(relay.url + RELAY_API + path).openConnection() as HttpURLConnection
-        if (timeoutS > WAIT_S) waiting = connection
+        var mine: HttpURLConnection? = null
         try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 15_000
-            connection.readTimeout = timeoutS * 1000
-            connection.prepare()
-            val status = connection.responseCode
-            if (status !in 200..299) throw RelayException(status)
-            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            return JSONObject(call(relay.url + RELAY_API + path, timeoutS, { mine = it; if (timeoutS > WAIT_S) waiting = it }, prepare))
         } finally {
-            if (waiting === connection) waiting = null
-            connection.disconnect()
+            if (waiting === mine) waiting = null
         }
     }
 

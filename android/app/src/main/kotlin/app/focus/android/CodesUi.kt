@@ -159,7 +159,7 @@ private fun scan(context: Context, onText: (String) -> Unit, onFail: () -> Unit)
         .addOnFailureListener { onFail() }
 }
 
-private fun host(connection: RelayConnection) = Uri.parse(connection.url).host.orEmpty()
+internal fun host(connection: RelayConnection) = Uri.parse(connection.url).host.orEmpty()
 
 @Composable
 fun CodesSection(resumes: Int) {
@@ -169,6 +169,7 @@ fun CodesSection(resumes: Int) {
     var message by remember { mutableStateOf("") }
     var pasting by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var unreachable by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(loadCodeSettings(context)) }
     var textsAllowed by remember(resumes) { mutableStateOf(canReadTexts(context)) }
     var refused by remember { mutableStateOf(false) }
@@ -182,14 +183,24 @@ fun CodesSection(resumes: Int) {
         saveCodeSettings(context, next)
     }
 
+    var connecting by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(false) }
+    var showingPassphrase by remember { mutableStateOf(false) }
+
+    fun askForTexts() {
+        if (!textsAllowed) askTexts.launch(Manifest.permission.RECEIVE_SMS)
+    }
+
     fun read(text: String) = parsePairing(text).onSuccess { pending = it; message = "" }.onFailure { message = it.message.orEmpty() }
 
     val hint = MaterialTheme.colorScheme.onSurfaceVariant
     val body = MaterialTheme.typography.bodyMedium
     if (connection == null) {
-        Section("Codes", "Sign-in codes from your phones, Mac and email, on every device. Set it up on the Mac first: Focus › Settings › Codes › Add an Android phone.") {
-            Button(onClick = { scan(context, ::read) { message = "The scanner didn't open or was closed. You can paste the text instead." } }, shape = MaterialTheme.shapes.medium) { Text("Scan the code on the Mac") }
-            TextButton(onClick = { pasting = true }) { Text("Paste it as text instead") }
+        Section("Codes", "Sign-in codes from your phones, Mac and email, on every device. They pass through your own small server, called a relay.") {
+            BigButton("Set up with a relay", { connecting = true; message = "" })
+            Text("Is Focus on your Mac already connected? Add this phone from there instead.", style = body, color = hint)
+            OutlinedButton(onClick = { scan(context, ::read) { message = "The scanner didn't open or was closed. You can paste the text instead." } }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Scan the code on the Mac") }
+            TextButton(onClick = { pasting = true }, modifier = Modifier.fillMaxWidth()) { Text("Paste it as text instead") }
             if (message.isNotEmpty()) Text(message, style = body, color = MaterialTheme.colorScheme.error)
         }
     } else {
@@ -201,9 +212,20 @@ fun CodesSection(resumes: Int) {
             when (CodesHub.status) {
                 RelayStatus.CONNECTED -> "Through ${host(connection)}. Codes are locked before they leave this phone, and only the devices connected there can open them."
                 RelayStatus.OFFLINE -> "Can't reach ${host(connection)} right now. Focus keeps trying."
-                RelayStatus.REMOVED -> "Someone removed it on a Mac. Disconnect, then scan a new code to add it again."
+                RelayStatus.REMOVED -> "Someone removed it on another device. Disconnect, then connect it again."
             },
         ) {
+            val manages = connection.passphrase != null && CodesHub.status != RelayStatus.REMOVED
+            if (manages) {
+                LaunchedEffect(connection) { CodesHub.refreshDevices(context) }
+                val others = CodesHub.devices?.count { it.id != connection.deviceId }
+                LinkRow("Devices", when (others) {
+                    null -> "See, add and remove devices"
+                    0 -> "Only this phone so far. Add your Mac."
+                    else -> "This phone and $others other${if (others == 1) "" else "s"}"
+                }) { managing = true }
+                if (CodesHub.oldAccess.isNotEmpty()) Text("Some old devices are still connected from before you started over. Focus keeps trying to remove them.", style = body, color = MaterialTheme.colorScheme.error)
+            }
             ToggleRow("Share codes from this phone", "Reads texts as they arrive and sends only the code and who it's from. Needs the SMS permission.", settings.share && textsAllowed) {
                 change(settings.copy(share = it))
                 if (it && !textsAllowed) askTexts.launch(Manifest.permission.RECEIVE_SMS)
@@ -216,6 +238,11 @@ fun CodesSection(resumes: Int) {
             ToggleRow("Show on the home and sleep screens", "A code stays there for 10 minutes.", settings.onHome) { change(settings.copy(onHome = it)) }
             ToggleRow("Copy new codes automatically", "Replaces whatever you copied last.", settings.autoCopy) { change(settings.copy(autoCopy = it)) }
             LinkRow("Recent codes", "The last 10 minutes") { CodesRequest.open = true }
+            if (manages) {
+                LinkRow("Recovery passphrase", "Shown after your fingerprint or PIN") {
+                    withPhoneLock(context, "Show the recovery passphrase", "It opens your codes' keys", { message = it }) { showingPassphrase = true }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     message = "Sending…"
@@ -238,11 +265,27 @@ fun CodesSection(resumes: Int) {
                     CodesHub.connect(context, next)
                     EnforcementService.start(context)
                     pending = null
-                    if (!textsAllowed) askTexts.launch(Manifest.permission.RECEIVE_SMS)
+                    askForTexts()
                 }) { Text("Connect") }
             },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } },
         )
+    }
+    LaunchedEffect(CodesHub.askForTexts) {
+        if (!CodesHub.askForTexts) return@LaunchedEffect
+        CodesHub.askForTexts = false
+        askForTexts()
+    }
+    if (connecting) {
+        ConnectPage({ connecting = false }) {
+            connecting = false
+            message = ""
+        }
+    }
+    connection?.passphrase?.let { passphrase ->
+        if (CodesHub.passphraseIsNew) PassphrasePage(passphrase, isNew = true) { CodesHub.passphraseIsNew = false; CodesHub.askForTexts = true }
+        else if (showingPassphrase) PassphrasePage(passphrase, isNew = false) { showingPassphrase = false }
+        if (managing) DevicesPage(connection.deviceId) { managing = false }
     }
     if (pasting) {
         var text by remember { mutableStateOf("") }
@@ -254,12 +297,34 @@ fun CodesSection(resumes: Int) {
             dismissButton = { TextButton(onClick = { pasting = false }) { Text("Cancel") } },
         )
     }
+    if (unreachable) {
+        AlertDialog(
+            onDismissRequest = { unreachable = false },
+            title = { Text("The relay didn't answer") },
+            text = {
+                val invites = if (CodesHub.invites.isEmpty()) "" else " An invite you made and nobody used keeps working too."
+                val old = if (CodesHub.oldAccess.isEmpty()) "" else " So do devices from before you started over."
+                Text("This phone is still connected. If you disconnect anyway, its keys keep working on the relay until you remove it on another device.$invites$old")
+            },
+            confirmButton = { TextButton(onClick = { unreachable = false; CodesHub.disconnect(context, evenIfUnreachable = true) {} }) { Text("Disconnect anyway") } },
+            dismissButton = { TextButton(onClick = { unreachable = false }) { Text("Cancel") } },
+        )
+    }
     if (leaving) {
         AlertDialog(
             onDismissRequest = { leaving = false },
             title = { Text("Disconnect this phone?") },
-            text = { Text("It stops sharing and showing codes. Remove it on the Mac too, so its keys stop working.") },
-            confirmButton = { TextButton(onClick = { CodesHub.connect(context, null); leaving = false; message = "" }) { Text("Disconnect") } },
+            text = {
+                Text(
+                    if (connection?.passphrase == null) "It stops sharing and showing codes. Remove it on the Mac too, so its keys stop working."
+                    else "It stops sharing and showing codes. Other devices stay connected. To connect this phone again you need the recovery passphrase and the setup key, or a Mac that's still connected.",
+                )
+            },
+            confirmButton = { TextButton(onClick = {
+                    leaving = false
+                    message = "Disconnecting…"
+                    CodesHub.disconnect(context, evenIfUnreachable = false) { done -> message = ""; unreachable = !done }
+                }) { Text("Disconnect") } },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text("Cancel") } },
         )
     }
