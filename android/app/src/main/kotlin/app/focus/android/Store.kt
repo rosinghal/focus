@@ -1,6 +1,13 @@
 package app.focus.android
 
 import android.content.Context
+import app.focus.core.activeMode
+import app.focus.core.epochMs
+import app.focus.core.isConfigured
+import app.focus.core.isLockShown
+import app.focus.core.lockHeldUntil
+import java.time.LocalDateTime
+import java.time.ZoneId
 import app.focus.core.AppCategory
 import app.focus.core.Config
 import app.focus.core.MAX_BREAK_MINUTES
@@ -191,9 +198,20 @@ fun saveUpdateNotified(context: Context, version: String) {
 
 fun loadSessionMode(context: Context): String = prefs(context).getString("sessionMode", DEFAULT_MODE_ID).orEmpty()
 
-fun saveSessionMode(context: Context, id: String) {
-    prefs(context).edit().putString("sessionMode", id).apply()
+fun saveSession(context: Context, modeId: String, startedAt: Long, until: Long) {
+    prefs(context).edit().putString("sessionMode", modeId).putLong("sessionStartedAt", startedAt).putLong("sessionUntil", until).apply()
 }
+
+/** End of the running mode when it is holding sleep hours off, else 0. */
+fun lockHeldUntil(context: Context, config: Config, clock: LocalDateTime = LocalDateTime.now()): Long {
+    val zone = ZoneId.systemDefault()
+    val until = loadSessionUntil(context)
+    activeMode(config.modes, loadSessionMode(context), epochMs(clock, zone), until) ?: return 0
+    return lockHeldUntil(clock, zone, config.schedule, prefs(context).getLong("sessionStartedAt", 0), until)
+}
+
+fun lockShown(context: Context, config: Config, clock: LocalDateTime = LocalDateTime.now()): Boolean =
+    isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(context), isConfigured(config), loadPreviewUntil(context), lockHeldUntil(context, config, clock))
 
 fun loadSessionUntil(context: Context): Long = prefs(context).getLong("sessionUntil", 0)
 

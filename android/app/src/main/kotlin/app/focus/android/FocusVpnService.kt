@@ -18,8 +18,6 @@ import app.focus.core.blockedEntryFor
 import app.focus.core.blockedSites
 import app.focus.core.browsersIn
 import app.focus.core.dnsQuestionName
-import app.focus.core.isConfigured
-import app.focus.core.isLockShown
 import app.focus.core.nxdomainFor
 import app.focus.core.parseDnsPacket
 import app.focus.core.refusesLookup
@@ -28,8 +26,6 @@ import app.focus.core.siteOfferMode
 import app.focus.core.udpReply
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.time.LocalDateTime
-import java.time.ZoneId
 import java.util.concurrent.Executors
 
 private const val DNS_ADDRESS = "10.111.111.1"
@@ -238,7 +234,7 @@ fun offerBlockedSite(context: Context, host: String, browser: String) {
     val now = System.currentTimeMillis()
     if (now - lastOfferAt < OFFER_GAP_MS) return
     val config = loadConfig(context)
-    if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(context), isConfigured(config), loadPreviewUntil(context))) return
+    if (lockShown(context, config)) return
     val entry = SeenPage.blockedEntry
     if (entry != null && entry == SeenPage.offeredFor) return
     SeenPage.offeredFor = entry

@@ -50,11 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.focus.core.categoriesOf
 import app.focus.core.categoryOf
-import app.focus.core.isConfigured
-import app.focus.core.isLockShown
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
@@ -75,7 +72,7 @@ class HomeActivity : ComponentActivity() {
 
     private fun lockIsDue(): Boolean {
         val config = loadConfig(this)
-        return isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
+        return lockShown(this, config)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

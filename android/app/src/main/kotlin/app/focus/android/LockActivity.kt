@@ -62,7 +62,6 @@ import app.focus.core.EventKind
 import app.focus.core.UnlockResult
 import app.focus.core.lockCovers
 import app.focus.core.sleepBlockedPackages
-import app.focus.core.isConfigured
 import app.focus.core.requestUnlock
 import app.focus.core.unlockDelayRemainingMs
 import app.focus.core.SKIP_MIN_MINUTES
@@ -75,7 +74,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import app.focus.core.isLockShown
 import app.focus.core.isPreviewActive
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -138,7 +136,7 @@ class LockActivity : ComponentActivity() {
         val zone = ZoneId.systemDefault()
         val clock = LocalDateTime.now()
         LaunchedEffect(nowMs) {
-            if (!isLockShown(clock, zone, config.schedule, loadLockState(this@LockActivity), isConfigured(config), loadPreviewUntil(this@LockActivity))) finish()
+            if (!lockShown(this@LockActivity, config, clock)) finish()
         }
 
         fun update(next: LockState) {

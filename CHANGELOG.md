@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.96.0] - 2027-01-01
+
+### Changed
+- Mac and Android: a mode that is running when sleep hours start now finishes first, and the lock comes when it ends or you end it. A mode started during sleep hours doesn't hold the lock off. The Mac warns a minute before, and the menu, the notification and the reminder show the real time.
+
 ## [1.95.0] - 2027-01-01
 
 ### Changed

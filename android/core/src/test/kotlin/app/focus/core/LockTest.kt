@@ -17,10 +17,28 @@ class LockTest {
     @Test
     fun `locks only when configured, in the window and without bypass`() {
         val now = at(6, 22)
-        assertTrue(isLockRequired(now, zone, night, LockState(), configured = true))
-        assertFalse(isLockRequired(now, zone, night, LockState(), configured = false))
-        assertFalse(isLockRequired(at(6, 12), zone, night, LockState(), configured = true))
-        assertFalse(isLockRequired(now, zone, night, LockState(bypassUntil = ms(now) + 1), configured = true))
+        assertTrue(isLockRequired(now, zone, night, LockState(), configured = true, heldUntil = 0))
+        assertFalse(isLockRequired(now, zone, night, LockState(), configured = false, heldUntil = 0))
+        assertFalse(isLockRequired(at(6, 12), zone, night, LockState(), configured = true, heldUntil = 0))
+        assertFalse(isLockRequired(now, zone, night, LockState(bypassUntil = ms(now) + 1), configured = true, heldUntil = 0))
+    }
+
+    @Test
+    fun `only a mode running since before sleep hours holds the lock off`() {
+        val start = ms(at(6, 20))
+        val now = at(6, 21)
+        val until = ms(at(6, 22))
+        fun held(clock: LocalDateTime, startedAt: Long, sessionUntil: Long = until) = lockHeldUntil(clock, zone, night, startedAt, sessionUntil)
+        assertEquals(until, held(now, start - 1))
+        assertEquals(0, held(now, start))
+        assertEquals(0, held(now, start + 60_000))
+        assertEquals(0, held(now, 0))
+        assertEquals(0, held(at(6, 22), start - 1))
+        assertEquals(0, held(now, start - 1, 0))
+        assertEquals(0, held(at(6, 19), start - 7_200_000))
+        assertEquals(ms(at(7, 2)), held(at(7, 1), start - 1, ms(at(7, 2))))
+        assertFalse(isLockRequired(now, zone, night, LockState(), configured = true, heldUntil = until))
+        assertTrue(isLockRequired(at(6, 22), zone, night, LockState(), configured = true, heldUntil = until))
     }
 
     @Test
@@ -86,8 +104,8 @@ class LockTest {
         val zone = ZoneId.of("UTC")
         val day = LocalDateTime.parse("2026-03-10T12:00:00")
         val until = epochMs(day, zone) + PREVIEW_MS
-        assertEquals(true, isLockShown(day, zone, schedule, LockState(), true, until))
-        assertEquals(false, isLockShown(day, zone, schedule, LockState(), true, 0))
+        assertEquals(true, isLockShown(day, zone, schedule, LockState(), true, until, 0))
+        assertEquals(false, isLockShown(day, zone, schedule, LockState(), true, 0, 0))
     }
 
     @Test

@@ -24,6 +24,8 @@ const {
   isGraceAvailable,
   shouldLock,
   blockPeriodStart,
+  lockHeldUntil,
+  nextLockAt,
   isMorningPromptDue,
   clockTime,
   countdownEnd,
@@ -80,6 +82,7 @@ let state = {
   graceUsedAt: 0,
   trackingSince: 0,
   sessionUntil: 0,
+  sessionStartedAt: 0,
   sessionMode: '',
   hiddenApps: [],
   pomodoro: null,
@@ -121,7 +124,7 @@ let quitAllowed = false;
 let sessionOffer = null;
 let tray = null;
 let codesApp = null;
-let relockWarned = false;
+let relockWarnedFor = 0;
 let systemShuttingDown = false;
 // Memory only: since when this lock has been up, and when apps were first asked to quit during it.
 let lockedSince = 0;
@@ -152,6 +155,14 @@ const isNudgeSender = (event) => nudgeWindow?.webContents === event.sender;
 const isReportSender = (event) => reportWindow?.webContents === event.sender;
 const inSession = () => blocklist.isSessionActive(Date.now(), state.sessionUntil);
 const runningMode = () => (inSession() ? blocklist.findMode(config, state.sessionMode) : null);
+const heldUntil = (now) =>
+  runningMode()
+    ? lockHeldUntil({ now, schedule: config.schedule, startedAt: state.sessionStartedAt, sessionUntil: state.sessionUntil })
+    : 0;
+const lockDue = (now) =>
+  isConfigured(config) &&
+  shouldLock({ now, schedule: config.schedule, bypassUntil: state.bypassUntil }) &&
+  !heldUntil(now);
 const sessionRules = () => blocklist.sessionRules(runningMode() ?? blocklist.findMode(config, blocklist.ENTERTAINMENT_ID));
 const listFolder = (folder) => {
   try {
@@ -201,7 +212,7 @@ const grantAccess = (type, durationMs) => {
   history = recordEvent(history, createUnlockEvent({ type, now, durationMs, schedule: config.schedule }));
   store.saveHistory(history);
   updateState({ bypassUntil: now.getTime() + durationMs });
-  relockWarned = durationMs <= RELOCK_WARNING_MS;
+  if (durationMs <= RELOCK_WARNING_MS) relockWarnedFor = state.bypassUntil;
   tick();
 };
 
@@ -585,8 +596,10 @@ const statusLabel = (now) => {
   if (isBypassActive(now.getTime(), state.bypassUntil) && isInBlockWindow(now, config.schedule)) {
     return `Unlocked until ${clockTime(state.bypassUntil)}`;
   }
+  const held = heldUntil(now);
+  if (held) return `Locks at ${clockTime(held)}, when ${sessionName()} ends`;
   if (isInBlockWindow(now, config.schedule)) return 'Locked';
-  return `Locks at ${config.schedule.start}`;
+  return `Locks at ${clockTime(nextLockAt({ now, schedule: config.schedule, sessionUntil: state.sessionUntil }))}`;
 };
 
 const updateTrayTitle = () => {
@@ -709,11 +722,13 @@ const checkForUpdate = async (manual = false) => {
 };
 
 const warnBeforeRelock = (now) => {
-  const remaining = state.bypassUntil - now.getTime();
-  if (remaining <= 0 || remaining > RELOCK_WARNING_MS || relockWarned) return;
-  if (!isInBlockWindow(new Date(state.bypassUntil), config.schedule)) return;
-  relockWarned = true;
-  notify('Locking again in 1 minute. Save your work.');
+  const held = heldUntil(now);
+  const until = Math.max(held, state.bypassUntil);
+  const remaining = until - now.getTime();
+  if (remaining <= 0 || remaining > RELOCK_WARNING_MS || relockWarnedFor === until) return;
+  if (!isInBlockWindow(new Date(until), config.schedule)) return;
+  relockWarnedFor = until;
+  notify(held ? `${sessionName()} ends in 1 minute, then Focus locks. Save your work.` : 'Locking again in 1 minute. Save your work.');
 };
 
 const showBlockedWindow = (query) => {
@@ -760,6 +775,7 @@ const beginSession = (mode, minutes, appPath = null) => {
   const durationMs = minutes * 60 * 1000;
   updateState({
     sessionUntil: now + durationMs,
+    sessionStartedAt: now,
     sessionMode: mode.id,
     ...(mode.id === blocklist.ENTERTAINMENT_ID ? { sessionLog: blocklist.logSession(state.sessionLog, now, now + durationMs) } : {}),
   });
@@ -788,7 +804,7 @@ const endSession = () => {
     ...(state.sessionMode === blocklist.ENTERTAINMENT_ID ? { sessionLog: blocklist.endSessionLog(state.sessionLog, Date.now()) } : {}),
   });
   offersPaused = true;
-  notify(`${name} is over. Its sites and apps are back to normal.`);
+  notify(lockDue(new Date()) ? `${name} is over. Sleep hours start now.` : `${name} is over. Its sites and apps are back to normal.`);
   tick();
 };
 
@@ -1129,8 +1145,7 @@ const tick = () => {
   const now = new Date();
   if ((state.sessionUntil && !inSession()) || (inSession() && !runningMode())) endSession();
   advancePomodoro();
-  const locked =
-    isConfigured(config) && shouldLock({ now, schedule: config.schedule, bypassUntil: state.bypassUntil });
+  const locked = lockDue(now);
   trackLock(locked, now);
   if (locked) {
     if (!systemShuttingDown) {

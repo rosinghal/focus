@@ -17,6 +17,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import app.focus.core.epochMs
 import app.focus.core.clockTime
 import app.focus.core.Config
 import app.focus.core.EventKind
@@ -34,7 +35,6 @@ import app.focus.core.modeSites
 import app.focus.core.buildPlan
 import app.focus.core.planVerdict
 import app.focus.core.isConfigured
-import app.focus.core.isLockShown
 import app.focus.core.isMorningPromptDue
 import app.focus.core.PomodoroPhase
 import app.focus.core.isFocusing
@@ -62,7 +62,7 @@ private const val ACTION_END = "app.focus.android.END_SESSION"
 private const val ACTION_LOCK = "app.focus.android.LOCK_NOW"
 private const val ACTION_POMODORO = "app.focus.android.STOP_POMODORO"
 
-data class Banner(val kind: Kind, val until: Long, val label: String = "") {
+data class Banner(val kind: Kind, val until: Long, val label: String = "", val sleepNext: Boolean = false) {
     enum class Kind { IDLE, SESSION, UNLOCKED, POMODORO }
 }
 
@@ -211,7 +211,7 @@ class EnforcementService : Service() {
         updateNotification(
             when {
                 unlocked -> Banner(Banner.Kind.UNLOCKED, bypassUntil)
-                active != null -> Banner(Banner.Kind.SESSION, sessionUntil, active.name)
+                active != null -> Banner(Banner.Kind.SESSION, sessionUntil, active.name, sleepNext = lockHeldUntil(this, config) > 0)
                 pomodoro != null -> Banner(Banner.Kind.POMODORO, pomodoro.until, if (pomodoro.phase == PomodoroPhase.FOCUS) "Focus" else "Break")
                 else -> Banner(Banner.Kind.IDLE, 0L)
             },
@@ -236,7 +236,7 @@ class EnforcementService : Service() {
         syncBrowsing(config, now, active?.id)
         val latest = current ?: return
         val clock = LocalDateTime.now()
-        val lockNeeded = isLockShown(clock, ZoneId.systemDefault(), config.schedule, loadLockState(this), isConfigured(config), loadPreviewUntil(this))
+        val lockNeeded = lockShown(this, config, clock)
         fun needsCover(pkg: String) = if (lockNeeded) lockCovers(pkg, sleepBlocked, allowed) else planVerdict(pkg, plan) != Verdict.ALLOW
         val foreground = (visibleWebApps() + latest + visiblePackages()).firstOrNull(::needsCover) ?: latest
         val verdict = planVerdict(foreground, plan)
@@ -342,12 +342,17 @@ class EnforcementService : Service() {
         if (!isConfigured(config) || key == loadWindDownKey(this)) return
         saveWindDownKey(this, key)
         val minutes = windDownMinutes(clock, config.schedule)
+        val zone = ZoneId.systemDefault()
+        val sessionUntil = loadSessionUntil(this)
+        val running = activeMode(config.modes, loadSessionMode(this), epochMs(clock, zone), sessionUntil)
+            ?.takeIf { sessionUntil > epochMs(clock.plusMinutes(minutes.toLong()), zone) }
+        val lockText = if (running == null) "at ${config.schedule.start}" else "at ${clockTime(sessionUntil, zone)}, when ${running.name} ends"
         getSystemService(NotificationManager::class.java).notify(
             WIND_DOWN_ID,
             Notification.Builder(this, WIND_DOWN_CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
                 .setContentTitle("Sleep hours in $minutes min")
-                .setContentText("Wrap up what you are doing. Focus locks at ${config.schedule.start}.")
+                .setContentText("Wrap up what you are doing. Focus locks $lockText.")
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
                 .build(),
@@ -370,7 +375,7 @@ class EnforcementService : Service() {
             Notification.Action.Builder(null, label, PendingIntent.getBroadcast(this, code, Intent(this, EndSessionReceiver::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)).build()
         when (banner.kind) {
             Banner.Kind.SESSION -> builder.setContentTitle(banner.label)
-                .setContentText("Until ${clockTime(banner.until, ZoneId.systemDefault())}")
+                .setContentText("Until ${clockTime(banner.until, ZoneId.systemDefault())}${if (banner.sleepNext) ", then sleep hours start" else ""}")
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
                 .addAction(action("End now", 0, ACTION_END))
             Banner.Kind.UNLOCKED -> builder.setContentTitle("Unlocked for sleep hours")

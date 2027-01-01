@@ -11,6 +11,7 @@ The macOS menu-bar app. Back to the [overview](../README.md); the phone version 
   per night.
 - **Ask via WhatsApp** — after the passcode is used, every further 15 minutes needs a 6-digit code sent over WhatsApp
   to someone you trust (set their number in Settings). Codes expire after 5 minutes and work once.
+- **Running mode** — a mode already on when sleep hours start finishes first, then the Mac locks. One started later doesn't delay it.
 - **Lock Now** — done early? Pick it from the menu-bar icon to lock straight away.
 - **Last 7 nights** — each night's focus score (share of sleep hours that stayed locked), a ✓ for perfect nights with
   no unlocks, your average and your current streak.

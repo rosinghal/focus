@@ -19,12 +19,9 @@ import app.focus.core.blockedSites
 import app.focus.core.browsersIn
 import app.focus.core.hostOf
 import app.focus.core.isConfigured
-import app.focus.core.isLockShown
 import app.focus.core.isPrivateLabel
 import app.focus.core.siteOfHost
 import app.focus.core.siteTimeNeedsCategory
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 private const val POLL_MS = 3_000L
 private const val EVENT_READ_MS = 250L
@@ -136,7 +133,7 @@ class SiteWatcher : AccessibilityService() {
     private fun askCategory(site: String, now: Long) {
         if (now - lastAskAt < CATEGORY_GAP_MS) return
         if (!siteTimeNeedsCategory(times, site, now, config.definitions, loadSiteSnoozedUntil(this, site))) return
-        if (isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(this), true, loadPreviewUntil(this))) return
+        if (lockShown(this, config)) return
         lastAskAt = now
         logEvent(this, "$site used for 15 minutes, asking for a category")
         startActivity(

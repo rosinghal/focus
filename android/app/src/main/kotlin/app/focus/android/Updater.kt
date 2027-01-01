@@ -15,16 +15,12 @@ import androidx.compose.runtime.setValue
 import app.focus.core.Release
 import app.focus.core.UPDATE_CHECK_MS
 import app.focus.core.UPDATE_RETRY_MS
-import app.focus.core.isConfigured
-import app.focus.core.isLockShown
 import app.focus.core.isSessionActive
 import app.focus.core.newestUpdate
 import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 private const val RELEASES_URL = "https://api.github.com/repos/rosinghal/focus/releases?per_page=20"
 private const val UPDATE_CHANNEL = "updates"
@@ -90,7 +86,7 @@ private fun updateOnce(context: Context, manual: Boolean): Long {
 
 private fun updateAllowedNow(context: Context): Boolean {
     val config = loadConfig(context)
-    val locked = isLockShown(LocalDateTime.now(), ZoneId.systemDefault(), config.schedule, loadLockState(context), isConfigured(config), loadPreviewUntil(context))
+    val locked = lockShown(context, config)
     return !locked && !isSessionActive(System.currentTimeMillis(), loadSessionUntil(context))
 }
 

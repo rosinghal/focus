@@ -23,8 +23,15 @@ fun usedThisPeriod(usedAt: Long, now: LocalDateTime, schedule: Schedule, zone: Z
     return usedAt >= epochMs(start, zone)
 }
 
-fun isLockRequired(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState, configured: Boolean): Boolean =
-    configured && shouldLock(now, epochMs(now, zone), schedule, state.bypassUntil)
+/** Only a mode already running when sleep hours began holds the lock off, so starting one later can't extend a skip. */
+fun lockHeldUntil(now: LocalDateTime, zone: ZoneId, schedule: Schedule, sessionStartedAt: Long, sessionUntil: Long): Long {
+    val start = blockPeriodStart(now, schedule) ?: return 0
+    val held = sessionStartedAt > 0 && sessionStartedAt < epochMs(start, zone) && sessionUntil > epochMs(now, zone)
+    return if (held) sessionUntil else 0
+}
+
+fun isLockRequired(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState, configured: Boolean, heldUntil: Long): Boolean =
+    configured && heldUntil <= epochMs(now, zone) && shouldLock(now, epochMs(now, zone), schedule, state.bypassUntil)
 
 const val PREVIEW_MS = 5 * 60_000L
 
@@ -33,8 +40,8 @@ fun canStartPreview(now: LocalDateTime, schedule: Schedule): Boolean = !isInBloc
 fun isPreviewActive(now: LocalDateTime, nowMs: Long, schedule: Schedule, previewUntil: Long): Boolean =
     previewUntil > nowMs && canStartPreview(now, schedule)
 
-fun isLockShown(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState, configured: Boolean, previewUntil: Long): Boolean =
-    isLockRequired(now, zone, schedule, state, configured) || isPreviewActive(now, epochMs(now, zone), schedule, previewUntil)
+fun isLockShown(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState, configured: Boolean, previewUntil: Long, heldUntil: Long): Boolean =
+    isLockRequired(now, zone, schedule, state, configured, heldUntil) || isPreviewActive(now, epochMs(now, zone), schedule, previewUntil)
 
 fun graceAvailable(now: LocalDateTime, zone: ZoneId, schedule: Schedule, state: LockState): Boolean =
     isInBlockWindow(now, schedule) && !usedThisPeriod(state.graceUsedAt, now, schedule, zone)

@@ -5,6 +5,8 @@ const {
   isInBlockWindow,
   shouldLock,
   blockPeriodStart,
+  lockHeldUntil,
+  nextLockAt,
   isGraceAvailable,
   clockTime,
   scheduleLoosened,
@@ -60,6 +62,30 @@ test('blockPeriodStart finds the start of the current overnight period', () => {
   yesterday8pm.setDate(yesterday8pm.getDate() - 1);
   assert.equal(blockPeriodStart(at('03:00'), overnight), yesterday8pm.getTime());
   assert.equal(blockPeriodStart(at('12:00'), overnight), null);
+});
+
+test('only a mode running since before sleep hours holds the lock off, until it ends', () => {
+  const start = at('20:00').getTime();
+  const held = (now, startedAt, sessionUntil) => lockHeldUntil({ now, schedule: overnight, startedAt, sessionUntil });
+  const until = at('20:45').getTime();
+  assert.equal(held(at('20:10'), start - 1, until), until);
+  assert.equal(held(at('20:10'), start, until), 0);
+  assert.equal(held(at('20:10'), start + 60000, until), 0);
+  assert.equal(held(at('20:10'), 0, until), 0);
+  assert.equal(held(at('20:10'), undefined, until), 0);
+  assert.equal(held(at('20:45'), start - 1, until), 0);
+  assert.equal(held(at('20:10'), start - 1, 0), 0);
+  assert.equal(held(at('19:50'), start - 1200000, until), 0);
+  const lastEvening = start - 24 * 60 * 60 * 1000 - 60000;
+  assert.equal(held(at('00:30'), lastEvening, at('01:00').getTime()), at('01:00').getTime());
+});
+
+test('the next lock waits for a running mode', () => {
+  const next = (now, sessionUntil) => nextLockAt({ now, schedule: overnight, sessionUntil });
+  assert.equal(next(at('19:30'), 0), at('20:00').getTime());
+  assert.equal(next(at('19:30'), at('19:45').getTime()), at('20:00').getTime());
+  assert.equal(next(at('19:30'), at('20:15').getTime()), at('20:15').getTime());
+  assert.equal(next(at('21:00'), 0), at('20:00').getTime() + 24 * 60 * 60 * 1000);
 });
 
 test('One More Minute is available once per focus period', () => {

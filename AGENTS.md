@@ -112,7 +112,8 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
 
 ## Behaviour that must hold
 
-- Lock shows only when configured (a passcode exists) and inside the block window with no active bypass.
+- Lock shows only when configured (a passcode exists) and inside the block window with no active bypass and no mode holding it off.
+- **A mode running when sleep hours start finishes first** (`lockHeldUntil` in `schedule.js` and `Lock.kt`, `lockDue` in `main.js`, `lockShown` in `Store.kt`, the only way Android asks whether the lock is due). Only a session with `sessionStartedAt` before the night's `blockPeriodStart` counts, so a mode started during an unlock or a skip can't extend it. Pomodoros without a mode and meetings don't hold it. The hold isn't an unlock in the night's score, and Settings and Quit on the Mac stay disabled during it.
 - The passcode unlocks once per night (`usedThisPeriod(history, 'passcode', …)`); after that only a WhatsApp code
   (`lock:send-otp` / `lock:otp`) grants 15 minutes. The code lives only in main-process memory, hashed, and is
   never sent to a renderer. Codes go to `config.whatsappRecipient`, set in Settings; linking needs it saved first, and

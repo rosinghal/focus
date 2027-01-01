@@ -103,8 +103,7 @@ const val SLEEP_EDITOR_ID = SLEEP_ID
 fun beginSession(context: Context, mode: Mode, minutes: Int): Boolean {
     val startedAt = System.currentTimeMillis()
     val until = sessionUntil(startedAt, minutes) ?: return false
-    saveSessionMode(context, mode.id)
-    saveSessionUntil(context, until)
+    saveSession(context, mode.id, startedAt, until)
     recordEvent(context, EventKind.SESSION, startedAt, until, mode.id)
     logEvent(context, "${mode.name} started for $minutes min")
     return true

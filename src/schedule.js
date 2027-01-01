@@ -38,6 +38,20 @@ const blockPeriodStart = (date, schedule) => {
   return start.getTime();
 };
 
+// Only a mode already running when sleep hours began holds the lock off, so starting one later can't extend an unlock.
+const lockHeldUntil = ({ now, schedule, startedAt, sessionUntil }) => {
+  const periodStart = blockPeriodStart(now, schedule);
+  const held = periodStart !== null && startedAt > 0 && startedAt < periodStart && sessionUntil > now.getTime();
+  return held ? sessionUntil : 0;
+};
+
+const nextLockAt = ({ now, schedule, sessionUntil }) => {
+  const [hours, minutes] = schedule.start.split(':').map(Number);
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
+  if (start <= now) start.setDate(start.getDate() + 1);
+  return Math.max(start.getTime(), sessionUntil);
+};
+
 const lastBlockEnd = (date, schedule) => {
   if (schedule.start === schedule.end) return null;
   const [hours, minutes] = schedule.end.split(':').map(Number);
@@ -86,6 +100,8 @@ module.exports = {
   isBypassActive,
   shouldLock,
   blockPeriodStart,
+  lockHeldUntil,
+  nextLockAt,
   isGraceAvailable,
   lastBlockEnd,
   isMorningPromptDue,
