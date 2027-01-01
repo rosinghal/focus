@@ -32,6 +32,7 @@
 
         <activity
             android:name=".HomeActivity"
+            android:enableOnBackInvokedCallback="true"
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="false"
@@ -71,6 +72,7 @@
 
         <activity
             android:name=".LockActivity"
+            android:enableOnBackInvokedCallback="true"
             android:resizeableActivity="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask" />

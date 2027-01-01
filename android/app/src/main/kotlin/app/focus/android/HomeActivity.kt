@@ -13,6 +13,10 @@ import androidx.compose.foundation.background
 import android.provider.AlarmClock
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import app.focus.core.Config
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,15 +55,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.focus.core.categoriesOf
 import app.focus.core.categoryOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
 private const val SETTINGS = "focus:settings"
+private const val LOCK_CHECK_MS = 2_000L
 
-private enum class Page { HOME, APPS }
 
 /**
  * Optional home screen that looks like the sleep screen: clock, the apps chosen under Modes, Phone and Camera at the
@@ -67,7 +76,7 @@ private enum class Page { HOME, APPS }
  */
 class HomeActivity : ComponentActivity() {
     private var resumes by mutableStateOf(0)
-    private var page by mutableStateOf(Page.HOME)
+    private var homePresses by mutableIntStateOf(0)
     private var lockDue by mutableStateOf(true)
 
     private fun lockIsDue(): Boolean {
@@ -81,27 +90,35 @@ class HomeActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        onBackPressedDispatcher.addCallback(this) {}
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    delay(LOCK_CHECK_MS)
+                    if (!lockDue) giveWayToLock()
+                }
+            }
+        }
         lockDue = lockIsDue()
         setContent { ScreenRoot(dark = true) { HomeScreen() } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        page = Page.HOME
+        homePresses++
     }
 
     override fun onResume() {
         super.onResume()
         resumes++
+        giveWayToLock()
+    }
+
+    private fun giveWayToLock() {
         lockDue = lockIsDue()
         if (lockDue) {
             startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
         }
-    }
-
-    @Deprecated("Back returns to the home page")
-    override fun onBackPressed() {
-        page = Page.HOME
     }
 
     private fun open(intent: Intent?) {
@@ -138,16 +155,23 @@ class HomeActivity : ComponentActivity() {
         }
         Box(Modifier.fillMaxSize().background(SleepBackdrop)) {
             if (lockDue) return@Box
-            if (page == Page.HOME) HomePage(now, favorites, config) else AppsPage(labels)
+            val pages = rememberHomePages()
+            LaunchedEffect(homePresses) { if (homePresses > 0) pages.animateScrollToPage(0) }
+            HomePager(
+                pages,
+                onPullRight = ::openGoogle,
+                home = { list, showApps -> HomePage(now, favorites, config, list, showApps) },
+                apps = { list, active, goBack -> AppsPage(labels, list, active, goBack) },
+            )
             SettingsCog({ openEntry(SETTINGS) }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 20.dp))
         }
     }
 
     @Composable
-    private fun HomePage(now: LocalDateTime, favorites: List<Pair<String, String>>, config: Config) {
+    private fun HomePage(now: LocalDateTime, favorites: List<Pair<String, String>>, config: Config, listState: LazyListState, showApps: () -> Unit) {
         val defaults = remember(resumes) { defaultApps(this) }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp).swipes(onLeft = { page = Page.APPS }, onRight = ::openGoogle, onDown = { expandNotifications(this) }),
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(20.dp))
@@ -160,42 +184,30 @@ class HomeActivity : ComponentActivity() {
             CodeChip()
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                state = listState,
                 reverseLayout = true,
                 horizontalAlignment = Alignment.Start,
             ) {
                 items(favorites.reversed(), key = { it.first }) { (pkg, name) -> AppName(name) { openEntry(pkg) } }
             }
-            Text(
-                "Swipe left for all apps",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
+            PageHint("Swipe left for all apps", 0, showApps, Modifier.padding(bottom = 10.dp))
             Dock(defaults, config.showMessages) { action, pkg -> openDefault(action, pkg) }
         }
     }
 
     @Composable
-    private fun AppsPage(labels: Map<String, String>) {
+    private fun AppsPage(labels: Map<String, String>, listState: LazyListState, active: Boolean, goBack: () -> Unit) {
         val config = remember(resumes) { loadConfig(this) }
         val apps = remember(labels) { launchableApps(this).sortedBy { labels[it.packageName].orEmpty().lowercase() } }
-        val listState = rememberLazyListState()
         val entries = remember(apps) { withClones(apps.map { SleepApp(it.packageName, labels[it.packageName].orEmpty()) }, cloneApps(this)) }
 
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)
-                .swipes(canPullDown = { !listState.canScrollBackward }, onRight = { page = Page.HOME }, onDown = { expandNotifications(this) }),
-        ) {
+        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CategorizedApps(
-                entries, config.definitions, listState, ::openEntry,
-                Modifier.weight(1f).padding(top = 64.dp),
+                entries, config.definitions, listState, ::openEntry, active,
+                Modifier.weight(1f).padding(top = 8.dp),
+                Modifier.padding(end = 60.dp),
             )
-            Text(
-                "Swipe right to go back",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
-            )
+            PageHint("Swipe right to go back", 1, goBack, Modifier.padding(vertical = 10.dp))
         }
     }
 }

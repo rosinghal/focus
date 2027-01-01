@@ -131,7 +131,7 @@ fun choiceColors() = FilterChipDefaults.filterChipColors(
 )
 
 @Composable
-private fun ChoiceButton(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+fun ChoiceButton(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(
         modifier.clip(MaterialTheme.shapes.small)

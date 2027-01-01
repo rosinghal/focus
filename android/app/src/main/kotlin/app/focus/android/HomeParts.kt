@@ -2,18 +2,23 @@ package app.focus.android
 
 import android.content.Context
 import android.annotation.SuppressLint
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,15 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 
 val SleepBackdrop = Brush.verticalGradient(listOf(Color(0xFF0B0F19), Color(0xFF141A3B), Color(0xFF0B0F19)))
 
@@ -71,7 +72,7 @@ fun AppName(label: String, onClick: () -> Unit) {
 fun CategoryCard(label: String, count: Int, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (open) "▾" else "▸", fontSize = 20.sp, modifier = Modifier.padding(end = 10.dp))
+            Chevron(open, Modifier.padding(end = 14.dp).size(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(plural(count, "app"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -82,12 +83,56 @@ fun CategoryCard(label: String, count: Int, open: Boolean, onToggle: () -> Unit,
 }
 
 @Composable
+private fun Chevron(open: Boolean, modifier: Modifier) {
+    val turn by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    androidx.compose.foundation.Canvas(modifier.graphicsLayer { rotationZ = turn }) {
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(size.width * 0.35f, size.height * 0.15f)
+            lineTo(size.width * 0.7f, size.height * 0.5f)
+            lineTo(size.width * 0.35f, size.height * 0.85f)
+        }
+        drawPath(path, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit, onGo: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false),
+        keyboardActions = KeyboardActions(onGo = { onGo() }),
+        modifier = modifier.height(52.dp).semantics { contentDescription = "Search apps" },
+        decorationBox = { field ->
+            Row(
+                Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(start = 20.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) Text("Search apps", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                    field()
+                }
+                if (query.isNotEmpty()) TextButton(onClick = { onQuery("") }) { Text("Clear", color = colors.onSurfaceVariant) }
+            }
+        },
+    )
+}
+
+/** [active] is true while this page is the one on screen: the search is then ready to type in. */
+@Composable
 fun CategorizedApps(
     apps: List<SleepApp>,
     definitions: Entertainment,
     listState: LazyListState,
     onOpen: (String) -> Unit,
+    active: Boolean,
     modifier: Modifier = Modifier,
+    searchModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val categories = remember(apps) {
@@ -97,24 +142,29 @@ fun CategorizedApps(
     var query by rememberSaveable { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) {
-        searchFocus.requestFocus()
-        keyboard?.show()
+    val focus = LocalFocusManager.current
+    LaunchedEffect(active) {
+        if (active) {
+            searchFocus.requestFocus()
+            keyboard?.show()
+        } else {
+            focus.clearFocus()
+            keyboard?.hide()
+            query = ""
+        }
     }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val searching = query.isNotBlank()
     val matching = if (searching) apps.filter { it.label.contains(query.trim(), ignoreCase = true) } else apps
     val groups = matching.groupBy { categories[it.packageName] }
-    Column(modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            label = { Text("Search apps") },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-        )
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchField(query, { query = it.trimStart() }, { matching.firstOrNull()?.takeIf { searching }?.let { onOpen(it.packageName) } }, searchModifier.fillMaxWidth().focusRequester(searchFocus))
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (matching.isEmpty()) {
+                item(key = "empty") {
+                    Text(if (searching) "No app here matches “${query.trim()}”." else "No apps to show.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp))
+                }
+            }
             (categoriesOf(definitions) + null).forEach { category ->
                 val inGroup = groups[category].orEmpty()
                 if (inGroup.isNotEmpty()) {
@@ -188,31 +238,6 @@ private fun DockButton(label: String, icon: DockIcon, modifier: Modifier, onClic
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { DockGlyph(icon, Modifier.size(24.dp)) }
-}
-
-fun Modifier.swipes(
-    canPullDown: () -> Boolean = { true },
-    onLeft: (() -> Unit)? = null,
-    onRight: (() -> Unit)? = null,
-    onDown: (() -> Unit)? = null,
-): Modifier = pointerInput(onLeft, onRight, onDown) {
-    val farEnough = 96.dp.toPx()
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        val startedAtTop = canPullDown()
-        var dx = 0f
-        var dy = 0f
-        do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            event.changes.firstOrNull()?.let { dx += it.positionChange().x; dy += it.positionChange().y }
-            if (abs(dx) > viewConfiguration.touchSlop && abs(dx) > 2 * abs(dy)) event.changes.forEach { it.consume() }
-        } while (event.changes.any { it.pressed })
-        when {
-            dx > farEnough && abs(dx) > 2 * abs(dy) -> onRight?.invoke()
-            dx < -farEnough && abs(dx) > 2 * abs(dy) -> onLeft?.invoke()
-            dy > farEnough && abs(dy) > 2 * abs(dx) && startedAtTop -> onDown?.invoke()
-        }
-    }
 }
 
 @SuppressLint("WrongConstant", "PrivateApi")

@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.97.0] - 2027-01-01
+
+### Changed
+- Android sleep and home screens: pages follow your finger, quick flicks count, and swiping right shows **Google** before it opens. The hints at the bottom can be tapped too.
+- A cleaner sleep screen, with lengths such as "9 h 05 min", and a rounder app search that opens the first match with the keyboard's Go key.
+
+### Fixed
+- Android: the Focus home screen now gives way to the sleep screen the moment sleep hours begin.
+- Android: the slider for how long to skip sleep could not be dragged.
+- Android: Back and swipes from the edge of the screen now move between the pages, also while the keyboard is open. Swiping down a long app list scrolls it instead of opening the notifications.
+
 ## [1.96.0] - 2027-01-01
 
 ### Changed

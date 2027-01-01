@@ -6,6 +6,17 @@ import android.os.Bundle
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableIntStateOf
+import app.focus.core.Config
+import app.focus.core.usageLabel
+import kotlin.math.roundToInt
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -27,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,8 +50,6 @@ import app.focus.core.minutesUntilEnd
 import app.focus.core.plural
 import app.focus.core.toMinutes
 import app.focus.core.MINUTES_PER_DAY
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,48 +81,54 @@ import app.focus.core.skipRemainingMs
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import app.focus.core.isPreviewActive
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+private enum class SleepStep { HOME, CHOOSE_SKIP, WAIT }
+
+private const val HISTORY_REFRESH_MS = 10_000L
+
 class LockActivity : ComponentActivity() {
+    private var homePresses by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        // Back must never dismiss the lock; the pages inside handle it first.
+        onBackPressedDispatcher.addCallback(this) {}
         logEvent(this, "LockActivity shown")
         setContent { ScreenRoot(dark = true) { LockScreen() } }
     }
 
-    @Deprecated("Back must not dismiss the lock")
-    override fun onBackPressed() = Unit
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        homePresses++
+    }
 
     private fun open(intent: Intent) = startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     @Composable
     private fun LockScreen() {
         val config = remember { loadConfig(this) }
-        val allowedApps = remember { sleepHomeApps(this, sleepBlockedPackages(launchableApps(this), config, essentialApps(this) + config.extraAllowed), config.homeApps, config.homeNames) }
-        val moreApps = remember {
-            val everything = launchableApps(this).map { it.packageName }.toSet()
-            val blocked = sleepBlockedPackages(launchableApps(this), config, essentialApps(this) + config.extraAllowed)
-            sleepHomeApps(this, blocked, everything - config.homeApps, config.homeNames)
-        }
-        val googleAllowed = remember {
-            val essential = essentialApps(this) + config.extraAllowed
-            packageManager.getLaunchIntentForPackage(GOOGLE_APP) != null &&
-                !lockCovers(GOOGLE_APP, sleepBlockedPackages(launchableApps(this), config, essential), essential)
-        }
+        val essential = remember { essentialApps(this) + config.extraAllowed }
+        val launchable = remember { launchableApps(this) }
+        val blocked = remember { sleepBlockedPackages(launchable, config, essential) }
+        val allowedApps = remember { sleepHomeApps(this, blocked, config.homeApps, config.homeNames) }
+        val moreApps = remember { sleepHomeApps(this, blocked, launchable.map { it.packageName }.toSet() - config.homeApps, config.homeNames) }
+        val googleAllowed = remember { packageManager.getLaunchIntentForPackage(GOOGLE_APP) != null && !lockCovers(GOOGLE_APP, blocked, essential) }
         val clones = remember { cloneApps(this) }
         val allowedPackages = remember { (allowedApps + moreApps).map { it.packageName }.toSet() }
         val shownApps = remember { (allowedApps + pickedClones(clones, allowedPackages, { it in config.homeApps }, config.homeNames)).sortedBy { it.label.lowercase() } }
         val moreShown = remember { (moreApps + pickedClones(clones, allowedPackages, { it !in config.homeApps }, emptyMap())).sortedBy { it.label.lowercase() } }
-        var moreOpen by remember { mutableStateOf(false) }
+        val allApps = remember { shownApps + moreShown }
+        val pages = rememberHomePages()
+        LaunchedEffect(homePresses) { if (homePresses > 0) pages.animateScrollToPage(0) }
         val defaults = remember {
             defaultApps(this).also { logEvent(this, "sleep home defaults phone=${it.phone} messages=${it.messages} camera=${it.camera}") }
         }
@@ -144,6 +158,14 @@ class LockActivity : ComponentActivity() {
             saveLockState(this, next)
         }
 
+        fun cancelSkip() {
+            choosingSkip = false
+            entering = false
+            pendingSkip = 0
+            pendingMode = null
+            message = ""
+        }
+
         fun scan() {
             if (scanning) return
             scanning = true
@@ -164,167 +186,156 @@ class LockActivity : ComponentActivity() {
                     }
                     is UnlockResult.TooSoon -> message = "Wait ${formatCountdown(result.waitMs)}"
                     is UnlockResult.Invalid -> {
+                        cancelSkip()
                         message = "That is more than tonight's skip time."
-                        entering = false
-                        pendingSkip = 0
-                        pendingMode = null
+                        choosingSkip = true
                     }
                 }
             }
         }
 
         val delayMs = unlockDelayRemainingMs(state.unlockRequestedAt, nowMs)
-        val home = !entering && !choosingSkip && !moreOpen
-        val skipLeftMs = skipRemainingMs(loadHistory(this), clock, config.schedule, zone)
+        val step = if (choosingSkip) SleepStep.CHOOSE_SKIP else if (entering) SleepStep.WAIT else SleepStep.HOME
+        val history = remember(state, nowMs / HISTORY_REFRESH_MS) { loadHistory(this) }
+        val skipLeftMs = skipRemainingMs(history, clock, config.schedule, zone)
+        val previewLeft = loadPreviewUntil(this) - nowMs
+        val previewing = isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this))
         LaunchedEffect(entering, delayMs <= 0) {
             if (entering && delayMs <= 0) scan()
         }
         val untilEnd = minutesUntilEnd(clock, config.schedule)
-        val left = if (untilEnd >= 60) "${untilEnd / 60}h ${untilEnd % 60}m" else "${untilEnd}m"
-        Box(
-            Modifier.fillMaxSize().background(SleepBackdrop).swipes(
-                canPullDown = { home },
-                onLeft = if (home) ({ moreOpen = true }) else null,
-                onRight = if (moreOpen) ({ moreOpen = false }) else if (home && googleAllowed) ({ launchApp(GOOGLE_APP) }) else null,
-                onDown = { expandNotifications(this@LockActivity) },
-            ),
-        ) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!moreOpen) {
-                Spacer(Modifier.height(if (home) 20.dp else 8.dp))
-                StatusPill(if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) "Preview" else "Sleep hours", false)
-                Text(
-                    clock.format(DateTimeFormatter.ofPattern("HH:mm")),
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp),
-                    modifier = Modifier
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable(enabled = home) { openClock() }
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
+        val left = usageLabel(untilEnd * 60_000L)
+        val header: @Composable () -> Unit = {
+            Spacer(Modifier.height(20.dp))
+            Text(if (previewing) "PREVIEW" else "SLEEP HOURS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                clock.format(DateTimeFormatter.ofPattern("HH:mm")),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 84.sp, fontFeatureSettings = "tnum"),
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(enabled = step == SleepStep.HOME, onClickLabel = "Open alarms") { openClock() }
+                    .padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            Text(clock.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (previewing) "Preview ends in ${formatCountdown(previewLeft)}" else "$left left · until ${config.schedule.end}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        val page = Modifier.fillMaxSize().padding(horizontal = 24.dp)
+        Crossfade(step, Modifier.fillMaxSize().background(SleepBackdrop), label = "sleep step") { shown ->
+            if (shown != SleepStep.HOME) BackHandler { cancelSkip() }
+            when (shown) {
+                SleepStep.HOME -> HomePager(
+                    pages,
+                    onPullRight = if (googleAllowed) ({ launchApp(GOOGLE_APP) }) else null,
+                    home = { list, showApps ->
+                        Column(page.padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            header()
+                            if (!previewing) NightProgress(config, untilEnd)
+                            CodeChip()
+                            LazyColumn(
+                                state = list,
+                                modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp),
+                                reverseLayout = true,
+                                horizontalAlignment = Alignment.Start,
+                            ) {
+                                items(shownApps.reversed(), key = { it.packageName }) { app -> AppName(app.label) { launchApp(app.packageName) } }
+                            }
+                            PageHint("Swipe left for all apps", 0, showApps, Modifier.padding(bottom = 10.dp))
+                            Dock(defaults, config.showMessages) { action, pkg -> openDefault(action, pkg) }
+                            if (previewing) {
+                                QuietButton("End preview", {
+                                    savePreviewUntil(this@LockActivity, 0)
+                                    finish()
+                                })
+                            } else if (skipAvailable(skipLeftMs)) {
+                                QuietButton("Skip sleep mode", {
+                                    skipMinutes = minOf(60, maxSkipMinutes(skipLeftMs))
+                                    choosingSkip = true
+                                })
+                            }
+                        }
+                    },
+                    apps = { list, active, goBack ->
+                        Column(page.imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            CategorizedApps(allApps, config.definitions, list, ::launchApp, active, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
+                            PageHint("Swipe right to go back", 1, goBack, Modifier.padding(vertical = 10.dp))
+                        }
+                    },
                 )
-                Text(clock.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val previewLeft = loadPreviewUntil(this@LockActivity) - nowMs
-                val previewing = isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))
-                Text(if (previewing) "Preview ends in ${formatCountdown(previewLeft)}" else "$left left · until ${config.schedule.end}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                }
-
-                if (home) {
-                    CodeChip()
-                    val total = (toMinutes(config.schedule.end) - toMinutes(config.schedule.start) + MINUTES_PER_DAY) % MINUTES_PER_DAY
-                    val passed = (1f - untilEnd.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    Spacer(Modifier.height(14.dp))
-                    LinearProgressIndicator(
-                        progress = { passed },
-                        modifier = Modifier.fillMaxWidth(0.5f).height(4.dp).clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.1f),
+                SleepStep.CHOOSE_SKIP -> Column(page.padding(bottom = 12.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    header()
+                    Spacer(Modifier.height(40.dp))
+                    val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)
+                    Text("Skip sleep mode", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                    Text(
+                        "You have ${usageLabel(maxMinutes * 60_000L)} left tonight. After a 30-second wait, you confirm with your phone lock.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
                     )
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
-                        reverseLayout = true,
-                        horizontalAlignment = Alignment.Start,
-                    ) {
-                        items(shownApps.reversed()) { app ->
-                            AppName(app.label) { launchApp(app.packageName) }
+                    Text("$skipMinutes min", style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))
+                    Slider(
+                        value = skipMinutes.toFloat(),
+                        onValueChange = { skipMinutes = it.roundToInt().coerceIn(SKIP_MIN_MINUTES, maxMinutes) },
+                        valueRange = SKIP_MIN_MINUTES.toFloat()..maxMinutes.toFloat().coerceAtLeast(SKIP_MIN_MINUTES + 1f),
+                        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SKIP_PRESET_MINUTES.filter { it <= maxMinutes }.forEach { preset ->
+                            ChoiceButton(if (preset >= 60) "${preset / 60} h" else "$preset min", skipMinutes == preset, { skipMinutes = preset }, Modifier.weight(1f))
                         }
                     }
-                    Text("Swipe left for all apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(bottom = 10.dp))
-                    Dock(defaults, config.showMessages) { action, pkg -> openDefault(action, pkg) }
-                    if (isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
-                        TextButton(
-                            onClick = {
-                                savePreviewUntil(this@LockActivity, 0)
-                                finish()
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                        ) { Text("End preview", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
-                    if (skipAvailable(skipLeftMs) && !isPreviewActive(clock, nowMs, config.schedule, loadPreviewUntil(this@LockActivity))) {
-                        TextButton(
-                            onClick = {
-                                skipMinutes = minOf(60, maxSkipMinutes(skipLeftMs))
-                                choosingSkip = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Skip sleep mode", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
-            } else if (moreOpen) {
-                CategorizedApps(shownApps + moreShown, config.definitions, rememberLazyListState(), ::launchApp, Modifier.weight(1f).fillMaxWidth())
-                Text("Swipe right to go back", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 10.dp))
-            } else if (choosingSkip) {
-                val maxMinutes = maxSkipMinutes(skipLeftMs).coerceAtLeast(SKIP_MIN_MINUTES)
-                Spacer(Modifier.weight(1f))
-                Text("Skip sleep mode", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Text(
-                    "Up to 2 hours a night. ${maxMinutes} minutes left tonight. You will wait 30 seconds, then confirm with your phone lock.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-                Text("$skipMinutes min", style = MaterialTheme.typography.displayMedium)
-                Slider(
-                    value = skipMinutes.toFloat(),
-                    onValueChange = { skipMinutes = it.toInt().coerceIn(SKIP_MIN_MINUTES, maxMinutes) },
-                    valueRange = SKIP_MIN_MINUTES.toFloat()..maxMinutes.toFloat().coerceAtLeast(SKIP_MIN_MINUTES + 1f),
-                    colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
-                )
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SKIP_PRESET_MINUTES.filter { it <= maxMinutes }.forEach { preset ->
-                        FilterChip(
-                            selected = skipMinutes == preset,
-                            onClick = { skipMinutes = preset },
-                            label = { Text(if (preset >= 60) "${preset / 60}h" else "${preset}m", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        )
-                    }
-                }
-                val modeChoices = skipModeChoices(config.modes, loadHistory(this@LockActivity), nowMs)
-                if (modeChoices.isNotEmpty() && activeMode(config.modes, loadSessionMode(this@LockActivity), nowMs, loadSessionUntil(this@LockActivity)) == null) {
-                    Text("Start a mode with it (optional)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { FilterChip(selected = skipMode == null, onClick = { skipMode = null }, label = { Text("None") }, shape = MaterialTheme.shapes.medium) }
-                        items(modeChoices) { mode ->
-                            FilterChip(selected = skipMode == mode.id, onClick = { skipMode = mode.id }, label = { Text(mode.name) }, shape = MaterialTheme.shapes.medium)
+                    val modeChoices = skipModeChoices(config.modes, history, nowMs)
+                    if (modeChoices.isNotEmpty() && activeMode(config.modes, loadSessionMode(this@LockActivity), nowMs, loadSessionUntil(this@LockActivity)) == null) {
+                        Text("Start a mode with it (optional)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item { FilterChip(selected = skipMode == null, onClick = { skipMode = null }, label = { Text("None") }, shape = MaterialTheme.shapes.medium, colors = choiceColors()) }
+                            items(modeChoices) { mode ->
+                                FilterChip(selected = skipMode == mode.id, onClick = { skipMode = mode.id }, label = { Text(mode.name) }, shape = MaterialTheme.shapes.medium, colors = choiceColors())
+                            }
                         }
+                        if (skipMode != null) Text("Runs for the same $skipMinutes minutes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                     }
-                    if (skipMode != null) Text("Runs for the same $skipMinutes minutes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+                    Spacer(Modifier.height(28.dp))
+                    BigButton("Continue", {
+                        pendingSkip = skipMinutes
+                        pendingMode = skipMode
+                        message = ""
+                        update(requestUnlock(state, nowMs))
+                        choosingSkip = false
+                        entering = true
+                    })
+                    QuietButton("Cancel", ::cancelSkip)
                 }
-                Spacer(Modifier.height(20.dp))
-                BigButton("Continue", {
-                    pendingSkip = skipMinutes
-                    pendingMode = skipMode
-                    update(requestUnlock(state, nowMs))
-                    choosingSkip = false
-                    entering = true
-                })
-                QuietButton("Cancel", { choosingSkip = false })
-                Spacer(Modifier.weight(1f))
-            } else {
-                Spacer(Modifier.weight(1f))
-                if (delayMs > 0) {
-                    Text(formatCountdown(delayMs), style = MaterialTheme.typography.displayMedium)
-                    Text("Take a breath. You can skip when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(16.dp))
-                } else {
-                    Text("Confirm it is you", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(16.dp))
-                    BigButton("Confirm", { scan() })
-                }
-                QuietButton("Cancel", { entering = false; pendingSkip = 0; pendingMode = null; message = "" })
-                if (message.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                }
-                Spacer(Modifier.weight(1f))
-            }
-                if (home && message.isNotEmpty()) {
-                    Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                SleepStep.WAIT -> Column(page.padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    header()
+                    Spacer(Modifier.weight(1f))
+                    if (delayMs > 0) {
+                        Text(formatCountdown(delayMs), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))
+                        Text("Take a breath. You can skip when this ends.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    } else {
+                        Text("Confirm it is you", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                        if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (delayMs <= 0) BigButton("Confirm", { scan() })
+                    QuietButton("Cancel", ::cancelSkip)
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun NightProgress(config: Config, untilEnd: Int) {
+        val total = (toMinutes(config.schedule.end) - toMinutes(config.schedule.start) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+        val passed = (1f - untilEnd.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f)
+        Box(Modifier.padding(top = 14.dp).fillMaxWidth(0.5f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+            Box(Modifier.fillMaxWidth(passed).fillMaxHeight().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
         }
     }
 
