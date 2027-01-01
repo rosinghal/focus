@@ -263,6 +263,12 @@ test("the mail server's refusal is shown as the relay passes it on", async () =>
   assert.deepEqual(await hub.addMailbox(LOCAL_BOX), { ok: false, error: 'Wrong password.' });
 });
 
+test('a mail server name the relay cannot use is explained', async () => {
+  const addMailbox = async () => Promise.reject(Object.assign(new Error('invalid_mailbox'), { status: 400 }));
+  const { hub } = setUp({ relay: RELAY }, { relay: { addMailbox } });
+  assert.match((await hub.addMailbox({ ...LOCAL_BOX, host: 'https://imap.example.com' })).error, /mail server name/);
+});
+
 test('a test code shows without a relay too', async () => {
   const { hub, log } = setUp();
   assert.deepEqual(await hub.sendTest('123456'), { ok: true });

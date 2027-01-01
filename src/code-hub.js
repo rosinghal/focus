@@ -27,6 +27,7 @@ const connectError = (error) =>
 
 const MAILBOX_ERRORS = {
   unknown_endpoint: "Your relay can't read email yet. It updates itself within 6 hours, or when you restart it.",
+  invalid_mailbox: 'Check the mail server name. It should look like imap.example.com.',
   too_many_mailboxes: 'This relay already reads as many mailboxes as it can. Remove one first.',
 };
 
