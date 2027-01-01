@@ -16,7 +16,7 @@ const run = (t, { state = OLD, afterRestart = state, command = WANTED }) => {
   const file = (name) => path.join(dir, name);
   fs.writeFileSync(file('relay.json'), JSON.stringify(state, null, 2));
   fs.writeFileSync(file('next.json'), JSON.stringify(afterRestart, null, 2));
-  fs.writeFileSync(file('dokku'), `#!/bin/sh\necho "$@" >> "${file('calls')}"\ncp "${file('next.json')}" "${file('relay.json')}"\n`, { mode: 0o755 });
+  fs.writeFileSync(file('dokku'), `#!/bin/sh\necho "\${SSH_ORIGINAL_COMMAND:-$*}" >> "${file('calls')}"\ncp "${file('next.json')}" "${file('relay.json')}"\n`, { mode: 0o755 });
   const { status } = spawnSync('sh', [path.join(__dirname, '..', 'dokku-update.sh'), 'otp-codes'], {
     env: { PATH: `${dir}:${process.env.PATH}`, SSH_ORIGINAL_COMMAND: command, RELAY_STATE: file('relay.json'), RELAY_TRIES: afterRestart === state ? '0' : '1' },
   });

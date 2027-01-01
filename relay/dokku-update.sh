@@ -12,6 +12,9 @@ TRIES=${RELAY_TRIES:-45}
 case $WANTED in *[!0-9a-f]*) echo "Expected a sha256 digest"; exit 2 ;; esac
 [ ${#WANTED} -eq 64 ] || { echo "Expected a sha256 digest"; exit 2; }
 
+# Dokku would run this instead of the command it is given.
+unset SSH_ORIGINAL_COMMAND
+
 has() { grep -q "\"$1\": \"sha256:$WANTED\"" "$STATE"; }
 
 if has digest; then echo "The relay already runs this build"; exit 0; fi
