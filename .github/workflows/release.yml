@@ -120,6 +120,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      relay: ${{ steps.relay.outputs.digest }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -131,10 +133,13 @@ jobs:
           path: dist
         continue-on-error: true
       # On every release, so a relay finds the newest one without searching. An unchanged relay is the same file and isn't restarted.
-      - env:
+      - id: relay
+        env:
           VERSION: ${{ needs.prep.outputs.version }}
         run: |
-          if [ -f relay/build.js ]; then node relay/build.js "dist/focus-relay-$VERSION.json"; fi
+          [ -f relay/build.js ] || exit 0
+          node relay/build.js "dist/focus-relay-$VERSION.json"
+          echo "digest=$(sha256sum "dist/focus-relay-$VERSION.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prep.outputs.version }}
@@ -169,6 +174,27 @@ jobs:
           prerelease=()
           [ "${VERSION##*.}" != 0 ] && prerelease=(--prerelease)
           gh release create "v$VERSION" "${files[@]}" --target "$GITHUB_SHA" --title "Focus $VERSION" --notes-file notes.md "${prerelease[@]}"
+
+  # The relay would find the release by itself within 6 hours; this makes it look now. The key can do only that.
+  relay:
+    needs: [prep, release]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.release.result == 'success' && needs.release.outputs.relay != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - env:
+          HOST: ${{ secrets.RELAY_HOST }}
+          KEY: ${{ secrets.RELAY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.RELAY_KNOWN_HOSTS }}
+          DIGEST: ${{ needs.release.outputs.relay }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ]; then echo "No relay server is set up, skipping"; exit 0; fi
+          umask 077
+          echo "$KEY" > "$RUNNER_TEMP/key"
+          echo "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          ssh -i "$RUNNER_TEMP/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" "root@$HOST" "$DIGEST"
 
   dmg:
     needs: [prep, release]

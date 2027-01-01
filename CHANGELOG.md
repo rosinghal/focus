@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.91.1] - 2027-01-01
+
+### Added
+- Releases can update a relay on Dokku right away instead of within 6 hours, with an SSH key that can do nothing else. See "Updates" in the sign-in codes guide.
+
 ## [1.91.0] - 2027-01-01
 
 ### Added

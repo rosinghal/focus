@@ -100,6 +100,15 @@ in `/var/lib/focus-relay` are kept.
 - Check for an update now: `sudo systemctl restart focus-relay`.
 - The updater itself (`launcher.js`) doesn't change on its own. Run the install command again to renew it.
 
+If you release Focus from your own copy of this repository, a push to `main` can update a relay on Dokku right away:
+
+1. Copy [`relay/dokku-update.sh`](../relay/dokku-update.sh) to `/usr/local/sbin/focus-relay-update` on the server and make it
+   executable.
+2. Make a key with `ssh-keygen -t ed25519 -N '' -f relay-key`, and add its public half to root's `authorized_keys` as
+   `restrict,command="/usr/local/sbin/focus-relay-update otp-codes" ssh-ed25519 …`. It then can't do anything else there.
+3. Add the repository secrets `RELAY_HOST` (the server's address), `RELAY_DEPLOY_KEY` (the private key) and
+   `RELAY_KNOWN_HOSTS` (the output of `ssh-keyscan` for that address). Without them the step is skipped.
+
 Whoever can publish a Focus release decides what runs on your relay. To run it without systemd, put `launcher.js` in a folder
 of its own with a `.env` file (`BOOTSTRAP_ADMIN_TOKEN`, `PORT`, `HOST`) and start it with `node launcher.js`.
 
