@@ -76,7 +76,7 @@ dokku storage:ensure-directory --chown heroku otp-codes
 dokku storage:mount otp-codes /var/lib/dokku/data/storage/otp-codes:/data
 dokku checks:disable otp-codes
 dokku domains:set otp-codes codes.example.com
-dokku config:set --no-restart otp-codes BOOTSTRAP_ADMIN_TOKEN="$(openssl rand -hex 32)"
+dokku config:set --no-restart otp-codes BOOTSTRAP_ADMIN_TOKEN="$(openssl rand -hex 32)" MAILBOX_KEY="$(openssl rand -hex 32)"
 dokku git:sync --build otp-codes https://github.com/rosinghal/focus.git main
 dokku letsencrypt:enable otp-codes
 ```
@@ -147,9 +147,14 @@ device, so they have to be added again.
 On the Mac: Settings › Codes › **Email** › **Add…**. With a relay connected, the relay signs in to the mailbox and watches the
 inbox, so codes reach your phone even when the Mac is off. It never marks anything as read.
 
-- **The relay keeps the mailbox password**, in plain text in `mailboxes.json` in its data folder, because it has to sign in on
-  its own. Whoever runs or breaks into that server, or has its backups, could open the mailbox. Use an app password, which you
-  can take back at any time. If that's too much, use a separate mailbox and forward only sign-in emails to it.
+- **The relay keeps the mailbox password**, because it has to sign in on its own. Whoever runs or breaks into that server could
+  open the mailbox. Use an app password, which you can take back at any time. If that's too much, use a separate mailbox and
+  forward only sign-in emails to it.
+- **Set `MAILBOX_KEY` to encrypt those passwords**, so a copy or backup of the relay's data folder doesn't give them away.
+  Without it they are in plain text in `mailboxes.json`. On Dokku, run
+  `dokku config:set otp-codes MAILBOX_KEY="$(openssl rand -hex 32)"`. With `install.sh`, add a `MAILBOX_KEY=…` line to
+  `/var/lib/focus-relay/.env`, restart the relay and leave that file out of your backups. Passwords saved before are encrypted
+  at the next start. If you lose or change the key, add the mailboxes again.
 - A mailbox this Mac already reads stays on the Mac until you choose **Move to relay…**.
 - Anyone with a connected Mac can see which addresses the relay reads, and remove them. Disconnecting your Mac doesn't remove
   them, so remove them first if you want them gone. Starting the relay over does.

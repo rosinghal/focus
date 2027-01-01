@@ -247,8 +247,8 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
   screens, `SealedBox` in `Relay.kt` is libsodium's sealed box on BouncyCastle. `RelayAdmin.kt` (core, `org.json` as `compileOnly` because Android has it) follows `src/relay.js`: `connect` with the setup key, `inviteMac`, `devices`, `removeDevice`; change both together, and use `JSONArray`, never a list, in a body (Android's `JSONObject` turns a list into text). Only such a phone has `RelayConnection.passphrase`; one added by scanning a Mac can't manage devices. Its screens are in `RelaySetupUi.kt`; showing the passphrase, inviting and removing need the phone lock, and `CodesHub.sweepInvites` takes back unused invites after `INVITE_MS`. Run `RelayAdminTest` against a real relay with `FOCUS_RELAY_URL` and `FOCUS_RELAY_KEY`. Pairing needs a scan or paste plus a confirm,
   never a link: a link could quietly send someone's codes to a stranger's relay. Keep Android `targetSdk` below 37, or
   ordinary code texts are hidden from Focus for 3 hours.
-- **Mailboxes**: with a relay connected the relay reads them (`/mailboxes`, admin tokens only; passwords in plain text in
-  `mailboxes.json`, never returned, logged or audited, and neither is the address), otherwise the Mac does (`codes.json`).
+- **Mailboxes**: with a relay connected the relay reads them (`/mailboxes`, admin tokens only; passwords in `mailboxes.json`,
+  encrypted by `password-box.js` when `MAILBOX_KEY` is set, which must stay outside `DATA_DIR`; never returned, logged or audited, and neither is the address), otherwise the Mac does (`codes.json`).
   Never move a saved password to the relay without asking: **Move to relay…** (`moveMailbox`) is the only way, and the Mac
   forgets its copy only after the relay accepted it. A relay without `/mailboxes` (404) is one that hasn't updated yet.
   Replacing the keybundle removes every mailbox. A mail failure must never stop the relay or delay `/healthz`.

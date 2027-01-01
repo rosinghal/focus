@@ -1,6 +1,7 @@
 'use strict';
 
 const { sealToBase64 } = require('./seal');
+const { sealPassword, openPassword } = require('./password-box');
 
 // Everyone on the relay shares this limit.
 const MAX_MAILBOXES = 20;
@@ -11,6 +12,14 @@ const MAX_MAILBOXES = 20;
  */
 function createMailboxes({ store, config, limiter, log, mail = require('./vendor/mail') }) {
   const watched = new Map();
+  const { mailboxKey } = config;
+
+  const protect = ({ password, ...mailbox }) =>
+    mailboxKey && password !== undefined
+      ? { ...mailbox, sealed_password: sealPassword(mailboxKey, { ...mailbox, password }) }
+      : { ...mailbox, password };
+
+  const passwordOf = (mailbox) => mailbox.password ?? openPassword(mailboxKey, mailbox);
 
   function receive(id, message) {
     const entry = mail.toEntry(message);
@@ -24,9 +33,17 @@ function createMailboxes({ store, config, limiter, log, mail = require('./vendor
     store.audit({ event: 'ingest', via: 'email', otp_id: record.id, mailbox_id: id, bytes: ciphertext.length });
   }
 
-  function watch({ id, address, host, password }) {
+  function watch(mailbox) {
+    const { id, address, host } = mailbox;
     const box = { status: 'connecting', watcher: null };
     watched.set(id, box);
+    const password = passwordOf(mailbox);
+    if (password === null) {
+      // Shown in Focus as a password that stopped working, which adding the mailbox again fixes.
+      box.status = 'rejected';
+      log('error', 'mailbox_password_locked', { mailbox_id: id });
+      return;
+    }
     box.watcher = mail.watch({ address, host, password }, {
       onMessage: (message) => {
         try {
@@ -44,7 +61,7 @@ function createMailboxes({ store, config, limiter, log, mail = require('./vendor
   }
 
   function unwatch(id) {
-    watched.get(id)?.watcher.stop();
+    watched.get(id)?.watcher?.stop();
     watched.delete(id);
   }
 
@@ -54,7 +71,13 @@ function createMailboxes({ store, config, limiter, log, mail = require('./vendor
   }
 
   return {
-    start: () => store.listMailboxes().forEach(watch),
+    start: () => {
+      const saved = store.listMailboxes();
+      if (mailboxKey && saved.some(({ password }) => password !== undefined)) {
+        store.setMailboxes(saved.map((box) => (box.password === undefined ? box : protect(box))));
+      }
+      store.listMailboxes().forEach(watch);
+    },
     stop: () => [...watched.keys()].forEach(unwatch),
     isFull: (address) => {
       const saved = store.listMailboxes();
@@ -63,7 +86,7 @@ function createMailboxes({ store, config, limiter, log, mail = require('./vendor
     check: mail.check,
     add: (account) => {
       store.listMailboxes().filter((box) => box.address === account.address).forEach((box) => remove(box.id));
-      const record = store.addMailbox(account);
+      const record = store.addMailbox(protect(account));
       watch(record);
       return record;
     },

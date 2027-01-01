@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
  *
  * There is deliberately no database here. The working set is a handful of
  * records with a ten-minute lifetime, and every OTP body is opaque ciphertext.
- * The exception is mailboxes.json, which holds mailbox passwords in the clear.
+ * The exception is mailboxes.json: its passwords are encrypted only when MAILBOX_KEY is set.
  * A JSON file that is held in memory and flushed atomically is both sufficient
  * and auditable -- and it keeps the dependency tree empty, which matters more
  * for a box that brokers second factors than shaving a millisecond off a read.
@@ -219,12 +219,16 @@ class Store {
     return this.mailboxes.data;
   }
 
-  /** The password is kept as it is: the relay signs in with it on its own, so a key to unlock it would sit right beside it. */
-  addMailbox({ address, host, password }) {
-    const record = { id: crypto.randomUUID(), address, host, password, created_at: Math.floor(Date.now() / 1000) };
+  addMailbox(mailbox) {
+    const record = { id: crypto.randomUUID(), ...mailbox, created_at: Math.floor(Date.now() / 1000) };
     this.mailboxes.data.push(record);
     this.mailboxes.saveNow();
     return record;
+  }
+
+  setMailboxes(mailboxes) {
+    this.mailboxes.data = mailboxes;
+    this.mailboxes.saveNow();
   }
 
   removeMailbox(id) {

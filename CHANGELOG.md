@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.92.0] - 2027-01-01
+
+### Added
+- Relay: set `MAILBOX_KEY` to encrypt the mailbox passwords it keeps, so a copy or backup of its data doesn't give them away. Passwords already saved are encrypted at the next start.
+
 ## [1.91.2] - 2027-01-01
 
 ### Fixed

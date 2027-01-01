@@ -27,9 +27,9 @@ const fakeMail = (check = async () => null) => {
   };
 };
 
-const startRelay = async (mail, dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-mailboxes-'))) => {
+const startRelay = async (mail, dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-mailboxes-')), mailboxKey = '') => {
   await sodium.ready;
-  const app = createApp({ ...build(), dataDir, logLevel: 'silent', bootstrapAdminToken: 'setup-key' }, { mail });
+  const app = createApp({ ...build(), dataDir, mailboxKey, logLevel: 'silent', bootstrapAdminToken: 'setup-key' }, { mail });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const call = async (method, route, body, token = 'setup-key') => {
     const response = await fetch(`http://127.0.0.1:${app.server.address().port}/api/v1${route}`, {
@@ -135,4 +135,38 @@ test('starting the relay over forgets its mailboxes', async (t) => {
   await setKeys();
   assert.equal(mail.open.size, 0);
   assert.deepEqual((await call('GET', '/mailboxes')).data.mailboxes, []);
+});
+
+test('with a key, passwords are encrypted on disk, old ones too, and open only with that key and server', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'focus-mailboxes-'));
+  const file = path.join(dataDir, 'mailboxes.json');
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const passwordsWith = async (key, work) => {
+    const seen = [];
+    const mail = fakeMail();
+    const watch = mail.watch;
+    mail.watch = (account, handlers) => (seen.push(account.password), watch(account, handlers));
+    const relay = await startRelay(mail, dataDir, key);
+    await work?.(relay);
+    const { mailboxes } = (await relay.call('GET', '/mailboxes')).data;
+    await relay.app.close();
+    return { seen, statuses: mailboxes.map(({ status }) => status) };
+  };
+  const saved = () => fs.readFileSync(file, 'utf8');
+
+  await passwordsWith('', async ({ setKeys, call }) => {
+    await setKeys();
+    await call('POST', '/mailboxes', ACCOUNT);
+  });
+  assert.match(saved(), /mail-secret/);
+  assert.deepEqual((await passwordsWith('key')).seen, ['mail-secret']);
+  assert.doesNotMatch(saved(), /mail-secret/);
+
+  await passwordsWith('key', ({ call }) => call('POST', '/mailboxes', { ...ACCOUNT, address: 'two@example.com', password: 'other-secret' }));
+  assert.doesNotMatch(saved(), /other-secret/);
+  assert.deepEqual((await passwordsWith('key')).seen, ['mail-secret', 'other-secret']);
+
+  for (const key of ['', 'wrong']) assert.deepEqual(await passwordsWith(key), { seen: [], statuses: ['rejected', 'rejected'] });
+  fs.writeFileSync(file, saved().replaceAll('imap.example.com', 'imap.evil.example'));
+  assert.deepEqual((await passwordsWith('key')).seen, []);
 });

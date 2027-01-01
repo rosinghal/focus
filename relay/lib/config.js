@@ -73,6 +73,9 @@ function build(appDir = path.resolve(__dirname, '..')) {
     // per-reader tokens, then ideally unset.
     bootstrapAdminToken: env.BOOTSTRAP_ADMIN_TOKEN || '',
 
+    // Encrypts mailbox passwords. Keep it out of dataDir, or it protects nothing.
+    mailboxKey: env.MAILBOX_KEY || '',
+
     // How long a stored OTP survives before it is hard-deleted.
     otpTtlSeconds: intOf(env.OTP_TTL_SECONDS, 600),
     // Ingest signatures outside this clock skew are rejected (replay defence).
