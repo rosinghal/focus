@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.91.0] - 2027-01-01
+
+### Added
+- The relay can read your email for sign-in codes, so they reach your phone even when the Mac is asleep or off. Add a mailbox under Settings › Codes as before; with a relay connected, the relay reads it. The relay then keeps the mailbox's password, so use an app password.
+- Mac: **Move to relay…** hands over a mailbox the Mac already reads. Nothing moves until you choose it.
+
+### Changed
+- Mac: adding an email account gives up after 15 seconds when the mail server doesn't answer.
+
 ## [1.90.1] - 2026-12-31
 
 ### Fixed

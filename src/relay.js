@@ -91,7 +91,7 @@ const parseUrl = (input) => {
   }
 };
 
-const relayError = (status, reason) => Object.assign(new Error(reason), { status });
+const relayError = (status, reason, detail) => Object.assign(new Error(reason), { status, detail });
 
 const request = async (url, method, route, { token, headers, body, signal, timeoutMs = REQUEST_TIMEOUT_MS } = {}) => {
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -107,7 +107,7 @@ const request = async (url, method, route, { token, headers, body, signal, timeo
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw relayError(response.status, data?.error ?? 'relay-error');
+  if (!response.ok) throw relayError(response.status, data?.error ?? 'relay-error', data?.detail);
   if (!data || typeof data !== 'object') throw relayError(0, 'not-a-relay');
   return data;
 };
@@ -289,6 +289,12 @@ const listDevices = async (relay) => {
   return [...listed, ...halfRemoved(tokens, new Set(active.map(({ id }) => id)))];
 };
 
+const listMailboxes = async (relay) => (await admin(relay, 'GET', '/mailboxes')).mailboxes;
+
+const addMailbox = (relay, { address, host, password }) => admin(relay, 'POST', '/mailboxes', { address, host, password });
+
+const removeMailbox = (relay, id) => admin(relay, 'DELETE', `/mailboxes/${id}`).catch(ignoreMissing);
+
 const pause = (ms, signal) =>
   new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
@@ -354,5 +360,8 @@ module.exports = {
   pairIphone,
   removeDevice,
   listDevices,
+  listMailboxes,
+  addMailbox,
+  removeMailbox,
   listen,
 };

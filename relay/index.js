@@ -4,8 +4,10 @@
  * otp-share relay.
  *
  * Receives sealed OTP payloads from a registered phone and hands them to
- * authorised readers. It holds no decryption key and never sees a code in the
- * clear -- compromising this process yields ciphertext and metadata, nothing more.
+ * authorised readers. It holds no decryption key, so stored codes are only
+ * ciphertext to it. It does see what it has to seal itself: iPhone texts, and the
+ * email of mailboxes it was asked to watch, whose passwords it keeps. Someone who
+ * takes over this process can read those mailboxes.
  *
  * Runs on an InstaPods nodejs pod, which executes `node index.js` from
  * /home/instapod/app behind an nginx TLS terminator, so we bind 0.0.0.0:3000.
@@ -17,12 +19,12 @@ const { build } = require('./lib/config');
 const { Store } = require('./lib/store');
 const { RateLimiter } = require('./lib/ratelimit');
 const { createRouter } = require('./lib/routes');
+const { createMailboxes } = require('./lib/mailboxes');
 const { securityHeaders, sendJson, sendError, serveStatic } = require('./lib/http');
 
-function createApp(config) {
+function createApp(config, { mail } = {}) {
   const store = new Store(config.dataDir);
   const limiter = new RateLimiter();
-  const router = createRouter({ store, config, limiter });
   const startedAt = Date.now();
 
   function log(level, message, extra) {
@@ -31,6 +33,9 @@ function createApp(config) {
     const line = { ts: new Date().toISOString(), level, message, ...extra };
     console[level === 'error' ? 'error' : 'log'](JSON.stringify(line));
   }
+
+  const mailboxes = createMailboxes({ store, config, limiter, log, mail });
+  const router = createRouter({ store, config, limiter, mailboxes });
 
   const server = http.createServer(async (req, res) => {
     securityHeaders(res, req);
@@ -85,8 +90,12 @@ function createApp(config) {
   }, 15_000);
   sweeper.unref?.();
 
+  // Doesn't wait for mail servers: a slow one must not make an update look broken.
+  mailboxes.start();
+
   function close() {
     clearInterval(sweeper);
+    mailboxes.stop();
     return new Promise((resolve) => {
       server.close(() => {
         store.closeSync();

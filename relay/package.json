@@ -2,7 +2,7 @@
   "name": "otp-share-server",
   "version": "1.0.0",
   "private": true,
-  "description": "Zero-dependency relay for end-to-end encrypted OTPs. Stores ciphertext it cannot read.",
+  "description": "Relay for end-to-end encrypted OTPs. Nothing to install; the mail libraries are bundled in lib/vendor.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

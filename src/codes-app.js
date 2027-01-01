@@ -19,7 +19,7 @@ const SETUP_SIZES = {
   android: { width: 480, height: 540 },
   iphone: { width: 480, height: 680 },
   mac: { width: 480, height: 480 },
-  mail: { width: 480, height: 540 },
+  mail: { width: 480, height: 580 },
 };
 
 // The windows, menu items and shortcut for codes. What comes in is decided by the hub.
@@ -141,7 +141,7 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
       if (pairingId) hub.cancelPairing(pairingId);
       pairingId = null;
     });
-    win.loadFile(path.join(renderer, 'codes-setup.html'), { query: { step } });
+    win.loadFile(path.join(renderer, 'codes-setup.html'), { query: { step, ...(hub.status().relay ? { relay: '1' } : {}) } });
     app.focus({ steal: true });
   };
 
@@ -178,6 +178,8 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
     refresh: hub.refresh,
     remove: hub.removeDevice,
     'remove-mail': hub.removeMailbox,
+    'remove-relay-mail': hub.removeRelayMailbox,
+    'move-mail': hub.moveMailbox,
     messages: (on) => hub.setMessages(on === true),
     'full-disk-access': () => shell.openExternal(FULL_DISK_ACCESS),
     showCard: (value) => hub.setOption('showCard', value),

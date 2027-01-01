@@ -119,11 +119,11 @@
 
       <form data-step="mail" class="hidden" autocomplete="off">
         <h1>Add an email account</h1>
-        <p class="muted">Focus reads new mail on this Mac only to find codes, and never marks it read. Gmail needs an
-          <b>app password</b>: myaccount.google.com/apppasswords.</p>
+        <p class="muted"><span id="mail-reader">Focus reads new mail on this Mac</span> only to find codes, and never marks
+          it read. Gmail needs an <b>app password</b>: myaccount.google.com/apppasswords.</p>
         <label>Email address <input name="address" type="email" spellcheck="false" placeholder="you@example.com" required /></label>
         <label>Password <input name="password" type="password" required />
-          <small>Kept in Focus's own files on this Mac.</small>
+          <small id="mail-password">Kept in Focus's own files on this Mac.</small>
         </label>
         <label>Mail server (optional) <input name="host" type="text" spellcheck="false" placeholder="Found from your address" /></label>
         <p class="error" role="alert"></p>

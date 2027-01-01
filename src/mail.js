@@ -2,6 +2,8 @@ const dns = require('node:dns/promises');
 
 const RETRY_MS = [5000, 30 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
 const IDLE_MS = 5 * 60 * 1000;
+// Shorter than the Mac waits for the relay, which runs the same check.
+const CHECK_MS = 15 * 1000;
 const MAX_MESSAGE_BYTES = 512 * 1024;
 const GMAIL = 'imap.gmail.com';
 const KNOWN_HOSTS = {
@@ -41,16 +43,22 @@ const checkErrors = (error, host) =>
       : 'The mail server refused that email or password.'
     : `Could not reach ${host}. Check the server name and your connection.`;
 
-const check = async (account) => {
-  const client = newClient(account);
+const check = async (account, { createClient = newClient, timeoutMs = CHECK_MS } = {}) => {
+  const client = createClient(account);
   client.on('error', () => {});
+  let timer = null;
+  const tooSlow = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+  });
   try {
-    await client.connect();
-    await client.logout();
+    await Promise.race([client.connect(), tooSlow]);
+    client.logout().catch(() => client.close());
     return null;
   } catch (error) {
     client.close();
     return checkErrors(error, account.host);
+  } finally {
+    clearTimeout(timer);
   }
 };
 

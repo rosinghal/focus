@@ -16,11 +16,12 @@ const BASE = '/api/v1';
  * cannot open. `ciphertext` is a libsodium sealed box addressed to the reader
  * key, and no route anywhere in this file inspects or transforms it.
  *
- * The one exception is /ingest/text, for iPhones, which cannot seal inside a
+ * One exception is /ingest/text, for iPhones, which cannot seal inside a
  * Shortcut. There the relay sees the SMS for the length of one request, seals
- * it to the reader key itself, and keeps only the sealed box.
+ * it to the reader key itself, and keeps only the sealed box. The other is the
+ * mailboxes it watches (mailboxes.js).
  */
-function createRouter({ store, config, limiter }) {
+function createRouter({ store, config, limiter, mailboxes }) {
   function ip(req) {
     return clientIp(req, config.trustProxy);
   }
@@ -391,6 +392,10 @@ function createRouter({ store, config, limiter }) {
       }
     }
 
+    // Starting over hands the relay to whoever did it, who must not get codes from other people's mailboxes.
+    const previous = store.getKeybundle();
+    if (previous && previous.public_key !== publicKey) mailboxes.removeAll();
+
     const bundle = store.setKeybundle({
       public_key: publicKey,
       wrapped_private_key: wrapped,
@@ -500,6 +505,68 @@ function createRouter({ store, config, limiter }) {
     sendJson(res, revoked ? 200 : 404, revoked ? { revoked: id } : { error: 'not_found' });
   }
 
+  function getMailboxes(req, res) {
+    const actor = requireReader(req, res, 'admin');
+    if (!actor) return;
+    sendJson(res, 200, { mailboxes: mailboxes.list() });
+  }
+
+  async function postMailboxes(req, res) {
+    const actor = requireReader(req, res, 'admin');
+    if (!actor) return;
+
+    let payload;
+    try {
+      payload = parseJsonBody(await readBody(req, config.maxBodyBytes));
+    } catch (err) {
+      sendError(res, err.status || 400, err.message);
+      return;
+    }
+
+    const { address, host, password } = payload;
+    const valid = typeof address === 'string' && /^[^\s@]+@[^\s@]+$/.test(address) && address.length <= 254
+      && typeof host === 'string' && /^[a-z0-9.-]{1,253}$/i.test(host)
+      && typeof password === 'string' && password.length > 0 && password.length <= 1024;
+    if (!valid) {
+      sendError(res, 400, 'invalid_mailbox');
+      return;
+    }
+    if (!store.getKeybundle()) {
+      sendError(res, 503, 'not_provisioned');
+      return;
+    }
+    const isFull = () => {
+      if (!mailboxes.isFull(address)) return false;
+      sendError(res, 409, 'too_many_mailboxes');
+      return true;
+    };
+    if (isFull()) return;
+
+    const refused = await mailboxes.check({ address, host, password });
+    if (refused) {
+      sendError(res, 422, 'mailbox_refused', refused);
+      return;
+    }
+    // Things may have changed during the check: the actor removed, or another mailbox added.
+    if (actor.revoked) {
+      sendError(res, 401, 'invalid_token');
+      return;
+    }
+    if (isFull()) return;
+
+    const { id } = mailboxes.add({ address, host, password });
+    store.audit({ event: 'mailbox_add', actor: actor.id, ip: ip(req), mailbox_id: id });
+    sendJson(res, 201, { id, address });
+  }
+
+  function deleteMailbox(req, res, id) {
+    const actor = requireReader(req, res, 'admin');
+    if (!actor) return;
+    const removed = mailboxes.remove(id);
+    store.audit({ event: 'mailbox_remove', actor: actor.id, ip: ip(req), mailbox_id: id, removed });
+    sendJson(res, removed ? 200 : 404, removed ? { removed: id } : { error: 'not_found' });
+  }
+
   // ------------------------------------------------------------------ router
 
   /** @returns {boolean} true if the request was handled here. */
@@ -533,6 +600,11 @@ function createRouter({ store, config, limiter }) {
     if (route === '/devices' && method === 'POST') { await postDevices(req, res); return true; }
     const deviceMatch = /^\/devices\/([A-Za-z0-9._-]{1,64})$/.exec(route);
     if (deviceMatch && method === 'DELETE') { deleteDevice(req, res, deviceMatch[1]); return true; }
+
+    if (route === '/mailboxes' && method === 'GET') { getMailboxes(req, res); return true; }
+    if (route === '/mailboxes' && method === 'POST') { await postMailboxes(req, res); return true; }
+    const mailboxMatch = /^\/mailboxes\/([a-f0-9-]{36})$/.exec(route);
+    if (mailboxMatch && method === 'DELETE') { deleteMailbox(req, res, mailboxMatch[1]); return true; }
 
     sendError(res, 404, 'unknown_endpoint');
     return true;

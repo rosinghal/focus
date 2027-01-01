@@ -25,6 +25,19 @@ const connectError = (error) =>
   CONNECT_ERRORS[error.message] ??
   ([401, 403].includes(error.status) ? 'The relay refused that setup key.' : 'Could not reach the relay. Check the address and your connection.');
 
+const MAILBOX_ERRORS = {
+  unknown_endpoint: "Your relay can't read email yet. It updates itself within 6 hours, or when you restart it.",
+  too_many_mailboxes: 'This relay already reads as many mailboxes as it can. Remove one first.',
+};
+
+const mailboxError = ({ message, detail, status }) =>
+  MAILBOX_ERRORS[message] ??
+  (message === 'mailbox_refused' && detail
+    ? detail
+    : [401, 403].includes(status)
+      ? 'This Mac was removed from the relay. Connect it again first.'
+      : 'Could not reach the relay. Try again.');
+
 const failure = (error) => ({ ok: false, error });
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -47,6 +60,7 @@ const createHub = ({
   let listener = null;
   let texts = null;
   let devices = [];
+  let relayMailboxes = [];
   let sweeper = null;
   const announced = new Map();
   const mailboxes = new Map();
@@ -161,6 +175,7 @@ const createHub = ({
       ? [{ url: previous.url, token: previous.token, invites, self: leave ? previous.device.id : null, until: now() + GIVE_UP_MS }]
       : [];
     devices = [];
+    relayMailboxes = [];
     update({ relay: connected, invites: [], leaving: [...settings.leaving, ...left] });
     startRelay();
     // A new relay is ready to use even while the old one doesn't answer.
@@ -230,9 +245,14 @@ const createHub = ({
     const { relay: connected } = settings;
     if (!connected) return false;
     try {
-      const listed = await relay.listDevices(connected);
+      // A relay that hasn't updated yet has no mailboxes, which must not hide its devices.
+      const [listed, listedMail] = await Promise.all([
+        relay.listDevices(connected),
+        relay.listMailboxes(connected).catch((error) => (error.status === 404 ? [] : relayMailboxes)),
+      ]);
       if (settings.relay !== connected) return false;
       devices = listed;
+      relayMailboxes = listedMail;
       onChange();
       return true;
     } catch {
@@ -306,15 +326,34 @@ const createHub = ({
     return { ok: true };
   };
 
+  const forgetMailbox = (address) => {
+    stopMailbox(address);
+    update({ mailboxes: settings.mailboxes.filter((box) => box.address !== address) });
+  };
+
+  // This Mac stops reading a mailbox only once the relay has taken it over.
+  const giveToRelay = async (account) => {
+    const { relay: connected } = settings;
+    try {
+      await relay.addMailbox(connected, account);
+    } catch (error) {
+      return failure(mailboxError(error));
+    }
+    forgetMailbox(account.address);
+    await refresh();
+    return { ok: true };
+  };
+
   const addMailbox = async ({ address: input, password, host: typedHost } = {}) => {
     const address = mail.parseAddress(input);
     if (!address) return failure('Enter an email address.');
     if (!String(password ?? '')) return failure('Enter the password.');
-    if (!settings.mailboxes.some((box) => box.address === address) && settings.mailboxes.length >= MAX_MAILBOXES) {
+    if (!settings.relay && !settings.mailboxes.some((box) => box.address === address) && settings.mailboxes.length >= MAX_MAILBOXES) {
       return failure(`Focus checks up to ${MAX_MAILBOXES} mailboxes.`);
     }
     const host = String(typedHost ?? '').trim() || (await mail.hostFor(address));
     const account = { address, host, password: mail.cleanPassword(host, password) };
+    if (settings.relay) return giveToRelay(account);
     const error = await mail.check(account);
     if (error) return failure(error);
     stopMailbox(address);
@@ -323,9 +362,20 @@ const createHub = ({
     return { ok: true };
   };
 
-  const removeMailbox = (address) => {
-    stopMailbox(address);
-    update({ mailboxes: settings.mailboxes.filter((box) => box.address !== address) });
+  const moveMailbox = async (address) => {
+    const account = settings.mailboxes.find((box) => box.address === address);
+    return account && settings.relay ? giveToRelay(account) : { ok: true };
+  };
+
+  const removeRelayMailbox = async (id) => {
+    if (!settings.relay || !relayMailboxes.some((box) => box.id === id)) return { ok: true };
+    try {
+      await relay.removeMailbox(settings.relay, id);
+    } catch {
+      return failure('Could not reach the relay, so it still reads that mailbox. Try again.');
+    }
+    await refresh();
+    return { ok: true };
   };
 
   const setMessages = (on) => {
@@ -364,6 +414,7 @@ const createHub = ({
     })),
     messages: settings.messages ? messagesStatus : 'off',
     mailboxes: settings.mailboxes.map(({ address }) => ({ address, status: mailboxes.get(address)?.status ?? 'offline' })),
+    relayMailboxes: relayMailboxes.map(({ id, address, status }) => ({ id, address, status })),
     showCard: settings.showCard,
     autoCopy: settings.autoCopy,
   });
@@ -383,7 +434,9 @@ const createHub = ({
     cancelPairing,
     removeDevice,
     addMailbox,
-    removeMailbox,
+    moveMailbox,
+    removeMailbox: forgetMailbox,
+    removeRelayMailbox,
     setMessages,
     setOption,
     sendTest,

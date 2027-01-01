@@ -37,6 +37,9 @@ const MAIL_STATUS = {
   rejected: 'The password stopped working. Remove it and add it again.',
 };
 
+const RELAY_MAIL_STATUS = { ...MAIL_STATUS, on: 'Checked by the relay, even while this Mac is asleep' };
+const MAIL_CHECK_MS = 3000;
+
 const RELAY_STATUS = { connected: 'Connected to', offline: 'Offline, trying again:', rejected: 'This Mac was removed from' };
 
 const codeRow = (title, detail, ...buttons) =>
@@ -60,16 +63,33 @@ const ask = ({ title, text, ok }) =>
     dialog.showModal();
   });
 
-const removeRow = (title, text, action, id) =>
+const askRow = ({ label, name, title, text, ok, action, id }) =>
   rowButton(
-    'Remove',
+    label,
     async () => {
-      if (!(await ask({ title: `Remove ${title}?`, text, ok: 'Remove' }))) return;
+      if (!(await ask({ title, text, ok }))) return;
       const result = await act(action, id);
       codesMessage(result?.error ?? '');
     },
-    `Remove ${title}`,
+    name,
   );
+
+const removeRow = (title, text, action, id) =>
+  askRow({ label: 'Remove', name: `Remove ${title}`, title: `Remove ${title}?`, text, ok: 'Remove', action, id });
+
+const MOVE_TEXT =
+  'The relay then reads it even while this Mac is asleep. Its password moves to the relay, so whoever runs that server could open this mailbox.';
+
+const moveRow = (address) =>
+  askRow({ label: 'Move to relay…', name: `Move ${address} to the relay`, title: `Move ${address} to the relay?`, text: MOVE_TEXT, ok: 'Move', action: 'move-mail', id: address });
+
+let mailCheck = null;
+
+// The relay doesn't say when it has signed in, so a new mailbox is asked about until it has.
+const followMail = (relayMailboxes) => {
+  clearTimeout(mailCheck);
+  if (relayMailboxes.some(({ status }) => status === 'connecting')) mailCheck = setTimeout(act, MAIL_CHECK_MS, 'refresh');
+};
 
 const deviceRow = (device) =>
   codeRow(
@@ -102,16 +122,24 @@ const relayRows = (devices) => {
   ];
 };
 
-const renderCodes = ({ relay, devices, messages, mailboxes, showCard, autoCopy }) => {
+const renderCodes = ({ relay, devices, messages, mailboxes, relayMailboxes, showCard, autoCopy }) => {
+  followMail(relayMailboxes);
   $('code-sources').replaceChildren(
     ...(relay
       ? relayRows(devices)
       : [codeRow('Your phones', 'Connect once to share codes with your phones and other people', rowButton('Connect…', () => act('setup', 'connect')))]),
     messagesRow(messages),
-    ...mailboxes.map(({ address, status }) =>
-      codeRow(`Email: ${address}`, MAIL_STATUS[status], removeRow(address, 'Focus forgets its password.', 'remove-mail', address)),
+    ...relayMailboxes.map(({ id, address, status }) =>
+      codeRow(
+        `Email: ${address}`,
+        RELAY_MAIL_STATUS[status],
+        removeRow(address, 'The relay forgets its password, and nobody connected gets its codes anymore.', 'remove-relay-mail', id),
+      ),
     ),
-    codeRow(mailboxes.length ? 'Another email account' : 'Email', 'Gmail or any mailbox with IMAP', rowButton('Add…', () => act('setup', 'mail'), 'Add an email account')),
+    ...mailboxes.map(({ address, status }) =>
+      codeRow(`Email: ${address}`, MAIL_STATUS[status], ...(relay ? [moveRow(address)] : []), removeRow(address, 'Focus forgets its password.', 'remove-mail', address)),
+    ),
+    codeRow(mailboxes.length + relayMailboxes.length ? 'Another email account' : 'Email', 'Gmail or any mailbox with IMAP', rowButton('Add…', () => act('setup', 'mail'), 'Add an email account')),
   );
   $('codes-showCard').checked = showCard;
   $('codes-autoCopy').checked = autoCopy;
@@ -135,7 +163,7 @@ const initCodes = async () => {
     codesMessage('Passphrase copied. Keep it in a password manager: it reconnects this relay if you lose this Mac.');
   });
   $('codes-disconnect').addEventListener('click', async () => {
-    const text = 'This Mac stops sharing and receiving codes. Phones and other people stay connected; remove them first if you want them gone.';
+    const text = 'This Mac stops sharing and receiving codes. Phones and other people stay connected, and the relay keeps reading its mailboxes; remove them first if you want them gone.';
     if (await ask({ title: 'Disconnect this Mac?', text, ok: 'Disconnect' })) act('disconnect');
   });
   $('codes-dialog-cancel').addEventListener('click', () => $('codes-dialog').close());

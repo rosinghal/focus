@@ -43,7 +43,8 @@ const finish = (title, text) => {
   show('done');
 };
 
-let pairKind = new URLSearchParams(window.location.search).get('step');
+const query = new URLSearchParams(window.location.search);
+let pairKind = query.get('step');
 let pairing = {};
 
 const watchPairing = async (kind) => {
@@ -97,6 +98,12 @@ document.querySelectorAll('[data-copy]').forEach((button) => {
 $('guide').addEventListener('click', () => setup('guide'));
 $('done-android').addEventListener('click', () => setup('next', 'android'));
 $('done-iphone').addEventListener('click', () => setup('next', 'iphone'));
+
+if (query.has('relay')) {
+  $('mail-reader').textContent = 'Your relay reads new mail, even while this Mac is asleep,';
+  $('mail-password').textContent =
+    'Kept on the relay. Whoever runs that server could open this mailbox, and everyone connected sees its codes.';
+}
 
 if (WHO[pairKind]) {
   $('who-title').textContent = WHO[pairKind].title;

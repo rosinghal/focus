@@ -13,7 +13,7 @@ const RELAY = {
 const device = (kind, extra = {}) => ({ kind, id: `focus-${kind}-1`, name: '', lastAt: 0, seen: false, ...extra });
 
 const setUp = (settings = {}, overrides = {}) => {
-  const log = { sent: [], news: [], removed: [], saved: null, devices: [device('mac')], clock: 1_000_000 };
+  const log = { sent: [], news: [], removed: [], saved: null, devices: [device('mac')], mailboxes: [], clock: 1_000_000 };
   const add = (kind, name) => {
     log.devices.push(device(kind, { name }));
     return `focus-${kind}-1`;
@@ -41,6 +41,9 @@ const setUp = (settings = {}, overrides = {}) => {
         log.removed.push(id);
         log.devices = log.devices.filter((item) => item.id !== id);
       },
+      listMailboxes: async () => [...log.mailboxes],
+      addMailbox: async (_relay, { address }) => log.mailboxes.push({ id: 'box-1', address, status: 'on' }),
+      removeMailbox: async () => (log.mailboxes = []),
       ...overrides.relay,
     },
     messages: { watch: watcher('messages') },
@@ -82,8 +85,9 @@ test('ordinary messages go nowhere', () => {
 });
 
 test('status never carries secrets', async () => {
-  const { hub } = setUp({ relay: RELAY });
+  const { hub } = setUp({ relay: RELAY, mailboxes: [{ address: 'old@example.com', host: 'h', password: 'secret-old' }] });
   await hub.addMailbox({ address: 'you@example.com', password: 'secret-mail' });
+  assert.equal(hub.status().relayMailboxes.length, 1);
   assert.equal(/secret/i.test(JSON.stringify(hub.status())), false);
   assert.equal(hub.status().relay.host, 'codes.example.com');
 });
@@ -221,6 +225,42 @@ test('a mailbox with a wrong password is not saved', async () => {
   const { hub, log } = setUp({}, { mail: { check: async () => 'Refused.' } });
   assert.deepEqual(await hub.addMailbox({ address: 'you@example.com', password: 'x' }), { ok: false, error: 'Refused.' });
   assert.equal(log.saved, null);
+});
+
+const LOCAL_BOX = { address: 'you@example.com', host: 'imap.example.com', password: 'x' };
+
+test('without a relay this Mac reads the mailbox itself', async () => {
+  const { hub, log, watchers } = setUp();
+  assert.deepEqual(await hub.addMailbox(LOCAL_BOX), { ok: true });
+  assert.ok(watchers.mail);
+  assert.equal(log.saved.mailboxes.length, 1);
+});
+
+test('moving a mailbox to the relay forgets it here, and it can be removed there', async () => {
+  const { hub, log, watchers } = setUp({ relay: RELAY, mailboxes: [LOCAL_BOX] });
+  assert.ok(watchers.mail);
+  assert.deepEqual(await hub.moveMailbox(LOCAL_BOX.address), { ok: true });
+  assert.equal(watchers.mail, null);
+  assert.deepEqual(log.saved.mailboxes, []);
+  assert.deepEqual(hub.status().relayMailboxes, [{ id: 'box-1', address: LOCAL_BOX.address, status: 'on' }]);
+  await hub.removeRelayMailbox('box-1');
+  assert.deepEqual(hub.status().relayMailboxes, []);
+});
+
+test('a relay that cannot read email yet leaves the mailbox here and still lists devices', async () => {
+  const old = async () => Promise.reject(Object.assign(new Error('unknown_endpoint'), { status: 404 }));
+  const { hub, watchers } = setUp({ relay: RELAY, mailboxes: [LOCAL_BOX] }, { relay: { addMailbox: old, listMailboxes: old } });
+  assert.match((await hub.moveMailbox(LOCAL_BOX.address)).error, /updates itself/);
+  assert.ok(watchers.mail);
+  assert.equal(hub.status().mailboxes.length, 1);
+  await hub.refresh();
+  assert.deepEqual(ids(hub), ['focus-mac-1']);
+});
+
+test("the mail server's refusal is shown as the relay passes it on", async () => {
+  const addMailbox = async () => Promise.reject(Object.assign(new Error('mailbox_refused'), { status: 422, detail: 'Wrong password.' }));
+  const { hub } = setUp({ relay: RELAY }, { relay: { addMailbox } });
+  assert.deepEqual(await hub.addMailbox(LOCAL_BOX), { ok: false, error: 'Wrong password.' });
 });
 
 test('a test code shows without a relay too', async () => {

@@ -31,7 +31,7 @@ Android. It replaces whatever you copied last.
 | Android phone | Focus for Android reads texts as they arrive (SMS permission). |
 | iPhone | A Shortcuts automation sends texts containing "OTP" or "code". Apple doesn't let apps read texts. |
 | Mac | The Messages app on the Mac, which also has your iPhone's texts if text message forwarding is on. Needs Full Disk Access, which macOS may ask for again after an update because Focus isn't signed. |
-| Email | Gmail or any mailbox with IMAP, checked by the Mac while it's awake. Gmail needs an [app password](https://myaccount.google.com/apppasswords). |
+| Email | Gmail or any mailbox with IMAP. Your relay reads it all the time; without a relay, the Mac does while it's awake. Gmail needs an [app password](https://myaccount.google.com/apppasswords). |
 
 Email and Messages work on the Mac without a relay. Everything else needs one.
 
@@ -133,6 +133,20 @@ Start with the Mac or an Android phone, whichever you have at hand. The first on
 A relay that is already set up asks for its recovery passphrase. If you lost it, **start over** makes new keys and removes every
 device, so they have to be added again.
 
+## Add email
+
+On the Mac: Settings › Codes › **Email** › **Add…**. With a relay connected, the relay signs in to the mailbox and watches the
+inbox, so codes reach your phone even when the Mac is off. It never marks anything as read.
+
+- **The relay keeps the mailbox password**, in plain text in `mailboxes.json` in its data folder, because it has to sign in on
+  its own. Whoever runs or breaks into that server, or has its backups, could open the mailbox. Use an app password, which you
+  can take back at any time. If that's too much, use a separate mailbox and forward only sign-in emails to it.
+- A mailbox this Mac already reads stays on the Mac until you choose **Move to relay…**.
+- Anyone with a connected Mac can see which addresses the relay reads, and remove them. Disconnecting your Mac doesn't remove
+  them, so remove them first if you want them gone. Starting the relay over does.
+- The server must be able to reach mail servers on port 993.
+- If Focus says the relay can't read email yet, it hasn't updated. See [Updates](#updates).
+
 ## Share with other people
 
 One relay is one account, and several people can use it. Everyone connected sees every code from every phone and mailbox,
@@ -149,9 +163,11 @@ People who shouldn't see each other's codes need separate relays.
 
 - Codes are encrypted on the device that receives them, and only connected devices can open them. The relay keeps the
   encrypted code for 10 minutes. It can see when codes arrive and from which device.
-- The exception is the iPhone: Shortcuts can't encrypt, so the relay sees the whole text for a moment before locking it.
-- From Android, the Mac and email, only the code and the sender's name leave the device, never the message.
-- Focus never writes a code to disk. The Mac keeps the relay's keys and mailbox passwords in plain text in
+- There are two exceptions. The iPhone's Shortcuts can't encrypt, so the relay sees the whole text for a moment before locking
+  it. And the relay reads new email in the mailboxes you add to it, and keeps their passwords. It stores only the encrypted
+  code and sender's name, never the email.
+- From Android and the Mac, only the code and the sender's name leave the device, never the message.
+- Focus never writes a code to disk. The Mac keeps the relay's keys, and passwords of mailboxes it reads itself, in plain text in
   `~/Library/Application Support/Focus/codes.json`, readable only by your account. Android encrypts its keys with the
   phone's key store.
 - Focus's own unlock codes are never shared.

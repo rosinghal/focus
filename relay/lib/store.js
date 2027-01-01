@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
  *
  * There is deliberately no database here. The working set is a handful of
  * records with a ten-minute lifetime, and every OTP body is opaque ciphertext.
+ * The exception is mailboxes.json, which holds mailbox passwords in the clear.
  * A JSON file that is held in memory and flushed atomically is both sufficient
  * and auditable -- and it keeps the dependency tree empty, which matters more
  * for a box that brokers second factors than shaving a millisecond off a read.
@@ -87,6 +88,7 @@ class Store {
     this.tokens = new JsonFile(path.join(dataDir, 'tokens.json'), []);
     this.keybundle = new JsonFile(path.join(dataDir, 'keybundle.json'), null);
     this.otps = new JsonFile(path.join(dataDir, 'otps.json'), []);
+    this.mailboxes = new JsonFile(path.join(dataDir, 'mailboxes.json'), []);
 
     // Monotonic sequence, persisted separately so it keeps climbing even as
     // expired OTPs are deleted. Wall-clock seconds are too coarse to order or
@@ -209,6 +211,28 @@ class Store {
   listTokens() {
     // Never leak the hash: it is offline-guessable for a weak token.
     return this.tokens.data.map(({ hash, ...rest }) => rest);
+  }
+
+  // -------------------------------------------------------------- mailboxes
+
+  listMailboxes() {
+    return this.mailboxes.data;
+  }
+
+  /** The password is kept as it is: the relay signs in with it on its own, so a key to unlock it would sit right beside it. */
+  addMailbox({ address, host, password }) {
+    const record = { id: crypto.randomUUID(), address, host, password, created_at: Math.floor(Date.now() / 1000) };
+    this.mailboxes.data.push(record);
+    this.mailboxes.saveNow();
+    return record;
+  }
+
+  removeMailbox(id) {
+    const index = this.mailboxes.data.findIndex((box) => box.id === id);
+    if (index === -1) return false;
+    this.mailboxes.data.splice(index, 1);
+    this.mailboxes.saveNow();
+    return true;
   }
 
   // -------------------------------------------------------------- keybundle
@@ -376,7 +400,7 @@ class Store {
   }
 
   closeSync() {
-    for (const file of [this.devices, this.tokens, this.keybundle, this.otps, this.meta]) {
+    for (const file of [this.devices, this.tokens, this.keybundle, this.otps, this.mailboxes, this.meta]) {
       try {
         file.saveNow();
       } catch (err) {
