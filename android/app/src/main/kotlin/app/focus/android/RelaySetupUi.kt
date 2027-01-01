@@ -56,6 +56,7 @@ private const val GUIDE_URL = "https://github.com/rosinghal/focus/blob/main/docs
 private const val DEVICES_EVERY_MS = 10_000L
 private const val COPIED_FOR_MS = 2_000L
 private const val NO_ANSWER = "Couldn't reach the relay. Try again."
+private const val NO_MAILBOXES = "The relay didn't send the list. Trying again. It may still be updating itself, which can take 6 hours."
 
 /** Runs [then] after the phone's own lock; without one, says so instead. */
 internal fun withPhoneLock(context: Context, title: String, detail: String, onError: (String) -> Unit, then: () -> Unit) {
@@ -277,7 +278,7 @@ fun MailboxesPage(onClose: () -> Unit) = FullScreenModal("Email accounts", onClo
     val mailboxes = CodesHub.mailboxes
     PlainCard {
         when {
-            mailboxes == null -> Text(if (unreachable) NO_ANSWER else "Loading…", style = body, color = hint)
+            mailboxes == null -> Text(if (unreachable) NO_MAILBOXES else "Loading…", style = body, color = hint)
             mailboxes.isEmpty() -> Text("None yet.", style = body, color = hint)
             else -> mailboxes.forEach { DeviceRow(it.address, mailboxState(it), onRemove = null) }
         }
