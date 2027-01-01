@@ -62,7 +62,7 @@ const finishFocus = (pomodoro, log, now, completed) => {
   };
 };
 
-const publicTask = (task) => (task ? { name: task.name } : null);
+const publicTask = (task) => (task ? { name: task.name, inClickUp: Boolean(task.id) } : null);
 
 const publicSummary = (summary) => summary && { ...summary, task: publicTask(summary.task) };
 

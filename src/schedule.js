@@ -73,11 +73,9 @@ const formatCountdown = (ms) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-const formatTime = (hhmm) => {
-  const [hours, minutes] = hhmm.split(':').map(Number);
-  const suffix = hours < 12 ? 'AM' : 'PM';
-  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
-  return `${hour12}:${String(minutes).padStart(2, '0')} ${suffix}`;
+const clockTime = (ms) => {
+  const date = new Date(ms);
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');
 };
 
 module.exports = {
@@ -91,7 +89,7 @@ module.exports = {
   isGraceAvailable,
   lastBlockEnd,
   isMorningPromptDue,
-  formatTime,
+  clockTime,
   countdownEnd,
   formatCountdown,
   ACTIVE_IDLE_SECONDS,

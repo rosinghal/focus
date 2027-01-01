@@ -25,34 +25,30 @@ The macOS menu-bar app. Back to the [overview](../README.md); the phone version 
 Five wrong passcodes lock the keypad for a minute. Settings and Quit are disabled during sleep hours, and outside them
 Quit asks for the passcode.
 
-### Entertainment mode
+### Modes
 
 <img src="screenshots/blocked.png" alt="Blocked site offer" width="420" align="right" />
 
-List entertainment websites and apps in Settings and they're blocked at all times. Tabs on a blocked site (or its
-subdomains) switch to a "blocked" page in Safari, Chrome, Brave, Edge, Arc, Vivaldi and Chromium, and blocked apps are
-quit as soon as they start. When you hit one, Focus offers 25 minutes of Entertainment mode: only your entertainment
-sites and apps work, other pages switch to an "Entertainment mode" page and other apps are hidden. When it ends, tabs
-go back to their pages and hidden apps reappear. The offer and in-session notice show today's Entertainment mode
-sessions and minutes used.
+Settings › Modes holds Sleep, Entertainment and up to 8 modes of your own, each with its websites and apps. A mode is
+either:
+
+- **Locked until you start it**, like Entertainment: its sites and apps are blocked until you start the mode. While it
+  runs, only they are open, other pages switch to a "… is running" page and other apps are hidden. When it ends, tabs go
+  back to their pages and hidden apps reappear.
+- **Blocked while it runs**: its sites and apps work as usual until you start the mode, which blocks them.
+
+Start a mode for 15, 25, 45, 60 or 90 minutes from its card, from **Start Mode** in the menu bar, or from the window
+that opens when you hit something locked. One mode runs at a time. Websites (subdomains included) are covered in Safari,
+Chrome, Brave, Edge, Arc, Vivaldi and Chromium; blocked apps are quit as soon as they start. Removing sites or apps from
+a locked mode, or deleting it, needs approval.
 
 <br clear="right" />
-
-### Your own modes
-
-Settings › Modes lets you create modes besides Entertainment (up to 8), each with a name, websites and apps.
-**Allow only** modes work like Entertainment: their sites and apps stay blocked until you start the mode, then only
-they work and other apps are hidden. **Block** modes leave their sites and apps alone until you start the mode, then
-block them for its duration. Start any mode from the menu bar under **Start Mode** (25, 50 or 90 minutes), or by
-opening a blocked site or app of an allow-only mode. One mode runs at a time. Removing sites or apps from an
-allow-only mode, or deleting it, needs the same approval as unblocking an Entertainment site. Kid mode is gone: create
-an allow-only mode with the sites you want instead.
 
 ### Pomodoro
 
 <img src="screenshots/pomodoro.png" alt="Pomodoro task picker" width="320" align="right" />
 
-**Start Pomodoro…** in the menu bar (or **⌥⌘P** from anywhere) opens on all your ClickUp tasks due today and overdue. Tags show on each task, and the tag chips above the list
+**Start Pomodoro…** in the menu bar (or **⌥⌘P** from anywhere) asks what you will work on. Type a goal and start. With ClickUp connected (Settings › Pomodoro) it opens on all your tasks due today and overdue. Tags show on each task, and the tag chips above the list
 show only the tasks with that tag (click again for all). Pick one, or type a goal: Focus
 searches the tasks assigned to you as you type and offers a new one (assigned to you, due today): **Create** just adds
 it to ClickUp, **Create and start** also starts the pomodoro. The star on a task sets or clears its high priority in
@@ -71,8 +67,8 @@ focused minutes, whether it finished, and its focus level and note — is kept i
 <img src="screenshots/timer.png" alt="Pomodoro timer" width="300" />
 <img src="screenshots/timer-summary.png" alt="Pomodoro summary" width="300" />
 
-So you don't forget to start one: after 10 minutes at the Mac with nothing running (no pomodoro, Entertainment
-or other mode, and no meeting), a small card in the top-right corner asks **Start a pomodoro?** without taking focus.
+So you don't forget to start one: after 10 minutes at the Mac with nothing running (no pomodoro,
+mode or meeting), a small card in the top-right corner asks **Start a pomodoro?** without taking focus.
 **Not now** asks again 10 minutes later. When a meeting ends, the card shows once straight away. It never shows
 during a meeting, and meeting time, the lock screen or 5 minutes away start the count again. The menu bar shows how
 long you've gone without a mode, e.g. `○ 12m`.
@@ -113,8 +109,8 @@ privacy are in [Sign-in codes](codes.md).
 **Updates:** Focus checks GitHub releases at launch and every 6 hours. When a newer release has a DMG for your Mac you get a notification and **Update to x.y.z…** in the menu bar, which opens the download; **Check for Updates…** checks right away. It doesn't install by itself.
 
 **Today's Report…** in the menu bar shows how today went: time active at the Mac, pomodoro focus (count, stopped
-ones, average focus level and tasks), breaks, meetings, Entertainment and your own modes, sleep-hours unlocks, and time
-active outside every mode. Time outside a mode counts only while you use the Mac. Time asleep, behind the lock
+ones, average focus level and tasks), breaks, meetings, your modes, sleep-hours unlocks, and time
+active with nothing running, followed by the last 7 nights. Time outside a mode counts only while you use the Mac. Time asleep, behind the lock
 screen, or after 5 minutes away isn't counted (except a meeting you're listening to). It starts from zero each day.
 
 <br clear="right" />
@@ -147,7 +143,8 @@ npm run install:local   # builds Focus.app, copies it to /Applications and launc
 
 ## Setup
 
-On first launch Settings opens on the **Passcode** tab. Blocking starts once a passcode is saved.
+On first launch Settings opens on the **Passcode** tab. Blocking starts once a passcode is saved. Windows follow the Mac's light or
+dark appearance; the lock screen is always dark.
 
 <p>
   <img src="screenshots/settings.png" alt="Settings, Modes tab" width="360" />
@@ -159,9 +156,9 @@ On first launch Settings opens on the **Passcode** tab. Blocking starts once a p
    who should get unlock codes, including the country code, and save. Then click **Link WhatsApp** and scan the QR code
    from WhatsApp › Settings › Linked Devices on your own phone. Codes are sent from your account and deleted on your
    side, so only the recipient can read them.
-3. **Schedule** — sleep hours.
-4. **Modes** — entertainment sites and apps, a ClickUp personal API token (`pk_…`), workspace and list for
-   Pomodoro (an ID or a link copied from ClickUp), and an optional DeepSeek API key for pomodoro
+3. **Modes** — sleep hours, and the sites and apps of each mode.
+4. **Pomodoro** (optional) — a ClickUp personal API token (`pk_…`), workspace and list for
+   new tasks (an ID or a link copied from ClickUp), and a DeepSeek API key for
    focus reviews (platform.deepseek.com).
 5. macOS asks once per browser to let Focus control it. Allow it, or that browser isn't covered.
 

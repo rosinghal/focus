@@ -6,6 +6,7 @@ sleep screen. Back to the [overview](../README.md); the Mac app is [Focus for Ma
 <p>
   <img src="screenshots/android-home.png" alt="Home screen" width="260" />
   <img src="screenshots/android-modes.png" alt="Modes tab" width="260" />
+  <img src="screenshots/android-report.png" alt="Report tab" width="260" />
 </p>
 
 ## Features
@@ -65,8 +66,8 @@ home and sleep screens for 10 minutes. This phone can share the codes texted to 
 details are in [Sign-in codes](codes.md).
 
 ### Pomodoro, report and updates
-A Pomodoro tab (25/5, optional ClickUp tasks, an optional mode running alongside, a once-a-morning prompt), a nightly
-score and today's report, a reminder before sleep hours, and updates from GitHub releases.
+A Pomodoro tab (25/5, optional ClickUp tasks, an optional mode running alongside, a once-a-morning prompt), a Report tab
+with today's pomodoros, modes and unlocks, the last 7 nights and your streak (the same as on the Mac), a reminder before sleep hours, and updates from GitHub releases.
 
 ## Install
 

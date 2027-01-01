@@ -28,7 +28,14 @@ import androidx.compose.ui.unit.dp
 import app.focus.core.EventKind
 import app.focus.core.Schedule
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -78,6 +86,7 @@ import app.focus.core.formatCountdown
 import app.focus.core.modeNameError
 import app.focus.core.modePackages
 import app.focus.core.normalizeSite
+import app.focus.core.plural
 import app.focus.core.selectionOf
 import app.focus.core.updateMode
 import app.focus.core.withDefinitions
@@ -117,6 +126,27 @@ fun TimeLeft(until: Long, nowMs: Long, style: TextStyle) {
 }
 
 @Composable
+fun choiceColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primary,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+)
+
+@Composable
+private fun ChoiceButton(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.clip(MaterialTheme.shapes.small)
+            .background(if (selected) colors.primary else Color.Transparent)
+            .border(1.dp, if (selected) colors.primary else colors.outline, MaterialTheme.shapes.small)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 44.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = if (selected) colors.onPrimary else colors.onSurface, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
+}
+
+@Composable
 fun DurationPicker(minutes: Int, onMinutes: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text("$minutes", style = MaterialTheme.typography.displayLarge)
@@ -130,17 +160,7 @@ fun DurationPicker(minutes: Int, onMinutes: (Int) -> Unit) {
     )
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SESSION_PRESET_MINUTES.forEach { preset ->
-            FilterChip(
-                selected = minutes == preset,
-                onClick = { onMinutes(preset) },
-                label = { Text("$preset", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.medium,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
+            ChoiceButton("$preset", minutes == preset, { onMinutes(preset) }, Modifier.weight(1f))
         }
     }
 }
@@ -221,7 +241,7 @@ fun ModesTab(
         )
     } else {
         if (!setupDone) {
-            Section("Welcome", "Look over Sleep and your modes, and changes save by themselves. Protection turns on once the permissions in Setup are granted. Sleep locks your nights. Modes are for the day, and you start them yourself.") {}
+            Section("Welcome", "Sleep locks your nights. Modes are for the day, and you start them yourself. Changes save by themselves.") {}
         }
         if (running != null) {
             Section("${running.name} is running") {
@@ -229,20 +249,20 @@ fun ModesTab(
                 OutlinedButton(onClick = { onEnd(running) }, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
             }
         }
-        Section("Sleep", "Locks the phone every night. Built in, so it can't be deleted or started by hand.") {
+        Section("Sleep", "Locks this phone every night, except for the apps you leave open.") {
             Text(sleepSummary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = { onEditing(SLEEP_EDITOR_ID) }, shape = MaterialTheme.shapes.medium) { Text("Edit") }
                 if (onPreviewSleep != null) OutlinedButton(onClick = onPreviewSleep, shape = MaterialTheme.shapes.medium) { Text("Preview") }
             }
-            if (onPreviewSleep != null) Text("Preview shows the sleep screen for 5 minutes, outside sleep hours only.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onPreviewSleep != null) Text("Preview shows the sleep screen for 5 minutes.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         modes.forEach { mode ->
             val apps = remember(installed, mode, definitions, never) { modePackages(installed, mode, definitions, never).size }
             val sites = modeSites(mode, definitions).size
             val saved = savedModes.any { it == mode }
             val blockedByBreak = mode.kind == ModeKind.ALLOW_ONLY && breakLeft > 0
-            Section(mode.name, if (mode.kind == ModeKind.BLOCK) "Blocks its apps and sites while it runs." else "Held back until you start it. While it runs only its apps open.") {
+            Section(mode.name, if (mode.kind == ModeKind.BLOCK) "Blocks its apps and sites while it runs." else "Held back until you start it. While it runs, only its apps and sites are open.") {
                 Text(modeSummary(mode.kind, apps, sites), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
@@ -263,11 +283,12 @@ fun ModesTab(
             OutlinedButton(onClick = { creating = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("+ New mode") }
         }
         homeScreenContent()
-        Section("Always allowed apps", "Your own apps that are never blocked by any mode or by Sleep, and open during every session.") {
-            LinkRow("Always allowed apps", if (extraAllowed.isEmpty()) "None added yet" else "${extraAllowed.size} added", onPickAllowed)
+        Section("Always allowed apps", "Never blocked, by any mode or by Sleep.") {
+            Text(if (extraAllowed.isEmpty()) "None added yet" else "${plural(extraAllowed.size, "app")} allowed", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(onClick = onPickAllowed, shape = MaterialTheme.shapes.medium) { Text("Choose apps") }
         }
         val essentialNames = remember(essential, labels) { essential.mapNotNull { labels[it]?.takeIf(String::isNotBlank) }.distinct().sortedBy { it.lowercase() } }
-        Section("Essential apps", "Always open, during sleep hours and in every mode, so you can call, text, pay and find your way. Focus decides these itself; add more under Always allowed apps.") {
+        Section("Essential apps", "Always open, so you can call, text, pay and find your way. Focus picks these itself.") {
             Text(
                 if (essentialNames.isEmpty()) "Phone, Messages, Contacts, Clock, Camera, payments and system screens." else essentialNames.joinToString("  ·  ") + "  ·  and system screens",
                 style = MaterialTheme.typography.bodyMedium,
@@ -368,11 +389,11 @@ fun ModesTab(
 private fun KindChoice(kind: ModeKind, onKind: (ModeKind) -> Unit) {
     listOf(
         ModeKind.BLOCK to ("Blocked while it runs" to "Everything works as usual. Start the mode to block its apps and sites for a set time. Good for Work or Study."),
-        ModeKind.ALLOW_ONLY to ("Locked until you start it" to "Its apps and sites are blocked normally. Start the mode to use only them, and essentials, for a set time. Good for Entertainment."),
+        ModeKind.ALLOW_ONLY to ("Locked until you start it" to "Its apps and sites are blocked normally. Start the mode to use only them, and essentials, for a set time. Good for games or videos."),
     ).forEach { (option, text) ->
-        Row(Modifier.fillMaxWidth().clickable { onKind(option) }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable { onKind(option) }, verticalAlignment = Alignment.Top) {
             RadioButton(selected = kind == option, onClick = { onKind(option) })
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(top = 12.dp)) {
                 Text(text.first, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(text.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -440,11 +461,12 @@ private fun ModeEditor(
         if (blockingNow == 0 && modeSites(mode, definitions).isEmpty()) {
             Text("Nothing is ticked yet, so this mode does nothing.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
-        Button(onClick = { choosingApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps and categories") }
+        Button(onClick = { choosingApps = true }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text("Choose apps and websites") }
         if (choosingApps) {
-            FullScreenModal("Apps and categories in ${mode.name.ifBlank { "this mode" }}", { choosingApps = false }) {
+            FullScreenModal("Apps and websites in ${mode.name.ifBlank { "this mode" }}", { choosingApps = false }) {
                 CategoryList(
                 hidden = setOf(AppCategory.BROWSERS),
+                verb = if (mode.kind == ModeKind.BLOCK) "blocked" else "allowed",
                 mode = withDefinitions(mode.selection, definitions),
                 onMode = { onMode(mode.copy(selection = selectionOf(it))) },
                 defs = definitions,
@@ -493,19 +515,19 @@ fun SetupTab(
     val blockingReady = siteBlockingOn && websiteBlocking
     Section(
         if (on) "Protection is on" else "Setup needed",
-        "Protection is on once Focus can see which app is open and cover it, and your settings have been saved once. Then it covers blocked apps in sleep hours and while a mode runs.",
+        "Focus needs these to cover blocked apps in sleep hours and while a mode runs.",
     ) {
         PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
         PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
         DoneRow("Settings saved", "Sleep hours ${schedule.start} to ${schedule.end}", setupDone)
-        PermissionRow("Phone lock", "Confirms starting modes, changing settings and unlocking once a night", authOk, onSetupLock, grantedText = "Ready", actionText = "Set up")
+        PermissionRow("Phone lock", "Confirms starting modes, loosening settings and Skip sleep mode", authOk, onSetupLock, grantedText = "Ready", actionText = "Set up")
         DoneRow("Modes", if (modes.isEmpty()) "None yet. Create one in Modes." else modes.joinToString { it.name }, modes.isNotEmpty())
         DoneRow(
             "Website blocking",
             when {
                 !websiteBlocking -> "Off, listed websites are not blocked and time is not counted"
-                blockingReady -> if (noSites) "On, counting time. No websites in a mode yet" else "On"
-                noSites -> "Optional, no websites in a mode yet"
+                blockingReady -> if (noSites) "On, counting time. No mode has websites yet" else "On"
+                noSites -> "Optional. Add websites in Categories first"
                 else -> "Needs the steps below"
             },
             done = blockingReady || noSites,
@@ -515,49 +537,46 @@ fun SetupTab(
     }
     Section(
         "Website blocking",
-        "Blocks the site you open in a browser, not what a page loads by itself (a video embedded in a blog still plays). The block screen opens and a local VPN, on only while a browser is in front, refuses that site.",
+        "Blocks the sites in your modes while a browser is in front. Videos embedded in other pages still play.",
     ) {
         if (siteBlockingOn) {
             ToggleRow("Website blocking", "Turn off to stop blocking sites and counting time on them.", websiteBlocking, onWebsiteBlocking)
         } else {
             Text(
-                "Step 1: allow Focus's local VPN. It only answers your browsers' address lookups; no traffic leaves your phone through it.",
+                "Focus uses a VPN that stays on your phone. It only answers your browsers' address lookups.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onTurnOnBlocking, shape = MaterialTheme.shapes.medium) { Text("Allow the VPN") }
         }
-        when {
-            canWriteSecure -> Text(
-                "Address bar: ready. Focus reads it only while a browser is in front, to block exactly the page you see and count time per site (not in incognito or private tabs).",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            addressBarOn -> {
-                Text(
-                    "Address bar: on in Accessibility settings. It stays on in every app, and some payment apps refuse to open next to it. Grant this once from a computer with USB debugging and Focus will switch it on only while a browser is in front:",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(ADB_GRANT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            else -> {
-                Text(
-                    "Optional: let Focus read the browser's address bar. Without it, Focus guesses the page you opened from your browser's lookups, so it can miss a page or catch an embedded one, and time on websites isn't counted. To add it, grant this once from a computer with USB debugging (Focus then reads the bar only while a browser is in front):",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(ADB_GRANT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                OutlinedButton(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Or turn on Focus in Accessibility settings") }
-            }
-        }
+        var more by rememberSaveable { mutableStateOf(false) }
         Text(
-            "Turn off Private DNS in Android's network settings and Secure DNS in your browser, or the VPN can't refuse the site. Links opened inside other apps aren't covered.",
+            when {
+                canWriteSecure -> "Focus reads the address bar while a browser is in front, so it knows the exact page and can count time per site. Private tabs are left out."
+                addressBarOn -> "Focus reads the address bar. Some payment apps refuse to open while it does; More explains how to avoid that."
+                else -> "Without access to the address bar, Focus guesses which page is open and can't count time on websites."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val sites = modes.sumOf { modeSites(it, definitions).size }
-        Text("$sites sites across ${modes.count { modeSites(it, definitions).isNotEmpty() }} modes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        if (more) {
+            if (!canWriteSecure) {
+                Text(
+                    "To read the address bar only while a browser is in front, run this once from a computer with USB debugging:",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(ADB_GRANT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                if (!addressBarOn) {
+                    Text("Or turn it on for good in Accessibility settings. Some payment apps then refuse to open.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = onOpenAccessibility, shape = MaterialTheme.shapes.medium) { Text("Accessibility settings") }
+                }
+            }
+            Text(
+                "If a site still opens, turn off Private DNS in Android's network settings and Secure DNS in your browser. Links opened inside other apps aren't covered.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        TextButton(onClick = { more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Less" else "More") }
     }
 }
 
@@ -567,7 +586,7 @@ private const val ADB_GRANT = "adb shell pm grant app.focus.android android.perm
 fun HomeScreenSection(isHome: Boolean, onChoose: () -> Unit) {
     Section(
         "Home screen",
-        "Optional. Use Focus as your home screen: your apps by category on the left, Focus settings as the first app, swipe right for Google and swipe down for notifications. During sleep hours it shows the lock like any other screen.",
+        "Optional. Your chosen apps as plain names. Swipe left for all apps, right for Google and down for notifications. Settings is the cog at the top right.",
     ) {
         Text(
             if (isHome) "Focus is your home screen." else "Another app is your home screen.",
@@ -581,7 +600,7 @@ fun HomeScreenSection(isHome: Boolean, onChoose: () -> Unit) {
 fun websiteStatus(modes: List<Mode>, definitions: Entertainment, siteBlockingReady: Boolean, websiteBlocking: Boolean): String {
     val sites = modes.sumOf { modeSites(it, definitions).size }
     return when {
-        sites == 0 -> "No websites in any mode yet. Add them in a mode, switch blocking in Setup."
+        sites == 0 -> "No websites in any mode yet. Add them in Categories, then tick them in a mode."
         siteBlockingReady && websiteBlocking -> "On for $sites sites. Change it in Setup."
         websiteBlocking -> "Needs setup, so the $sites sites are not blocked yet. Finish it in Setup."
         else -> "Off, so the $sites sites are not blocked. Turn it on in Setup."

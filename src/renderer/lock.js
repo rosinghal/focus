@@ -14,7 +14,7 @@ let delayUntil = 0;
 let resendTimer = null;
 
 const renderClock = () => {
-  $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('clock').textContent = clock(Date.now());
 };
 
 const renderDots = () => {
@@ -168,57 +168,13 @@ const backspace = () => {
   renderDots();
 };
 
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
-const scoreClass = (night) => {
-  if (!night.tracked) return 'untracked';
-  if (night.perfect) return 'perfect';
-  return night.score >= 90 ? 'good' : 'weak';
-};
-
-const renderNight = (night) => {
-  const date = new Date(night.date);
-  const column = document.createElement('div');
-  column.className = `night ${scoreClass(night)}`;
-  column.title = night.tracked
-    ? `${date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}: ` +
-      (night.unlocks ? `${plural(night.unlocks, 'unlock')}, ${night.unlockedMinutes} min` : 'no unlocks')
-    : 'Not tracked yet';
-
-  const bar = document.createElement('div');
-  bar.className = 'bar';
-  const fill = document.createElement('div');
-  fill.className = 'fill';
-  fill.style.height = `${night.tracked ? Math.max(night.score, 4) : 0}%`;
-  bar.append(fill);
-
-  const pct = Object.assign(document.createElement('span'), {
-    className: 'pct',
-    textContent: night.tracked ? (night.perfect ? '✓' : `${night.score}%`) : '–',
-  });
-  const day = Object.assign(document.createElement('span'), {
-    className: 'day',
-    textContent: date.toLocaleDateString([], { weekday: 'short' }),
-  });
-  column.append(pct, bar, day);
-  return column;
-};
-
 const renderWeek = ({ week, motivation }) => {
-  $('nights').replaceChildren(...week.nights.map(renderNight));
-  $('week-stats').textContent = week.trackedNights
-    ? [
-        `${week.averageScore}% focused`,
-        `${week.perfectNights}/${week.trackedNights} perfect`,
-        week.streak ? `🔥 ${week.streak}-night streak` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : '';
+  $('nights').replaceChildren(...week.nights.map(nightColumn));
+  $('week-stats').textContent = nightStats(week);
   $('motivation').textContent = motivation;
   if (week.tonight) {
     $('tonight').textContent = week.tonight.unlocks
-      ? `Tonight so far: ${plural(week.tonight.unlocks, 'unlock')} (${week.tonight.unlockedMinutes} min)`
+      ? `Tonight so far: ${plural(week.tonight.unlocks, 'unlock')} (${duration(week.tonight.unlockedMinutes)})`
       : 'Tonight so far: no unlocks';
   }
   $('week').classList.remove('hidden');
@@ -243,12 +199,10 @@ const renderUnlockMode = () => {
   else if (status.otpPending) startResendCountdown(0);
 };
 
-const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
 const renderShutdown = ({ shutdown }) => {
   if (!shutdown) return;
-  const forced = shutdown.force ? ` Unsaved work is lost at ${clockTime(shutdown.force)}.` : '';
-  $('shutdown').textContent = `This Mac shuts down at ${clockTime(shutdown.soft)}.${forced}`;
+  const forced = shutdown.force ? ` Unsaved work is lost at ${clock(shutdown.force)}.` : '';
+  $('shutdown').textContent = `This Mac shuts down at ${clock(shutdown.soft)}.${forced}`;
   $('shutdown').classList.remove('hidden');
 };
 

@@ -8,20 +8,30 @@
   </head>
   <body>
     <main class="report">
-      <h1>Today</h1>
+      <h1>Report</h1>
       <p class="muted" id="date"></p>
-      <div class="report-total">
-        <span class="report-big" id="active"></span>
-        <span class="muted">active</span>
-      </div>
-      <ul class="report-rows" id="rows"></ul>
-      <section class="hidden" id="tasks-section">
+      <section class="card">
+        <h2>Today</h2>
+        <div class="report-total">
+          <span class="report-big" id="active"></span>
+          <span class="muted">active</span>
+        </div>
+        <ul class="report-rows" id="rows"></ul>
+      </section>
+      <section class="card hidden" id="tasks-section">
         <h2>Pomodoro tasks</h2>
         <ul class="report-tasks" id="tasks"></ul>
       </section>
+      <section class="card">
+        <h2>Last 7 nights</h2>
+        <p class="muted" id="night-stats"></p>
+        <div class="nights" id="nights"></div>
+      </section>
     </main>
     <script src="escape.js"></script>
+    <script src="format.js"></script>
     <script src="links.js"></script>
+    <script src="nights.js"></script>
     <script src="report.js"></script>
   </body>
 </html>

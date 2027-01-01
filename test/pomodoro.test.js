@@ -101,14 +101,14 @@ test('timerView shows focus, then break with the summary, then the summary alone
   assert.deepEqual(timerView(focus, null, at(9, 1)), {
     mode: 'Pomodoro',
     until: at(9, 25),
-    task: { name: 'Write report' },
+    task: { name: 'Write report', inClickUp: true },
     summary: null,
   });
   const { summary } = finishFocus(focus, [], at(9, 25), true);
   const rest = advancePomodoro(focus, at(9, 25)).pomodoro;
   const breakView = timerView(rest, summary, at(9, 26));
   assert.equal(breakView.mode, 'Break');
-  assert.deepEqual(breakView.summary.task, { name: 'Write report' });
+  assert.deepEqual(breakView.summary.task, { name: 'Write report', inClickUp: true });
   assert.equal(JSON.stringify(breakView).includes('clickup.com'), false);
   const doneView = timerView(null, summary, at(9, 31));
   assert.deepEqual([doneView.mode, doneView.until], ['Pomodoro complete', null]);

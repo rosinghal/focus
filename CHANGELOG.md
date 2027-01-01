@@ -3,6 +3,29 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.94.0] - 2027-01-01
+
+Both apps now share one look, one vocabulary and the same formats.
+
+### Added
+- Mac: light appearance. Windows follow the system; the lock screen stays dark.
+- Mac: start and end modes from Settings › Modes. Sites and apps are added one by one, with your installed apps suggested.
+- Mac: a pomodoro works without ClickUp: type a goal and start.
+- Mac: Today's Report shows the last 7 nights.
+- Android: the report shows today's pomodoros and tasks, and night scores like the Mac, with streaks longer than 7 nights.
+
+### Changed
+- Mac: settings are in four tabs: Modes (with Sleep), Pomodoro, Codes and Passcode. Save appears only when something changed, with **Undo**.
+- Modes are "Locked until you start it" or "Blocked while it runs" in both apps, and both offer 15, 25, 45, 60 or 90 minutes.
+- Mac: a blocked site or app lets you choose how long instead of always 25 minutes. Deleting a mode asks first.
+- Android: tabs are at the bottom and all visible: Modes, Categories, Pomodoro, Report, Setup. Texts are shorter, and the technical part of website blocking is behind **More**.
+- Times use the 24-hour clock and lengths read "1 h 05 min" everywhere.
+
+### Fixed
+- Android: **Protection on** and sleep hours in Setup no longer show old values right after a change.
+- Android: the app picker of a locked mode said its apps were blocked, and some texts named the wrong swipe or tab.
+- Mac: the passcode keypad no longer pushes the week chart off small screens.
+
 ## [1.93.0] - 2027-01-01
 
 ### Added

@@ -1,12 +1,14 @@
 const $ = (id) => document.getElementById(id);
 
 const NEW_TASK = 'new';
+const GOAL_ONLY = 'goal';
 const SEARCH_DELAY_MS = 400;
 const MIN_GOAL_LENGTH = 3;
 
 // Mirrors parseTaskTitle in clickup.js, which the sandboxed renderer can't load.
 const HASHTAG = /(^|\s)#([\p{L}\p{N}_-]+)/gu;
 
+let clickup = { clickupReady: false, canCreate: false };
 let goal = '';
 let searchTimer = null;
 let searchId = 0;
@@ -29,7 +31,7 @@ const iconButton = (className, textContent, title, onClick) => {
 
 const due = (task) => {
   const label = span(task.overdue ? 'due overdue' : 'due', task.dueLabel);
-  if (task.postponable) label.append(iconButton('postpone', '+1', 'Move due date to tomorrow', (button) => postpone(button, task)));
+  if (task.postponable) label.append(iconButton('postpone', '+1', 'Move to tomorrow', (button) => postpone(button, task)));
   return label;
 };
 
@@ -37,7 +39,7 @@ const details = (task) => {
   const small = document.createElement('small');
   const parts = [
     ...(task.dueLabel ? [due(task)] : []),
-    ...[task.list, task.status].filter(Boolean).map((text) => span('muted', text)),
+    ...[task.list, task.status].filter(Boolean).map((text) => span('muted nowrap', text)),
   ];
   parts.forEach((part, index) => small.append(...(index ? [span('muted', ' · '), part] : [part])));
   small.append(...(task.tags ?? []).map((tag) => span('tag', `#${tag}`)));
@@ -65,7 +67,7 @@ const starButton = (task) => {
     type: 'button',
     className: task.starred ? 'star starred' : 'star',
     textContent: task.starred ? '★\uFE0E' : '☆\uFE0E',
-    title: task.starred ? 'Remove high priority' : 'Mark high priority',
+    title: task.starred ? 'Remove star (high priority)' : 'Star (high priority)',
   });
   button.setAttribute('aria-label', button.title);
   button.setAttribute('aria-pressed', String(task.starred));
@@ -74,7 +76,7 @@ const starButton = (task) => {
 };
 
 const completeButton = (task) =>
-  iconButton('complete', '✓\uFE0E', 'Mark complete in ClickUp', (button) => complete(button, task));
+  iconButton('complete', '✓\uFE0E', 'Mark done in ClickUp', (button) => complete(button, task));
 
 const openButton = (task) =>
   iconButton('open', '↗', 'Open in ClickUp', () => window.focusLock.openPomodoroTask(task.id));
@@ -101,7 +103,10 @@ const sameName = (task) => task.name.trim().toLowerCase() === goalName().toLower
 
 const newTaskDetail = () => {
   const small = document.createElement('small');
-  small.append(span('muted', 'New task, due today'), ...goalTags().map((tag) => span('tag', `#${tag}`)));
+  small.append(
+    span('muted', clickup.canCreate ? 'New task, due today' : 'Just for this pomodoro, not added to ClickUp'),
+    ...(clickup.canCreate ? goalTags().map((tag) => span('tag', `#${tag}`)) : []),
+  );
   return small;
 };
 
@@ -129,14 +134,16 @@ const renderTagFilter = () => {
   );
 };
 
+const typedValue = () => (clickup.canCreate ? NEW_TASK : GOAL_ONLY);
+
 const renderTasks = (allTasks, preferred = selected()) => {
   renderTagFilter();
   const tasks = tagFilter ? allTasks.filter((task) => task.tags?.includes(tagFilter)) : allTasks;
   const offerNew = hasGoal() && !tasks.some(sameName);
-  const fallback = tasks[0]?.id ?? (offerNew ? NEW_TASK : null);
-  const keep = tasks.some((task) => task.id === preferred) || (offerNew && preferred === NEW_TASK) ? preferred : fallback;
+  const fallback = tasks[0]?.id ?? (offerNew ? typedValue() : null);
+  const keep = tasks.some((task) => task.id === preferred) || (offerNew && preferred === typedValue()) ? preferred : fallback;
   $('tasks').replaceChildren(
-    ...(offerNew ? [option(NEW_TASK, `“${goalName()}”`, newTaskDetail(), keep === NEW_TASK, [createButton()])] : []),
+    ...(offerNew ? [option(typedValue(), `“${goalName()}”`, newTaskDetail(), keep === typedValue(), clickup.canCreate ? [createButton()] : [])] : []),
     ...tasks.map((task) =>
       option(
         task.id,
@@ -256,19 +263,21 @@ const postpone = async (button, task) => {
   if (!hasGoal()) $('search-status').textContent = searchStatus(shownTasks);
 };
 
+const START_WITH = { [NEW_TASK]: 'create', [GOAL_ONLY]: 'goal' };
+
 const start = async () => {
   // Enter before results arrive shows them first rather than starting on a task you haven't seen.
   if (searchTimer || pendingSearch) {
     await (searchTimer ? search() : pendingSearch);
     return;
   }
-  const value = selected();
+  const value = clickup.clickupReady ? selected() : hasGoal() && GOAL_ONLY;
   if (!value) {
-    $('error').textContent = 'Write a goal or pick a task.';
+    $('error').textContent = clickup.clickupReady ? 'Write a goal or pick a task.' : 'Write what you will work on first.';
     return;
   }
   $('start').disabled = true;
-  const result = await window.focusLock.startPomodoro(value === NEW_TASK ? { create: goal } : { taskId: value });
+  const result = await window.focusLock.startPomodoro({ [START_WITH[value] ?? 'taskId']: START_WITH[value] ? goal : value });
   $('start').disabled = false;
   if (!result.ok) $('error').textContent = result.error;
 };
@@ -286,14 +295,25 @@ const moveSelection = (event) => {
 };
 
 const init = async () => {
-  const status = await window.focusLock.pomodoroStatus();
+  clickup = (await window.focusLock.pomodoroStatus()) ?? clickup;
   document.querySelectorAll('.close').forEach((button) => button.addEventListener('click', () => window.close()));
-  if (!status.clickupReady) {
-    $('no-token').classList.remove('hidden');
+  $('goal-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    start();
+  });
+  if (!clickup.clickupReady) {
+    $('goal').addEventListener('input', () => {
+      goal = $('goal').value;
+      $('error').textContent = '';
+    });
+    $('goal').placeholder = 'Write the report';
+    $('search-status').textContent = 'Connect ClickUp in Settings › Pomodoro to pick from your tasks.';
+    $('search-row').classList.remove('hidden');
+    $('refresh').classList.add('hidden');
     return;
   }
-  $('goal-hint').textContent = `${status.minutes} minutes on one ClickUp task. Pick one due today or describe your goal.`;
-  $('goal-form').classList.remove('hidden');
+  $('goal').placeholder = 'Search, or add a task with #tags';
+  $('search-row').classList.remove('hidden');
   $('goal').addEventListener('input', onGoalInput);
   $('goal').addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') moveSelection(event);
@@ -302,10 +322,6 @@ const init = async () => {
   $('tasks').setAttribute('role', 'radiogroup');
   $('tasks').setAttribute('aria-label', 'Tasks');
   $('refresh').addEventListener('click', () => search(true));
-  $('goal-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    start();
-  });
   search();
 };
 

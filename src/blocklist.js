@@ -14,7 +14,8 @@ const SESSION_MS = 25 * 60 * 1000;
 const ENTERTAINMENT_ID = 'entertainment';
 const MAX_MODES = 8;
 const MODE_NAME_MAX = 24;
-const SESSION_CHOICES_MIN = [25, 50, 90];
+// The same lengths as SESSION_PRESET_MINUTES on Android.
+const SESSION_CHOICES_MIN = [15, 25, 45, 60, 90];
 
 const PROTECTED_APPS = ['focus', 'electron', 'finder', 'dock', 'loginwindow', 'systemuiserver', 'system settings'];
 
@@ -62,6 +63,14 @@ const parseBlocklist = ({ blockedSites, blockedApps }) => {
   };
 };
 
+const APP_FOLDERS = ['/Applications', '/System/Applications', `${process.env.HOME}/Applications`];
+
+// Names to suggest while adding an app; `list` returns a folder's file names.
+const installedApps = (list) =>
+  unique(APP_FOLDERS.flatMap(list).filter((file) => /\.app$/i.test(file)).map(normalizeApp), (name) => name.toLowerCase())
+    .filter((name) => !PROTECTED_APPS.includes(name.toLowerCase()))
+    .sort((a, b) => a.localeCompare(b));
+
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Custom modes. 'allow': its sites and apps are held back until you start it, and only they open while it runs.
@@ -106,8 +115,6 @@ const allModes = (config) => [entertainmentMode(config), ...(config.modes ?? [])
 
 const findMode = (config, id) => allModes(config).find((mode) => mode.id === id) ?? null;
 
-const modeLabel = (mode) => `${mode.name} mode`;
-
 // Sites and apps of allow modes are blocked at all times; running one lifts them.
 const heldBack = (config) => {
   const allow = allModes(config).filter((mode) => mode.kind === 'allow');
@@ -141,11 +148,11 @@ const enforcedBlocks = (config, running) => {
 const blockedHints = (config, running, sites) => {
   const hints = {};
   for (const site of sites) {
-    if (running?.kind === 'block' && running.sites.includes(site)) hints[site] = `${modeLabel(running)} is on until it ends.`;
-    else if (running) hints[site] = `${modeLabel(running)} is on. This opens again when it ends.`;
+    if (running?.kind === 'block' && running.sites.includes(site)) hints[site] = `${running.name} blocks it until it ends.`;
+    else if (running) hints[site] = `${running.name} is running. This opens again when it ends.`;
     else {
       const mode = offeringMode(config, 'site', site);
-      hints[site] = `Start ${mode ? modeLabel(mode) : 'a mode'} in the Focus window.`;
+      hints[site] = `Start ${mode ? mode.name : 'a mode'} in the Focus window.`;
     }
   }
   return hints;
@@ -167,9 +174,13 @@ function blockedSite(url, sites) {
 
 const PAGE_STYLE = [
   'html,body{height:100%;margin:0}',
-  'body{display:flex;align-items:center;justify-content:center;background:#0b1020;color:#e8ecf8;',
+  ':root{color-scheme:light dark}',
+  // The plain colours are for browsers without light-dark().
+  'body{display:flex;align-items:center;justify-content:center;background:#0b0f19;color:#e5e7eb;',
+  'background:light-dark(#f4f5fa,#0b0f19);color:light-dark(#111827,#e5e7eb);',
   'font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:center;padding:0 24px}',
-  '.moon{font-size:56px}h1{font-size:28px;margin:16px 0 8px}p{color:#8b93b0;margin:0 0 8px}a{color:#8ab4f8}',
+  'h1{font-size:26px;font-weight:600;margin:0 0 8px}',
+  'p{color:#9ca3af;color:light-dark(#5f6675,#9ca3af);margin:0 0 8px}a{color:#a5b4fc;color:light-dark(#4f46e5,#a5b4fc)}',
 ].join('');
 
 // Kept self-contained: it is also serialised into the browser automation script.
@@ -181,7 +192,7 @@ function blockedPageUrl(site, url, style, hint) {
     'data:text/html;charset=utf-8,' +
     encodeURIComponent(
       `<!doctype html><title>Blocked: ${site}</title><style>${style}</style>` +
-        `<main><div class="moon">🌙</div><h1>${site} is blocked</h1>` +
+        `<main><h1>${site} is blocked</h1>` +
         `<p>${escape(hint)} Then <a href="${href}">go back to ${site}</a>.</p></main>`,
     )
   );
@@ -194,7 +205,7 @@ function sessionPageUrl(title, text, style, url) {
     'data:text/html;charset=utf-8,' +
     encodeURIComponent(
       `<!doctype html><!--focus-return:${encodeURIComponent(url)}--><title>${title}</title><style>${style}</style>` +
-        `<main><div class="moon">🌙</div><h1>${title}</h1><p>${text}</p>` +
+        `<main><h1>${title}</h1><p>${text}</p>` +
         `<p>This page comes back when it ends.</p></main>`,
     )
   );
@@ -212,8 +223,6 @@ function sessionReturnUrl(url) {
 }
 
 const isSessionActive = (now, sessionUntil) => sessionUntil > now;
-
-const sessionMinutesLeft = (now, sessionUntil) => Math.max(0, Math.ceil((sessionUntil - now) / 60000));
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
@@ -256,8 +265,8 @@ const sessionRules = (mode, durationMs = SESSION_MS) =>
         sites: mode.sites,
         apps: sessionAllowedApps(mode.apps),
         page: {
-          title: modeLabel(mode),
-          text: `Only the ${mode.name} sites and apps work until ${modeLabel(mode)} ends.`,
+          title: `${mode.name} is running`,
+          text: `Only its sites and apps are open until it ends.`,
         },
       };
 
@@ -332,6 +341,7 @@ const parseScriptList = (stdout) => {
 };
 
 module.exports = {
+  installedApps,
   SCRIPTABLE_BROWSERS,
   normalizeSite,
   normalizeApp,
@@ -349,13 +359,11 @@ module.exports = {
   parseModes,
   allModes,
   findMode,
-  modeLabel,
   heldBack,
   offeringMode,
   enforcedBlocks,
   blockedHints,
   isSessionActive,
-  sessionMinutesLeft,
   logSession,
   endSessionLog,
   sessionStats,

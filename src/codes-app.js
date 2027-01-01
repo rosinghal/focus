@@ -1,9 +1,10 @@
 const path = require('node:path');
 const { randomInt } = require('node:crypto');
-const { BrowserWindow, app, clipboard, globalShortcut, ipcMain, shell } = require('electron');
+const { BrowserWindow, app, clipboard, globalShortcut, ipcMain, nativeTheme, shell } = require('electron');
 const QRCode = require('qrcode');
 const codes = require('./codes');
 const placement = require('./placement');
+const { windowBackground } = require('./theme');
 const { createHub } = require('./code-hub');
 
 const CARD_MS = 45 * 1000;
@@ -98,7 +99,7 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      backgroundColor: '#0b1020',
+      backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
       webPreferences,
     });
     cardWindow = win;
@@ -131,7 +132,7 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
       resizable: false,
       minimizable: false,
       maximizable: false,
-      backgroundColor: '#0b1020',
+      backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
       webPreferences,
     });
     setupWindow = win;

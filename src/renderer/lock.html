@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="night">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
@@ -8,7 +8,6 @@
   </head>
   <body>
     <main class="lock">
-      <div class="moon">🌙</div>
       <div class="clock" id="clock"></div>
       <h1>Sleep hours. Time to rest.</h1>
       <p class="muted" id="until"></p>
@@ -37,7 +36,7 @@
 
       <section class="week hidden" id="week">
         <div class="week-head">
-          <span>Last 7 nights</span>
+          <h2>Last 7 nights</h2>
           <span class="muted" id="week-stats"></span>
         </div>
         <div class="nights" id="nights"></div>
@@ -45,6 +44,8 @@
         <p class="muted" id="tonight"></p>
       </section>
     </main>
+    <script src="format.js"></script>
+    <script src="nights.js"></script>
     <script src="lock.js"></script>
   </body>
 </html>

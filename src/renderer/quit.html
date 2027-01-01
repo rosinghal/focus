@@ -7,15 +7,15 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="blocked">
-      <div class="moon">🌙</div>
+    <main class="ask">
+      <p class="label">Quit Focus</p>
       <form id="form" autocomplete="off">
-        <h1>Enter passcode to quit</h1>
-        <p class="muted">Blocking stops until Focus is opened again.</p>
-        <input type="password" id="passcode" inputmode="numeric" maxlength="4" pattern="\d{4}" required autofocus />
-        <p class="error" id="error"></p>
+        <h1>Enter your passcode</h1>
+        <p class="muted">Nothing is blocked until you open Focus again.</p>
+        <input type="password" class="code-input" id="passcode" aria-label="Passcode" inputmode="numeric" maxlength="4" pattern="\d{4}" required autofocus />
+        <p class="error" id="error" role="alert"></p>
         <div class="actions">
-          <button type="button" id="cancel">Cancel</button>
+          <button type="button" class="quiet" id="cancel">Cancel</button>
           <button type="submit" class="primary" id="quit">Quit</button>
         </div>
       </form>

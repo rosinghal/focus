@@ -34,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.focus.core.Tri
 import androidx.compose.ui.unit.sp
 
+// The same palette as src/renderer/styles.css: change both together.
 private val LightColors = lightColorScheme(
     primary = Color(0xFF4F46E5),
     onPrimary = Color.White,
@@ -52,10 +54,13 @@ private val LightColors = lightColorScheme(
     surface = Color.White,
     onSurface = Color(0xFF111827),
     surfaceVariant = Color(0xFFEDEEF5),
-    onSurfaceVariant = Color(0xFF6B7280),
+    onSurfaceVariant = Color(0xFF5F6675),
     outline = Color(0xFFD1D5DB),
     outlineVariant = Color(0xFFE5E7EB),
     error = Color(0xFFDC2626),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFEDEEF5),
 )
 
 private val DarkColors = darkColorScheme(
@@ -74,13 +79,21 @@ private val DarkColors = darkColorScheme(
     outline = Color(0xFF3B4357),
     outlineVariant = Color(0xFF273044),
     error = Color(0xFFF87171),
+    surfaceContainer = Color(0xFF1B2231),
+    surfaceContainerHigh = Color(0xFF1B2231),
+    surfaceContainerHighest = Color(0xFF1F2637),
 )
+
+private val isDark @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+val okColor @Composable get() = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+val warnColor @Composable get() = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
 
 private val FocusTypography = Typography(
     displayLarge = TextStyle(fontSize = 72.sp, fontWeight = FontWeight.Light, letterSpacing = (-1).sp),
     displayMedium = TextStyle(fontSize = 56.sp, fontWeight = FontWeight.Light),
     headlineLarge = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold),
     headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.SemiBold),
+    headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
@@ -169,7 +182,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 
 @Composable
 fun StatusPill(text: String, good: Boolean, onClick: (() -> Unit)? = null) {
-    val tint = if (good) Color(0xFF16A34A) else Color(0xFFD97706)
+    val tint = if (good) okColor else warnColor
     Row(
         Modifier.clip(CircleShape).background(tint.copy(alpha = 0.14f)).let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

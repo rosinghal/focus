@@ -130,4 +130,14 @@ class HistoryTest {
         assertEquals(80 * minute, breakUntilMs(sessions, listOf(entertainment.copy(breakMinutes = 30))))
         assertEquals(55 * minute, breakUntilMs(sessions, listOf(entertainment.copy(breakMinutes = 1))))
     }
+
+    @Test
+    fun `night stats and tones read like the Mac report`() {
+        fun night(unlockedMs: Long, score: Int) = Night(LocalDateTime.of(2026, 1, 1, 20, 0), unlockedMs, score)
+        val nights = listOf(night(0, 100), night(1, 96), night(9, 80))
+        assertEquals("92% focused · 1 of 3 perfect · 12-night streak", nightStats(nights, 12))
+        assertEquals("80% focused · 0 of 1 perfect", nightStats(listOf(night(9, 80)), 0))
+        assertEquals("", nightStats(emptyList(), 0))
+        assertEquals(listOf(NightTone.PERFECT, NightTone.GOOD, NightTone.WEAK), nights.map(::nightTone))
+    }
 }

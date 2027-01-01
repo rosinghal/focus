@@ -6,7 +6,7 @@ const {
   shouldLock,
   blockPeriodStart,
   isGraceAvailable,
-  formatTime,
+  clockTime,
   scheduleLoosened,
   countdownEnd,
   formatCountdown,
@@ -82,11 +82,9 @@ test('isValidTime', () => {
   assert.equal(isValidTime(undefined), false);
 });
 
-test('formatTime renders 12-hour clock', () => {
-  assert.equal(formatTime('08:00'), '8:00 AM');
-  assert.equal(formatTime('20:05'), '8:05 PM');
-  assert.equal(formatTime('00:00'), '12:00 AM');
-  assert.equal(formatTime('12:30'), '12:30 PM');
+test('clockTime uses the 24-hour clock, like the schedule', () => {
+  assert.equal(clockTime(new Date(2026, 0, 1, 8, 0).getTime()), '08:00');
+  assert.equal(clockTime(new Date(2026, 0, 1, 20, 5).getTime()), '20:05');
 });
 
 test('scheduleLoosened is true only when a blocked minute becomes unblocked', () => {

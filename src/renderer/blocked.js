@@ -1,28 +1,42 @@
+const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const kind = ['offer', 'notice'].includes(params.get('kind')) ? params.get('kind') : 'offer';
-const minutes = params.get('minutes') ?? '';
-const modeName = params.get('modeName') ?? 'Entertainment mode';
+const kind = params.get('kind') === 'notice' ? 'notice' : 'offer';
+const modeName = params.get('modeName') ?? 'Entertainment';
+const choices = (params.get('choices') ?? '25').split(',').map(Number);
 
-document.getElementById(kind).classList.remove('hidden');
-document.querySelectorAll('.name').forEach((el) => (el.textContent = params.get('name') ?? 'This'));
-document.getElementById('offer-text').textContent =
-  `Start ${minutes} minutes of ${modeName}? Only its sites and apps will work until it ends, and other apps are hidden.`;
-document.getElementById('start').textContent = `Start ${modeName}`;
-document.getElementById('notice-title').textContent = modeName;
-document.getElementById('notice-text').textContent = `Only its sites and apps for ${minutes} more min.`;
+const DEFAULT_MINUTES = 25;
+
+const chosen = () => Number(new FormData($('offer')).get('minutes'));
+
+const renderStart = () => ($('start').textContent = `Start ${chosen()} min`);
+
+const choice = (minutes) => {
+  const label = document.createElement('label');
+  const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'minutes', value: minutes, checked: minutes === DEFAULT_MINUTES });
+  label.append(radio, Object.assign(document.createElement('span'), { textContent: `${minutes} min` }));
+  return label;
+};
+
+$(kind).classList.remove('hidden');
+$('mode').textContent = modeName;
+$('name').textContent = params.get('name') ?? 'This';
+$('notice-text').textContent = `Only the ${modeName} sites and apps are open until ${params.get('until')}.`;
+$('choices').replaceChildren(...choices.map(choice));
+renderStart();
 
 if (params.has('todaySessions')) {
   const sessions = Number(params.get('todaySessions'));
-  const plural = sessions === 1 ? 'session' : 'sessions';
   document.querySelectorAll('.stats').forEach((el) => {
-    el.textContent = `Today: ${sessions} ${plural}, ${params.get('todayMinutes')} min`;
+    el.textContent = `Today: ${plural(sessions, 'session')}, ${duration(Number(params.get('todayMinutes')))}`;
     el.classList.remove('hidden');
   });
 }
 
-document.getElementById('not-now').addEventListener('click', () => window.close());
 document.querySelectorAll('.close').forEach((button) => button.addEventListener('click', () => window.close()));
-document.getElementById('start').addEventListener('click', async () => {
-  await window.focusLock.startSession();
+$('choices').addEventListener('change', renderStart);
+$('offer').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await window.focusLock.startSession(chosen());
   window.close();
 });
+document.querySelector(kind === 'offer' ? '#choices :checked' : '#notice .close').focus();

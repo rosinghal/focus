@@ -65,6 +65,25 @@ fun recentNights(
 
 fun perfectStreak(nights: List<Night>): Int = nights.takeWhile { it.unlockedMs == 0L }.size
 
+enum class NightTone { PERFECT, GOOD, WEAK }
+
+const val GOOD_NIGHT_SCORE = 90
+
+fun nightTone(night: Night): NightTone = when {
+    night.unlockedMs == 0L -> NightTone.PERFECT
+    night.score >= GOOD_NIGHT_SCORE -> NightTone.GOOD
+    else -> NightTone.WEAK
+}
+
+/** The same line as the Mac report: average score, perfect nights and the streak (which may reach back further than [shown]). */
+fun nightStats(shown: List<Night>, streak: Int): String =
+    if (shown.isEmpty()) ""
+    else listOfNotNull(
+        "${Math.round(shown.map { it.score }.average())}% focused",
+        "${shown.count { it.unlockedMs == 0L }} of ${shown.size} perfect",
+        if (streak > 0) "$streak-night streak" else null,
+    ).joinToString(" · ")
+
 fun today(events: List<HistoryEvent>, date: LocalDate, zone: ZoneId): Today {
     val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
     val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()

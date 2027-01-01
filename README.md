@@ -1,6 +1,6 @@
 # Focus
 
-Focus locks your screens during sleep hours (default 8 PM – 8 AM), modelled on Apple Screen Time, on a Mac and on an
+Focus locks your screens during sleep hours (default 20:00 – 08:00), modelled on Apple Screen Time, on a Mac and on an
 Android phone. It also blocks entertainment sites and apps, runs ClickUp-backed pomodoros, shares sign-in codes between your devices and, on the Mac,
 nudges you back into meetings.
 

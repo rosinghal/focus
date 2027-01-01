@@ -1,5 +1,6 @@
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
+const { readdirSync } = require('node:fs');
 const { promisify } = require('node:util');
 const { randomBytes, randomInt } = require('node:crypto');
 const {
@@ -11,6 +12,7 @@ const {
   globalShortcut,
   ipcMain,
   nativeImage,
+  nativeTheme,
   powerMonitor,
   screen,
   shell,
@@ -23,7 +25,7 @@ const {
   shouldLock,
   blockPeriodStart,
   isMorningPromptDue,
-  formatTime,
+  clockTime,
   countdownEnd,
   formatCountdown,
   ACTIVE_IDLE_SECONDS,
@@ -45,6 +47,7 @@ const {
   motivation,
 } = require('./history');
 const { moonBitmap } = require('./icon');
+const { BACKGROUND, windowBackground } = require('./theme');
 const blocklist = require('./blocklist');
 const pomodoro = require('./pomodoro');
 const clickup = require('./clickup');
@@ -150,8 +153,16 @@ const isReportSender = (event) => reportWindow?.webContents === event.sender;
 const inSession = () => blocklist.isSessionActive(Date.now(), state.sessionUntil);
 const runningMode = () => (inSession() ? blocklist.findMode(config, state.sessionMode) : null);
 const sessionRules = () => blocklist.sessionRules(runningMode() ?? blocklist.findMode(config, blocklist.ENTERTAINMENT_ID));
-const modeLabel = () =>
-  blocklist.modeLabel(blocklist.findMode(config, state.sessionMode) ?? blocklist.findMode(config, blocklist.ENTERTAINMENT_ID));
+const listFolder = (folder) => {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
+};
+
+const sessionName = () =>
+  (blocklist.findMode(config, state.sessionMode) ?? blocklist.findMode(config, blocklist.ENTERTAINMENT_ID)).name;
 const pomodoroActive = () => pomodoro.isPomodoroActive(state.pomodoro, Date.now());
 const focusing = () => pomodoro.isFocusing(state.pomodoro, Date.now());
 
@@ -219,7 +230,7 @@ const createLockWindow = (display, isPrimary) => {
     enableLargerThanScreen: true,
     // Native fullscreen moves the window to its own Space, which macOS can leave behind after sleep.
     simpleFullscreen: true,
-    backgroundColor: '#0b1020',
+    backgroundColor: BACKGROUND.dark,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
@@ -304,8 +315,9 @@ const openSettings = () => {
     return;
   }
   settingsWindow = new BrowserWindow({
-    ...onActiveDisplay({ width: 480, height: 620 }),
+    ...onActiveDisplay({ width: 520, height: 700 }),
     title: 'Focus Settings',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     resizable: false,
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
@@ -320,11 +332,11 @@ const openReport = () => {
     return;
   }
   reportWindow = new BrowserWindow({
-    ...onActiveDisplay({ width: 400, height: 600 }),
+    ...onActiveDisplay({ width: 420, height: 700 }),
     title: "Today's Report",
     resizable: false,
     maximizable: false,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   reportWindow.on('closed', () => (reportWindow = null));
@@ -352,13 +364,14 @@ const trackToday = (now) => {
 
 const todayReport = () => {
   const now = Date.now();
-  return report.dailyReport({
+  const today = report.dailyReport({
     day: state.today,
     pomodoroLog,
     sessionLog: state.sessionLog,
     modes: config.modes,
     now,
   });
+  return { ...today, week: weeklySummary({ history, schedule: config.schedule, now: new Date(now), trackingSince: state.trackingSince }) };
 };
 
 const openQuit = () => {
@@ -372,13 +385,13 @@ const openQuit = () => {
     return;
   }
   quitWindow = new BrowserWindow({
-    ...onActiveDisplay({ width: 360, height: 320 }),
+    ...onActiveDisplay({ width: 380, height: 260 }),
     title: 'Quit Focus',
     resizable: false,
     minimizable: false,
     maximizable: false,
     alwaysOnTop: true,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   quitWindow.on('closed', () => (quitWindow = null));
@@ -399,7 +412,7 @@ const openPomodoro = () => {
     resizable: false,
     minimizable: false,
     maximizable: false,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   pomodoroWindow.on('closed', () => (pomodoroWindow = null));
@@ -446,7 +459,7 @@ const showTimer = () => {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   timerWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -505,7 +518,7 @@ const startPomodoro = (task) => {
 
 // Brings in the task's ClickUp tags and description, so the focus review knows what the task is about.
 const fetchTaskDetails = async (task) => {
-  if (!config.clickupToken) return;
+  if (!config.clickupToken || !task.id) return;
   try {
     const details = await clickupFor(config).getTask(task.id);
     if (state.pomodoro?.task?.id === task.id) {
@@ -567,15 +580,13 @@ const openTask = () => {
   if (/^https:\/\//.test(url ?? '')) shell.openExternal(url);
 };
 
-const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
 const statusLabel = (now) => {
   if (!isConfigured(config)) return 'Not set up — open Settings';
   if (isBypassActive(now.getTime(), state.bypassUntil) && isInBlockWindow(now, config.schedule)) {
     return `Unlocked until ${clockTime(state.bypassUntil)}`;
   }
   if (isInBlockWindow(now, config.schedule)) return 'Locked';
-  return `Locks at ${formatTime(config.schedule.start)}`;
+  return `Locks at ${config.schedule.start}`;
 };
 
 const updateTrayTitle = () => {
@@ -611,7 +622,7 @@ const pomodoroMenu = () => {
   return phase === 'focus'
     ? [
         { label: `Pomodoro until ${clockTime(until)}: ${shorten(task.name)}`, enabled: false },
-        { label: 'Open Task in ClickUp', click: openTask },
+        ...(task.url ? [{ label: 'Open Task in ClickUp', click: openTask }] : []),
         { label: 'Stop Pomodoro', click: stopPomodoro },
       ]
     : [
@@ -636,10 +647,10 @@ const updateTray = (now) => {
         ? [
             { type: 'separator' },
             {
-              label: `${modeLabel()} until ${clockTime(state.sessionUntil)}`,
+              label: `${sessionName()} until ${clockTime(state.sessionUntil)}`,
               enabled: false,
             },
-            { label: `End ${modeLabel()}`, click: endSession },
+            { label: `End ${sessionName()}`, click: endSession },
           ]
         : [
             { type: 'separator' },
@@ -647,7 +658,7 @@ const updateTray = (now) => {
               label: 'Start Mode',
               enabled: isConfigured(config) && !focusing(),
               submenu: blocklist.allModes(config).map((mode) => ({
-                label: `${mode.name} (${mode.kind === 'block' ? 'blocks' : 'allows only'})`,
+                label: mode.name,
                 submenu: blocklist.SESSION_CHOICES_MIN.map((minutes) => ({
                   label: `${minutes} minutes`,
                   click: () => startModeSession(mode.id, minutes),
@@ -713,13 +724,13 @@ const showBlockedWindow = (query) => {
   }
   blockedWindow?.destroy();
   blockedWindow = new BrowserWindow({
-    ...onActiveDisplay({ width: 420, height: 330 }),
+    ...onActiveDisplay({ width: 420, height: 340 }),
     title: 'Focus',
     resizable: false,
     minimizable: false,
     maximizable: false,
     alwaysOnTop: true,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   blockedWindow.query = JSON.stringify(query);
@@ -738,8 +749,8 @@ const offerSession = (mode, name, appPath = null) => {
   showBlockedWindow({
     kind: 'offer',
     name,
-    modeName: blocklist.modeLabel(mode),
-    minutes: String(blocklist.SESSION_MS / 60000),
+    modeName: mode.name,
+    choices: blocklist.SESSION_CHOICES_MIN.join(','),
     ...(mode.id === blocklist.ENTERTAINMENT_ID ? sessionStatsQuery() : {}),
   });
 };
@@ -757,26 +768,27 @@ const beginSession = (mode, minutes, appPath = null) => {
   tick();
 };
 
-const startSession = () => {
+const startSession = (minutes) => {
   const mode = blocklist.findMode(config, sessionOffer.modeId);
-  if (mode) beginSession(mode, blocklist.SESSION_MS / 60000, sessionOffer.appPath);
+  if (mode) beginSession(mode, minutes, sessionOffer.appPath);
 };
 
 const startModeSession = (id, minutes) => {
   const mode = blocklist.findMode(config, id);
-  if (!mode || inSession() || focusing() || !isConfigured(config)) return;
+  if (!mode || inSession() || focusing() || !isConfigured(config)) return false;
   blockedWindow?.destroy();
   beginSession(mode, minutes);
+  return true;
 };
 
 const endSession = () => {
-  const label = modeLabel();
+  const name = sessionName();
   updateState({
     sessionUntil: 0,
     ...(state.sessionMode === blocklist.ENTERTAINMENT_ID ? { sessionLog: blocklist.endSessionLog(state.sessionLog, Date.now()) } : {}),
   });
   offersPaused = true;
-  notify(`${label} is over. Its sites and apps are back to normal.`);
+  notify(`${name} is over. Its sites and apps are back to normal.`);
   tick();
 };
 
@@ -795,11 +807,10 @@ const hideOtherApps = async () => {
   const hidden = blocklist.parseScriptList(stdout);
   if (!hidden.length) return;
   updateState({ hiddenApps: [...new Set([...state.hiddenApps, ...hidden])] });
-  const minutes = blocklist.sessionMinutesLeft(Date.now(), state.sessionUntil);
   showBlockedWindow({
     kind: 'notice',
-    modeName: modeLabel(),
-    minutes: String(minutes),
+    modeName: sessionName(),
+    until: clockTime(state.sessionUntil),
     ...(state.sessionMode === blocklist.ENTERTAINMENT_ID ? sessionStatsQuery() : {}),
   });
 };
@@ -866,7 +877,7 @@ const showReminder = (kind) => {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   reminderWindow = win;
@@ -933,7 +944,7 @@ const showNudge = (kind) => {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    backgroundColor: '#0b1020',
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true },
   });
   nudgeWindow = win;
@@ -1203,7 +1214,7 @@ const registerIpc = () => {
     return {
       week,
       motivation: motivation(week),
-      unlocksAt: formatTime(config.schedule.end),
+      unlocksAt: config.schedule.end,
       shutdown: shutdownTimes(new Date()),
       graceAvailable: isGraceAvailable({ now: new Date(), schedule: config.schedule, graceUsedAt: state.graceUsedAt }),
       bypassMinutes: unlock.BYPASS_MS / 60000,
@@ -1278,9 +1289,10 @@ const registerIpc = () => {
     return { ok: result.ok, reason: result.reason, attemptsLeft: result.attemptsLeft, waitMs: result.waitMs };
   });
 
-  ipcMain.handle('blocked:start-session', (event) => {
+  ipcMain.handle('blocked:start-session', (event, minutes) => {
     if (!isBlockedSender(event) || inSession() || focusing() || !sessionOffer) return { ok: false };
-    startSession();
+    if (!blocklist.SESSION_CHOICES_MIN.includes(minutes)) return { ok: false };
+    startSession(minutes);
     return { ok: true };
   });
 
@@ -1329,7 +1341,7 @@ const registerIpc = () => {
 
   ipcMain.handle('timer:complete-task', async (event) => {
     const summary = state.pomodoroSummary;
-    if (!isTimerSender(event) || !summary || !config.clickupToken) return { ok: false, error: 'Nothing to complete.' };
+    if (!isTimerSender(event) || !summary?.task.id || !config.clickupToken) return { ok: false, error: 'Nothing to complete.' };
     try {
       await clickupFor(config).completeTask(summary.task.id);
     } catch (error) {
@@ -1350,7 +1362,7 @@ const registerIpc = () => {
 
   ipcMain.handle('pomodoro:status', (event) => {
     if (!isPomodoroSender(event)) return null;
-    return { clickupReady: clickupReady(), minutes: pomodoro.FOCUS_MS / 60000 };
+    return { clickupReady: clickupReady(), canCreate: clickupReady() && Boolean(config.clickupListId) };
   });
 
   ipcMain.handle('pomodoro:search', async (event, query, fresh) => {
@@ -1368,8 +1380,14 @@ const registerIpc = () => {
   });
 
   ipcMain.handle('pomodoro:start', async (event, input = {}) => {
-    if (!isPomodoroSender(event) || !clickupReady()) return { ok: false, error: CLICKUP_SETUP_ERROR };
+    if (!isPomodoroSender(event)) return { ok: false };
     if (focusing() || inSession()) return { ok: false, error: 'Finish the current mode first.' };
+    const goal = clickup.parseTaskTitle(String(input.goal ?? '')).name;
+    if (goal) {
+      startPomodoro({ id: '', name: goal });
+      return { ok: true };
+    }
+    if (!clickupReady()) return { ok: false, error: CLICKUP_SETUP_ERROR };
     const picked = pomodoroMatches.get(input.taskId);
     if (picked) {
       startPomodoro(picked);
@@ -1475,6 +1493,26 @@ const registerIpc = () => {
       version: app.getVersion(),
     };
   });
+
+  ipcMain.handle('settings:mode-status', (event) => {
+    if (!isSettingsSender(event)) return null;
+    return {
+      canStart: isConfigured(config) && !inSession() && !focusing(),
+      focusing: focusing(),
+      running: inSession() ? { name: sessionName(), until: state.sessionUntil } : null,
+      choices: blocklist.SESSION_CHOICES_MIN,
+    };
+  });
+
+  ipcMain.handle('settings:start-mode', (event, id, minutes) => ({
+    ok: isSettingsSender(event) && blocklist.SESSION_CHOICES_MIN.includes(minutes) && startModeSession(id, minutes),
+  }));
+
+  ipcMain.handle('settings:end-mode', (event) => {
+    if (isSettingsSender(event) && inSession()) endSession();
+  });
+
+  ipcMain.handle('settings:apps', (event) => (isSettingsSender(event) ? blocklist.installedApps(listFolder) : []));
 
   ipcMain.handle('settings:save', (event, input) => {
     if (!isSettingsSender(event) || !settingsEditable()) {

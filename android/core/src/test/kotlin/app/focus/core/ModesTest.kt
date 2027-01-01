@@ -140,6 +140,7 @@ class ModesTest {
         assertEquals("12 apps blocked · 2 sites blocked", modeSummary(ModeKind.BLOCK, 12, 2))
         assertEquals("1 app allowed", modeSummary(ModeKind.ALLOW_ONLY, 1, 0))
         assertEquals("0 apps blocked", modeSummary(ModeKind.BLOCK, 0, 0))
+        assertEquals("2 sites blocked", modeSummary(ModeKind.BLOCK, 0, 2))
         assertEquals("3 apps allowed · 1 site allowed", modeSummary(ModeKind.ALLOW_ONLY, 3, 1))
     }
 

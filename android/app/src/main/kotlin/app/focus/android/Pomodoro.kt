@@ -63,6 +63,7 @@ import app.focus.core.relativeDue
 import app.focus.core.startPomodoro
 import app.focus.core.todayEntries
 import app.focus.core.todayTotals
+import app.focus.core.usageLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,12 +119,6 @@ fun advanceFocus(context: Context, now: Long): PomodoroPhase? {
     return ended
 }
 
-private fun lengthLabel(ms: Long): String {
-    val minutes = ms / 60_000
-    return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
-}
-
-
 private const val NEW_TASK = "new"
 private const val SEARCH_DELAY_MS = 400L
 
@@ -156,11 +151,11 @@ fun PomodoroTab() {
     val today = todayEntries(log, now, zone)
     if (today.isNotEmpty()) {
         val totals = todayTotals(log, now, zone)
-        Section("Today", "${plural(totals.count, "pomodoro")} finished, ${lengthLabel(totals.focusedMs)} focused") {
+        Section("Today", "${plural(totals.count, "pomodoro")} finished, ${usageLabel(totals.focusedMs)} focused") {
             val time = DateTimeFormatter.ofPattern("HH:mm")
             today.forEach { entry ->
                 Text(
-                    "${Instant.ofEpochMilli(entry.startedAt).atZone(zone).format(time)} · ${lengthLabel(entry.focusedMs)}${if (entry.completed) "" else " (stopped)"} · ${entry.taskName.ifEmpty { "No task" }}",
+                    "${Instant.ofEpochMilli(entry.startedAt).atZone(zone).format(time)} · ${usageLabel(entry.focusedMs)}${if (entry.completed) "" else " (stopped)"} · ${entry.taskName.ifEmpty { "No task" }}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -188,7 +183,7 @@ private fun RunningSection(context: Context, pomodoro: Pomodoro, summary: Pomodo
             modifier = Modifier.fillMaxWidth(),
         )
         if (!focus) Text(
-            "Take a real break. Stand up, stretch, drink some water and look away from the screen. Please don't keep working.",
+            "Take a real break. Stand up, stretch, drink some water and look away from the screen.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -214,7 +209,7 @@ private fun SummaryDetails(context: Context, summary: PomodoroSummary, cfg: Clic
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf("") }
     Text(
-        "Focused ${lengthLabel(summary.focusedMs)}. Today: ${plural(summary.today.count, "pomodoro")}, ${lengthLabel(summary.today.focusedMs)}.",
+        "Focused ${usageLabel(summary.focusedMs)}. Today: ${plural(summary.today.count, "pomodoro")}, ${usageLabel(summary.today.focusedMs)}.",
         style = MaterialTheme.typography.bodyMedium,
     )
     if (summary.task.id.isNotEmpty() && cfg.ready) {
@@ -283,6 +278,7 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
             onValueChange = { goal = it; selection = null },
             label = { Text(if (cfg.ready) "Goal (add #tags for a new task)" else "What will you work on?") },
             singleLine = true,
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         )
         if (cfg.ready) {
@@ -342,9 +338,9 @@ private fun StartSection(context: Context, cfg: ClickUpConfig, blockedBy: String
         if (modes.isNotEmpty()) {
             Text("Mode for this pomodoro (optional)", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = mode == null, onClick = { modeChoice = "" }, label = { Text("None") })
+                FilterChip(selected = mode == null, onClick = { modeChoice = "" }, label = { Text("None") }, colors = choiceColors())
                 modes.forEach { option ->
-                    FilterChip(selected = mode?.id == option.id, onClick = { modeChoice = option.id }, label = { Text(option.name) })
+                    FilterChip(selected = mode?.id == option.id, onClick = { modeChoice = option.id }, label = { Text(option.name) }, colors = choiceColors())
                 }
             }
             if (mode != null) {

@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         installed = launchableApps(this)
-        TabRequest.tab = intent.getIntExtra(EXTRA_TAB, -1)
+        TabRequest.tab = intent.getStringExtra(EXTRA_TAB)?.let(SettingsTab::valueOf)
         CodesRequest.open = intent.getBooleanExtra(EXTRA_CODES, false)
         setContent {
             val labels = remember(installed) { installed.associate { it.packageName to appLabel(this, it.packageName) } }
@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        TabRequest.tab = intent.getIntExtra(EXTRA_TAB, -1)
+        TabRequest.tab = intent.getStringExtra(EXTRA_TAB)?.let(SettingsTab::valueOf)
         CodesRequest.open = intent.getBooleanExtra(EXTRA_CODES, false)
     }
 
@@ -364,13 +364,12 @@ fun SettingsScreen(
         }
     }
 
-    var tab by rememberSaveable { mutableStateOf(0) }
-    val tabTitles = listOf("Modes", "Categories", "Setup", "Pomodoro", "Report")
+    var tab by rememberSaveable { mutableStateOf(SettingsTab.MODES) }
     LaunchedEffect(TabRequest.tab) {
-        if (TabRequest.tab in tabTitles.indices) tab = TabRequest.tab
-        TabRequest.tab = -1
+        TabRequest.tab?.let { tab = it }
+        TabRequest.tab = null
     }
-    val hasSettings = tab <= 2
+    val hasSettings = tab == SettingsTab.MODES || tab == SettingsTab.CATEGORIES || tab == SettingsTab.SETUP
     val scroll = rememberScrollState()
     LaunchedEffect(tab) { scroll.scrollTo(0) }
 
@@ -378,13 +377,8 @@ fun SettingsScreen(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Focus", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            val active = permissionsOk && saved.setupDone
-            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = 2 }
-        }
-        ScrollableTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, edgePadding = 12.dp) {
-            tabTitles.forEachIndexed { index, title ->
-                Tab(selected = tab == index, onClick = { if (tab == index) editingMode = null; tab = index }, text = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) })
-            }
+            val active = permissionsOk && setupDone
+            StatusPill(if (active) "Protection on" else "Setup needed", active) { tab = SettingsTab.SETUP }
         }
         Column(
             Modifier.weight(1f)
@@ -393,8 +387,8 @@ fun SettingsScreen(
                     detectHorizontalDragGestures(
                         onDragStart = { travelled = 0f },
                         onDragEnd = {
-                            if (travelled < -SWIPE_DISTANCE_PX) tab = (tab + 1).coerceAtMost(tabTitles.lastIndex)
-                            else if (travelled > SWIPE_DISTANCE_PX) tab = (tab - 1).coerceAtLeast(0)
+                            if (travelled < -SWIPE_DISTANCE_PX) tab = SettingsTab.entries[(tab.ordinal + 1).coerceAtMost(SettingsTab.entries.lastIndex)]
+                            else if (travelled > SWIPE_DISTANCE_PX) tab = SettingsTab.entries[(tab.ordinal - 1).coerceAtLeast(0)]
                         },
                         onHorizontalDrag = { _, delta -> travelled += delta },
                     )
@@ -402,21 +396,21 @@ fun SettingsScreen(
                 .verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!permissionsOk && tab != 1) {
+            if (!permissionsOk && tab == SettingsTab.MODES) {
                 Section("Finish setup", "Focus needs these two permissions to see and cover apps.") {
                     PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
                     PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
                 }
             }
 
-            if (!authOk && tab != 1) {
+            if (!authOk && tab == SettingsTab.MODES) {
                 Section("Phone lock needed", "Focus confirms changes with your phone's screen lock or fingerprint, and this phone has none.") {
                     Button(onClick = onSetupLock, shape = MaterialTheme.shapes.medium) { Text("Set one up") }
                 }
             }
 
             when (tab) {
-                0 -> {
+                SettingsTab.MODES -> {
                 ModesTab(
                     modes = modes,
                     onModes = { modes = it },
@@ -440,7 +434,7 @@ fun SettingsScreen(
                     websiteStatus = websiteStatus(modes, definitions, siteBlockingOn, websiteBlocking),
                     setupDone = setupDone,
                     sleepSummary = "${modeSummary(ModeKind.BLOCK, sleepBlockedNow, 0)} · $start to $end",
-                    onPreviewSleep = if (canStartPreview(LocalDateTime.now(), saved.schedule)) {
+                    onPreviewSleep = if (canStartPreview(LocalDateTime.now(), baseline.schedule)) {
                         {
                             savePreviewUntil(context, System.currentTimeMillis() + PREVIEW_MS)
                             context.startActivity(Intent(context, LockActivity::class.java))
@@ -476,7 +470,7 @@ fun SettingsScreen(
                         }
                     },
                     homeScreenContent = {
-                        Section("Home and sleep screen apps", "The apps listed on the sleep screen, and on Focus's home screen if you use it. Swipe right on the sleep screen for the rest of the allowed apps. Phone and Camera are always there.") {
+                        Section("Home and sleep screen apps", "Listed on the sleep screen, and on Focus's home screen if you use it. Swipe left there for every other allowed app.") {
                             ToggleRow("Messages shortcut", "Show Messages next to Phone and Camera", showMessages) { showMessages = it }
                             Text(
                                 if (homeApps.isEmpty()) "No other apps are listed." else "${plural(homeApps.size, "allowed app")} listed.",
@@ -490,7 +484,7 @@ fun SettingsScreen(
                 )
 
                 }
-                1 -> CategoriesTab(
+                SettingsTab.CATEGORIES -> CategoriesTab(
                     definitions = definitions,
                     onDefinitions = { definitions = it },
                     installed = installed,
@@ -507,8 +501,8 @@ fun SettingsScreen(
                         modes = modes.map { it.copy(selection = it.selection.copy(sites = it.selection.sites - site, neverSites = it.selection.neverSites - site)) }
                     },
                 )
-                2 -> {
-                SetupTab(saved.schedule, saved.setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking,
+                SettingsTab.SETUP -> {
+                SetupTab(baseline.schedule, setupDone, usageGranted, overlayGranted, onGrantUsage, onGrantOverlay, modes, definitions, authOk, onSetupLock, siteBlockingOn, websiteBlocking, { websiteBlocking = it }, onTurnOnBlocking,
                     addressBarOn = addressBarOn,
                     canWriteSecure = remember(resumes) { canWriteSecureSettings(context) },
                     onOpenAccessibility = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
@@ -527,11 +521,8 @@ fun SettingsScreen(
                 }
 
                 }
-                3 -> PomodoroTab()
-                else -> {
-                ReportCard(saved.schedule, appMs, labels)
-
-                }
+                SettingsTab.POMODORO -> PomodoroTab()
+                SettingsTab.REPORT -> ReportCard(baseline.schedule, appMs, labels)
             }
         }
 
@@ -542,11 +533,15 @@ fun SettingsScreen(
                 }
             }
         }
+        SettingsTabBar(tab) { picked ->
+            if (tab == picked) editingMode = null
+            tab = picked
+        }
     }
-    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp))
     }
 
-    if (CodesRequest.open) CodesPage({ CodesRequest.open = false }, onSetup = { CodesRequest.open = false; tab = 2 })
+    if (CodesRequest.open) CodesPage({ CodesRequest.open = false }, onSetup = { CodesRequest.open = false; tab = SettingsTab.SETUP })
 
     if (creatingCategory) {
         var name by remember { mutableStateOf("") }
@@ -1073,11 +1068,10 @@ private fun UpdateSection() {
 private const val SWIPE_DISTANCE_PX = 140f
 
 const val EXTRA_TAB = "tab"
-const val POMODORO_TAB = 3
 
 /** The tab another part of the app (the morning prompt) wants shown next. */
 object TabRequest {
-    var tab by mutableStateOf(-1)
+    var tab by mutableStateOf<SettingsTab?>(null)
 }
 
 const val AUTOSAVE_DELAY_MS = 700L

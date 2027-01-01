@@ -133,7 +133,7 @@ fun plural(count: Int, noun: String) = "$count $noun" + if (count == 1) "" else 
 /** "12 apps blocked · 2 sites blocked", or "allowed" for a mode that only lets its own through. */
 fun modeSummary(kind: ModeKind, apps: Int, sites: Int): String {
     val verb = if (kind == ModeKind.BLOCK) "blocked" else "allowed"
-    return listOfNotNull("${plural(apps, "app")} $verb", if (sites > 0) "${plural(sites, "site")} $verb" else null).joinToString(" · ")
+    return listOfNotNull(if (apps > 0 || sites == 0) "${plural(apps, "app")} $verb" else null, if (sites > 0) "${plural(sites, "site")} $verb" else null).joinToString(" · ")
 }
 
 /** Where else this app is ticked, so one mode's list shows what the others do with it. */

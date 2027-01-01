@@ -25,8 +25,8 @@ fun foregroundMs(events: List<UsageEvent>, nowMs: Long): Map<String, Long> {
 fun usageLabel(ms: Long): String {
     val minutes = ms / 60_000
     return when {
-        ms < 60_000 -> "<1m"
-        minutes < 60 -> "${minutes}m"
-        else -> "${minutes / 60}h ${(minutes % 60).toString().padStart(2, '0')}m"
+        ms < 60_000 -> "<1 min"
+        minutes < 60 -> "$minutes min"
+        else -> "${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')} min"
     }
 }

@@ -27,9 +27,9 @@ class UsageTest {
 
     @Test
     fun `labels minutes and hours`() {
-        assertEquals("<1m", usageLabel(30_000))
-        assertEquals("12m", usageLabel(12 * 60_000L))
-        assertEquals("1h 05m", usageLabel(65 * 60_000L))
+        assertEquals("<1 min", usageLabel(30_000))
+        assertEquals("12 min", usageLabel(12 * 60_000L))
+        assertEquals("1 h 05 min", usageLabel(65 * 60_000L))
     }
 
     @Test

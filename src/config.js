@@ -1,4 +1,4 @@
-const { isValidTime, scheduleLoosened, formatTime } = require('./schedule');
+const { isValidTime, scheduleLoosened } = require('./schedule');
 const { isValidPasscode, createPasscodeRecord } = require('./unlock');
 const { parseBlocklist, parseModes, heldBack } = require('./blocklist');
 const { isValidToken, parseTeamId, parseListId } = require('./clickup');
@@ -102,7 +102,7 @@ const applySettings = (current, input, salt) => {
   };
 };
 
-const formatSchedule = ({ start, end }) => `${formatTime(start)} – ${formatTime(end)}`;
+const formatSchedule = ({ start, end }) => `${start} – ${end}`;
 
 const removed = (before, after) => before.filter((entry) => !after.includes(entry));
 

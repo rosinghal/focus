@@ -7,25 +7,27 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="blocked">
-      <div class="moon">🌙</div>
-      <section class="hidden" id="offer">
-        <h1><span class="name"></span> is blocked</h1>
-        <p class="muted" id="offer-text"></p>
-        <p class="stats hidden"></p>
+    <main class="ask">
+      <p class="label" id="mode"></p>
+      <form class="hidden" id="offer">
+        <h1 id="name"></h1>
+        <p class="muted">How long do you want? Only its sites and apps are open until then.</p>
+        <div class="choices-row" id="choices"></div>
+        <p class="muted stats hidden"></p>
         <div class="actions">
-          <button type="button" id="not-now">Not now</button>
-          <button type="button" class="primary" id="start" autofocus></button>
+          <button type="button" class="quiet close">Not now</button>
+          <button type="submit" class="primary" id="start"></button>
         </div>
-      </section>
+      </form>
       <section class="hidden" id="notice">
-        <h1 id="notice-title"></h1>
+        <h1>Other apps are hidden</h1>
         <p class="muted" id="notice-text"></p>
-        <p class="stats hidden"></p>
-        <button type="button" class="primary close">OK</button>
+        <p class="muted stats hidden"></p>
+        <div class="actions"><button type="button" class="primary close">OK</button></div>
       </section>
     </main>
     <script src="escape.js"></script>
+    <script src="format.js"></script>
     <script src="blocked.js"></script>
   </body>
 </html>

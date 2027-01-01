@@ -26,7 +26,7 @@ const configured = () => ({
   whatsappRecipient: '+447700900123',
 });
 
-test('defaults to 8 PM – 8 AM and needs a passcode', () => {
+test('defaults to 20:00 – 08:00 and needs a passcode', () => {
   assert.deepEqual(withDefaults().schedule, schedule);
   assert.equal(isConfigured(withDefaults()), false);
   assert.equal(isConfigured(configured()), true);
@@ -143,7 +143,7 @@ test('loosening changes are listed', () => {
   assert.deepEqual(
     changesFor({ schedule: { start: '21:00', end: '08:00' }, blockedSites: ['x.com'], newPasscode: '9999', confirmPasscode: '9999' }, blocking),
     [
-      'Sleep hours: 8:00 PM – 8:00 AM → 9:00 PM – 8:00 AM',
+      'Sleep hours: 20:00 – 08:00 → 21:00 – 08:00',
       'Unblock sites: reddit.com',
       'Unblock apps: Steam',
       'Change the passcode',

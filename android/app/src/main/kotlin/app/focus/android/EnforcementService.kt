@@ -311,7 +311,7 @@ class EnforcementService : Service() {
         logEvent(this, "morning prompt")
         runCatching {
             startActivity(
-                Intent(this, MainActivity::class.java).putExtra(EXTRA_TAB, POMODORO_TAB)
+                Intent(this, MainActivity::class.java).putExtra(EXTRA_TAB, SettingsTab.POMODORO.name)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }.onFailure { logEvent(this, "ERROR morning prompt: $it") }

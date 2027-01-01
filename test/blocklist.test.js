@@ -11,6 +11,7 @@ const {
   sessionPageUrl,
   sessionReturnUrl,
   SESSION_MS,
+  installedApps,
   ENTERTAINMENT_ID,
   parseModes,
   allModes,
@@ -20,7 +21,6 @@ const {
   enforcedBlocks,
   blockedHints,
   isSessionActive,
-  sessionMinutesLeft,
   logSession,
   endSessionLog,
   sessionStats,
@@ -104,7 +104,7 @@ test('blockedPageUrl is a data page naming the site, linking back, and never blo
   const html = decodeURIComponent(url);
   assert.match(url, /^data:text\/html/);
   assert.match(html, /youtube\.com is blocked/);
-  assert.match(html, /Start Entertainment mode in the Focus window/);
+  assert.match(html, /Start Entertainment in the Focus window/);
   assert.match(html, /href="https:\/\/youtube\.com\/watch\?v=1&#38;t=&#34;2&#34;"/);
   assert.equal(blockedSite(url, ['youtube.com']), null);
 });
@@ -114,9 +114,6 @@ test('sessions last 25 minutes and report whole minutes left', () => {
   assert.equal(isSessionActive(1000, 2000), true);
   assert.equal(isSessionActive(2000, 2000), false);
   assert.equal(isSessionActive(1000, 0), false);
-  assert.equal(sessionMinutesLeft(0, SESSION_MS), 25);
-  assert.equal(sessionMinutesLeft(0, 61 * 1000), 2);
-  assert.equal(sessionMinutesLeft(5000, 0), 0);
 });
 
 const ps = [
@@ -169,7 +166,7 @@ test('parseScriptList reads a JSON list and ignores anything else', () => {
   assert.deepEqual(parseScriptList(''), []);
 });
 
-const HINT = 'Start Entertainment mode in the Focus window.';
+const HINT = 'Start Entertainment in the Focus window.';
 
 const runTabsScript = (windowUrls, sites, sessionPage, hints = Object.fromEntries(sites.map((site) => [site, HINT]))) => {
   const browser = fakeBrowser(windowUrls);
@@ -238,7 +235,7 @@ test('a session lasts 25 minutes; allow modes list their sites and apps, block m
   assert.equal(session.durationMs, SESSION_MS);
   assert.deepEqual(session.sites, ['youtube.com']);
   assert.ok(session.apps.includes('Discord') && session.apps.includes('Safari'));
-  assert.equal(session.page.title, 'Entertainment mode');
+  assert.equal(session.page.title, 'Entertainment is running');
   const block = sessionRules(findMode(CONFIG, 'work'), 50 * 60 * 1000);
   assert.deepEqual(block, { durationMs: 50 * 60 * 1000, sites: ['x.com'], apps: ['Slack'], page: null });
 });
@@ -275,11 +272,11 @@ test('allow modes are held back at all times; a running block mode adds its own 
 test('blockedHints say how to reach each blocked site', () => {
   const sites = ['youtube.com', 'stick.cafe', 'x.com'];
   const idle = blockedHints(CONFIG, null, sites);
-  assert.equal(idle['youtube.com'], 'Start Entertainment mode in the Focus window.');
-  assert.equal(idle['stick.cafe'], 'Start Kids mode in the Focus window.');
+  assert.equal(idle['youtube.com'], 'Start Entertainment in the Focus window.');
+  assert.equal(idle['stick.cafe'], 'Start Kids in the Focus window.');
   const working = blockedHints(CONFIG, findMode(CONFIG, 'work'), sites);
-  assert.equal(working['x.com'], 'Work mode is on until it ends.');
-  assert.equal(working['youtube.com'], 'Work mode is on. This opens again when it ends.');
+  assert.equal(working['x.com'], 'Work blocks it until it ends.');
+  assert.equal(working['youtube.com'], 'Work is running. This opens again when it ends.');
 });
 
 test('hideAppsScript hides visible regular apps that are not allowed', () => {
@@ -340,4 +337,9 @@ test('session log keeps today, trims early ends and sums minutes used', () => {
   assert.deepEqual(sessionStats(withActive, at(25, 12, 5)), { sessions: 2, minutes: 15 });
   assert.deepEqual(sessionStats(withActive, at(26, 9)), { sessions: 0, minutes: 0 });
   assert.deepEqual(sessionStats([], at(25, 9)), { sessions: 0, minutes: 0 });
+});
+
+test('installedApps suggests app names once, without the ones that cannot be blocked', () => {
+  const list = (folder) => (folder === '/Applications' ? ['Steam.app', 'Discord.app', 'Focus.app', 'notes.txt'] : ['steam.app', 'Mail.app']);
+  assert.deepEqual(installedApps(list), ['Discord', 'Mail', 'Steam']);
 });

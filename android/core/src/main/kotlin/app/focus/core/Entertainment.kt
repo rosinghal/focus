@@ -105,7 +105,7 @@ fun deleteCategory(entertainment: Entertainment, category: AppCategory): Enterta
 const val MIN_SESSION_MINUTES = 5
 const val MAX_SESSION_MINUTES = 240
 const val DEFAULT_SESSION_MINUTES = 25
-val SESSION_PRESET_MINUTES = listOf(15, 25, 45, 60)
+val SESSION_PRESET_MINUTES = listOf(15, 25, 45, 60, 90)
 
 fun blockedPackages(apps: List<InstalledApp>, entertainment: Entertainment, allowed: Set<String> = emptySet()): Set<String> =
     apps.filter { categoryOf(it, entertainment) in entertainment.categories }.map { it.packageName }.toSet()
