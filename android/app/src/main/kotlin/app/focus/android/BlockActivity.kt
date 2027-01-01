@@ -71,20 +71,10 @@ class BlockActivity : ComponentActivity() {
                         mode = sessionMode,
                         sessionUntil = loadSessionUntil(this),
                         onEnd = {
-                            fun end() {
-                                endSession(this, "ended from the notice")
-                                goHome()
-                            }
-                            if (sessionMode.kind == ModeKind.BLOCK) {
-                                confirming = true
-                                confirmWithPhoneLock(this, "End ${sessionMode.name}", "Use your phone lock to end it early") { ok ->
-                                    confirming = false
-                                    if (ok) end() else message = "Not confirmed."
-                                }
-                            } else end()
+                            endSession(this, "ended from the notice")
+                            goHome()
                         },
                         onHome = ::goHome,
-                        message = message,
                     )
                 } else if (offered != null) {
                     OfferScreen(
@@ -146,7 +136,7 @@ class BlockActivity : ComponentActivity() {
 }
 
 @Composable
-fun NoticeScreen(label: String, mode: Mode, sessionUntil: Long, onEnd: () -> Unit, onHome: () -> Unit, message: String = "") {
+fun NoticeScreen(label: String, mode: Mode, sessionUntil: Long, onEnd: () -> Unit, onHome: () -> Unit) {
     val nowMs by produceState(System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
@@ -173,10 +163,6 @@ fun NoticeScreen(label: String, mode: Mode, sessionUntil: Long, onEnd: () -> Uni
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.weight(1f))
-        if (message.isNotEmpty()) {
-            Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-        }
         BigButton("Go home", onHome)
         QuietButton("End ${mode.name}", onEnd)
     }

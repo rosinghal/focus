@@ -99,10 +99,9 @@ fun stopFocus(context: Context, now: Long = System.currentTimeMillis()) {
     val pomodoro = loadPomodoro(context) ?: return
     if (pomodoro.phase == PomodoroPhase.FOCUS) {
         recordFocus(context, pomodoro, now, false)
-        // Only an allow-only mode ends with the pomodoro: ending a block mode early needs the phone lock.
         val config = loadConfig(context)
         val running = activeMode(config.modes, loadSessionMode(context), now, loadSessionUntil(context))
-        if (pomodoro.mode.isNotEmpty() && running?.id == pomodoro.mode && running.kind == ModeKind.ALLOW_ONLY) {
+        if (pomodoro.mode.isNotEmpty() && running?.id == pomodoro.mode) {
             endSession(context, "pomodoro stopped")
         }
     }

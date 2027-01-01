@@ -193,7 +193,7 @@ fun ModesTab(
     sleepContent: @Composable () -> Unit,
     homeScreenContent: @Composable () -> Unit,
     onStart: (Mode, Int, (String) -> Unit) -> Unit,
-    onEnd: (Mode) -> Unit,
+    onEnd: () -> Unit,
 ) {
     val context = LocalContext.current
     val nowMs by produceState(System.currentTimeMillis()) {
@@ -246,7 +246,7 @@ fun ModesTab(
         if (running != null) {
             Section("${running.name} is running") {
                 TimeLeft(loadSessionUntil(context), nowMs, MaterialTheme.typography.displayMedium)
-                OutlinedButton(onClick = { onEnd(running) }, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
+                OutlinedButton(onClick = onEnd, shape = MaterialTheme.shapes.medium) { Text("End ${running.name}") }
             }
         }
         Section("Sleep", "Locks this phone every night, except for the apps you leave open.") {
@@ -347,7 +347,7 @@ fun ModesTab(
             text = {
                 Column {
                     Text(
-                        if (mode.kind == ModeKind.BLOCK) "Its apps and sites are blocked until the timer ends. Ending early needs your phone lock."
+                        if (mode.kind == ModeKind.BLOCK) "Its apps and sites are blocked until the timer ends."
                         else "Only its apps and sites, and essentials like Phone, open until the timer ends.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -520,7 +520,7 @@ fun SetupTab(
         PermissionRow("Usage access", "Lets Focus see which app is open", usageGranted, onGrantUsage)
         PermissionRow("Display over other apps", "Lets Focus show its screens on top", overlayGranted, onGrantOverlay)
         DoneRow("Settings saved", "Sleep hours ${schedule.start} to ${schedule.end}", setupDone)
-        PermissionRow("Phone lock", "Confirms starting modes, loosening settings and Skip sleep mode", authOk, onSetupLock, grantedText = "Ready", actionText = "Set up")
+        PermissionRow("Phone lock", "Confirms starting modes, changing settings and Skip sleep mode", authOk, onSetupLock, grantedText = "Ready", actionText = "Set up")
         DoneRow("Modes", if (modes.isEmpty()) "None yet. Create one in Modes." else modes.joinToString { it.name }, modes.isNotEmpty())
         DoneRow(
             "Website blocking",

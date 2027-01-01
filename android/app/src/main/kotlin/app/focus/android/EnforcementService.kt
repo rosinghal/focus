@@ -25,7 +25,6 @@ import app.focus.core.windDownMinutes
 import app.focus.core.isInBlockWindow
 import app.focus.core.isBypassActive
 import app.focus.core.InstalledApp
-import app.focus.core.ModeKind
 import app.focus.core.ModePlan
 import app.focus.core.activeMode
 import app.focus.core.browsersIn
@@ -63,7 +62,7 @@ private const val ACTION_END = "app.focus.android.END_SESSION"
 private const val ACTION_LOCK = "app.focus.android.LOCK_NOW"
 private const val ACTION_POMODORO = "app.focus.android.STOP_POMODORO"
 
-data class Banner(val kind: Kind, val until: Long, val label: String = "", val endable: Boolean = true) {
+data class Banner(val kind: Kind, val until: Long, val label: String = "") {
     enum class Kind { IDLE, SESSION, UNLOCKED, POMODORO }
 }
 
@@ -212,7 +211,7 @@ class EnforcementService : Service() {
         updateNotification(
             when {
                 unlocked -> Banner(Banner.Kind.UNLOCKED, bypassUntil)
-                active != null -> Banner(Banner.Kind.SESSION, sessionUntil, active.name, endable = active.kind == ModeKind.ALLOW_ONLY)
+                active != null -> Banner(Banner.Kind.SESSION, sessionUntil, active.name)
                 pomodoro != null -> Banner(Banner.Kind.POMODORO, pomodoro.until, if (pomodoro.phase == PomodoroPhase.FOCUS) "Focus" else "Break")
                 else -> Banner(Banner.Kind.IDLE, 0L)
             },
@@ -373,7 +372,7 @@ class EnforcementService : Service() {
             Banner.Kind.SESSION -> builder.setContentTitle(banner.label)
                 .setContentText("Until ${clockTime(banner.until, ZoneId.systemDefault())}")
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
-                .also { if (banner.endable) it.addAction(action("End now", 0, ACTION_END)) }
+                .addAction(action("End now", 0, ACTION_END))
             Banner.Kind.UNLOCKED -> builder.setContentTitle("Unlocked for sleep hours")
                 .setWhen(banner.until).setUsesChronometer(true).setChronometerCountDown(true)
                 .addAction(action("Lock now", 1, ACTION_LOCK))

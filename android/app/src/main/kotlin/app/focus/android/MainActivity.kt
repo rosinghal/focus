@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onSave = ::save,
                     onStartMode = ::startMode,
-                    onEndMode = ::endMode,
+                    onEndMode = { endSession(this, "ended from settings") },
                 )
             }
         }
@@ -217,14 +217,6 @@ class MainActivity : ComponentActivity() {
                 done("")
             } else done("Not confirmed.")
         }
-    }
-
-    private fun endMode(mode: Mode) {
-        if (mode.kind == ModeKind.BLOCK) {
-            confirmWithPhoneLock(this, "End ${mode.name}", "Use your phone lock to end it early") { ok ->
-                if (ok) endSession(this, "ended from settings")
-            }
-        } else endSession(this, "ended from settings")
     }
 
     private fun save(form: Form, done: (List<String>) -> Unit) {
@@ -292,7 +284,7 @@ fun SettingsScreen(
     onGrantOverlay: () -> Unit,
     onSave: (Form, (List<String>) -> Unit) -> Unit,
     onStartMode: (Mode, Int, (String) -> Unit) -> Unit,
-    onEndMode: (Mode) -> Unit,
+    onEndMode: () -> Unit,
 ) {
     val context = LocalContext.current
     val saved = remember { loadConfig(context) }

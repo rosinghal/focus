@@ -25,9 +25,9 @@ Create modes like Entertainment, Work or Study. Each ticks apps, websites or who
 
 - **Locked until you start it** (allow-only): its apps and sites are held back; while it runs only they, and essentials,
   open. Starting needs your phone lock, and a break follows.
-- **Blocked while it runs**: everything works as usual until you start it. Ending it early needs your phone lock.
+- **Blocked while it runs**: everything works as usual until you start it.
 
-While a mode runs, the Modes tab, the blocked-app screen and the notification count down the time left and say what time
+You can end any mode early without confirming. While a mode runs, the Modes tab, the blocked-app screen and the notification count down the time left and say what time
 it ends.
 
 **Always allowed apps** are never blocked by any mode or by Sleep. Essential apps (dialer, messages, contacts, clock,
@@ -73,7 +73,7 @@ with today's pomodoros, modes and unlocks, the last 7 nights and your streak (th
 
 Download `focus-<version>.apk` from the [latest release](https://github.com/rosinghal/focus/releases/latest) and sideload
 it (Android 11+). Have a screen lock or fingerprint set up, then grant **Usage access** and **Display over other apps**
-when asked. The phone's own lock confirms starting an allow-only mode, ending a blocking mode early and changing settings.
+when asked. The phone's own lock confirms starting a locked mode and changing settings.
 
 ### Build from source
 

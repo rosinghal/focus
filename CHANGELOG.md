@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.95.0] - 2027-01-01
+
+### Changed
+- Android: ending a mode early no longer asks for your phone lock, as on the Mac. Modes that block apps also get **End now** in the notification, and stopping a pomodoro ends the mode that runs with it.
+
 ## [1.94.0] - 2027-01-01
 
 Both apps now share one look, one vocabulary and the same formats.
