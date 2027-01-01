@@ -1382,7 +1382,9 @@ const registerIpc = () => {
   ipcMain.handle('pomodoro:start', async (event, input = {}) => {
     if (!isPomodoroSender(event)) return { ok: false };
     if (focusing() || inSession()) return { ok: false, error: 'Finish the current mode first.' };
-    const goal = clickup.parseTaskTitle(String(input.goal ?? '')).name;
+    const typed = String(input.goal ?? '').trim();
+    const goal = clickup.parseTaskTitle(typed).name;
+    if (typed && !goal) return { ok: false, error: 'Give it a name, not just tags.' };
     if (goal) {
       startPomodoro({ id: '', name: goal });
       return { ok: true };

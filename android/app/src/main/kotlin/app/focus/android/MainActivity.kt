@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         installed = launchableApps(this)
-        TabRequest.tab = intent.getStringExtra(EXTRA_TAB)?.let(SettingsTab::valueOf)
+        TabRequest.tab = requestedTab(intent)
         CodesRequest.open = intent.getBooleanExtra(EXTRA_CODES, false)
         setContent {
             val labels = remember(installed) { installed.associate { it.packageName to appLabel(this, it.packageName) } }
@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        TabRequest.tab = intent.getStringExtra(EXTRA_TAB)?.let(SettingsTab::valueOf)
+        TabRequest.tab = requestedTab(intent)
         CodesRequest.open = intent.getBooleanExtra(EXTRA_CODES, false)
     }
 
@@ -364,7 +364,8 @@ fun SettingsScreen(
         }
     }
 
-    var tab by rememberSaveable { mutableStateOf(SettingsTab.MODES) }
+    // The key keeps the tab number saved by versions before 1.94 from being restored as a SettingsTab.
+    var tab by rememberSaveable(key = "settingsTab") { mutableStateOf(SettingsTab.MODES) }
     LaunchedEffect(TabRequest.tab) {
         TabRequest.tab?.let { tab = it }
         TabRequest.tab = null
@@ -1070,6 +1071,8 @@ private const val SWIPE_DISTANCE_PX = 140f
 const val EXTRA_TAB = "tab"
 
 /** The tab another part of the app (the morning prompt) wants shown next. */
+private fun requestedTab(intent: Intent) = SettingsTab.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_TAB) }
+
 object TabRequest {
     var tab by mutableStateOf<SettingsTab?>(null)
 }

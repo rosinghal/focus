@@ -163,7 +163,7 @@ screen's app list, search or swipe actions applies to the other too. Swipe actio
   which needs no Accessibility permission. After the session, the first enforcement pass blocks what is still open without an offer (`offersPaused`),
   `enforceTabsScript` sends session-page tabs back to
   the URL embedded in them (`sessionReturnUrl`), and the apps recorded in `state.hiddenApps` are unhidden
-  (`unhideAppsScript`). Hiding shows `blocked.html?kind=session`. App activation triggers
+  (`unhideAppsScript`). Hiding shows `blocked.html?kind=notice`. App activation triggers
   enforcement immediately during a session. **End Entertainment Mode** in the tray ends it early. While a mode or a sleep-hours unlock is active the tray
   title shows the time left until whichever ends first (`countdownEnd`), refreshed every second by `updateTrayTitle`. No limit on sessions.
   Entertainment sessions are logged in `state.sessionLog` (today only, `logSession`; ending early trims the last entry,
