@@ -11,9 +11,11 @@ const codesMessage = (text) => ($('codes-message').textContent = text);
 
 const DEVICE_NAMES = { android: 'Android phone', iphone: 'iPhone', mac: 'Mac', other: 'Other device' };
 
-const deviceName = ({ kind, name }) => {
-  if (!name) return DEVICE_NAMES[kind];
-  return kind === 'other' ? name : `${name}'s ${DEVICE_NAMES[kind]}`;
+const deviceName = ({ kind, name }) => name || DEVICE_NAMES[kind];
+
+const deviceTitle = (device) => {
+  if (!device.self) return deviceName(device);
+  return device.name ? `${device.name} (this Mac)` : 'This Mac';
 };
 
 const lastCode = (at) => {
@@ -52,15 +54,22 @@ const rowButton = (text, onClick, label) => {
   return button;
 };
 
-const ask = ({ title, text, ok }) =>
+// Answers with what was typed when it asks for text, otherwise true; false when cancelled.
+const ask = ({ title, text, ok, value }) =>
   new Promise((resolve) => {
     const dialog = $('codes-dialog');
     $('codes-dialog-title').textContent = title;
     $('codes-dialog-text').textContent = text;
     $('codes-dialog-ok').textContent = ok;
+    const input = $('codes-dialog-input');
+    input.classList.toggle('hidden', value === undefined);
+    input.value = value ?? '';
     dialog.returnValue = '';
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok' && (value === undefined || { text: input.value })), { once: true });
     dialog.showModal();
+    if (value === undefined) return;
+    input.focus();
+    input.select();
   });
 
 const askRow = ({ label, name, title, text, ok, action, id }) =>
@@ -91,11 +100,32 @@ const followMail = (relayMailboxes) => {
   if (relayMailboxes.some(({ status }) => status === 'connecting')) mailCheck = setTimeout(act, MAIL_CHECK_MS, 'refresh');
 };
 
+const renameRow = (device) =>
+  rowButton(
+    'Rename',
+    async () => {
+      const text = `Everyone connected sees this name.${device.kind === 'other' ? '' : ` Leave it empty to show “${DEVICE_NAMES[device.kind]}”.`}`;
+      const answer = await ask({ title: `Rename ${deviceName(device)}`, text, ok: 'Save', value: device.name });
+      if (!answer || answer.text.trim() === device.name) return;
+      const result = await act('rename', { id: device.id, name: answer.text });
+      codesMessage(result?.error ?? '');
+    },
+    `Rename ${deviceName(device)}`,
+  );
+
+const deviceDetail = (device) =>
+  device.name && device.kind !== 'other' ? `${DEVICE_NAMES[device.kind]} · ${deviceState(device)}` : deviceState(device);
+
+const removeDeviceRow = (device) =>
+  removeRow(deviceName(device), 'It stops sending codes here and stops seeing new ones.', 'remove', device.id);
+
 const deviceRow = (device) =>
   codeRow(
-    deviceName(device),
-    deviceState(device),
-    removeRow(deviceName(device), 'It stops sending codes here and stops seeing new ones.', 'remove', device.id),
+    deviceTitle(device),
+    deviceDetail(device),
+    // A Mac takes its name from the invite when it joins, so renaming the invite would be lost.
+    ...(device.invited && !device.seen ? [] : [renameRow(device)]),
+    ...(device.self ? [] : [removeDeviceRow(device)]),
   );
 
 const messagesRow = (status) => {
@@ -115,7 +145,7 @@ const messagesRow = (status) => {
 const relayRows = (devices) => {
   const setup = (step) => () => act('setup', step);
   return [
-    ...devices.filter(({ self }) => !self).map(deviceRow),
+    ...[...devices].sort((a, b) => b.self - a.self).map(deviceRow),
     codeRow('Add an Android phone', 'Yours, or someone you share codes with', rowButton('Add…', setup('android'), 'Add an Android phone')),
     codeRow('Add an iPhone', 'Set up once with the Shortcuts app', rowButton('Add…', setup('iphone'), 'Add an iPhone')),
     codeRow('Invite another Mac', 'For your other Mac, or another person', rowButton('Invite…', setup('mac'), 'Invite another Mac')),
@@ -168,4 +198,9 @@ const initCodes = async () => {
   });
   $('codes-dialog-cancel').addEventListener('click', () => $('codes-dialog').close());
   $('codes-dialog-ok').addEventListener('click', () => $('codes-dialog').close('ok'));
+  $('codes-dialog-input').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    $('codes-dialog').close('ok');
+  });
 };

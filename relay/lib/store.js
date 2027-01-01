@@ -142,6 +142,14 @@ class Store {
     return record;
   }
 
+  renameDevice(id, label) {
+    const device = this.getDevice(id);
+    if (!device) return false;
+    device.label = label;
+    this.devices.save();
+    return true;
+  }
+
   revokeDevice(id) {
     const device = this.devices.data.find((d) => d.id === id);
     if (!device) return false;

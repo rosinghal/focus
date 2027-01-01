@@ -25,6 +25,12 @@ const connectError = (error) =>
   CONNECT_ERRORS[error.message] ??
   ([401, 403].includes(error.status) ? 'The relay refused that setup key.' : 'Could not reach the relay. Check the address and your connection.');
 
+const RENAME_ERRORS = {
+  unknown_endpoint: "Your relay can't rename devices yet. It updates itself within 6 hours, or when you restart it.",
+  not_found: "That device isn't connected anymore.",
+  missing_label: 'Enter a name.',
+};
+
 const MAILBOX_ERRORS = {
   unknown_endpoint: "Your relay can't read email yet. It updates itself within 6 hours, or when you restart it.",
   invalid_mailbox: 'Check the mail server name. It should look like imap.example.com.',
@@ -332,6 +338,18 @@ const createHub = ({
     update({ mailboxes: settings.mailboxes.filter((box) => box.address !== address) });
   };
 
+  const renameDevice = async ({ id, name } = {}) => {
+    const device = devices.find((item) => item.id === id);
+    if (!settings.relay || !device) return failure(RENAME_ERRORS.not_found);
+    try {
+      await relay.renameDevice(settings.relay, device, name);
+    } catch (error) {
+      return failure(RENAME_ERRORS[error.message] ?? 'Could not reach the relay. Try again.');
+    }
+    await refresh();
+    return { ok: true };
+  };
+
   // This Mac stops reading a mailbox only once the relay has taken it over.
   const giveToRelay = async (account) => {
     const { relay: connected } = settings;
@@ -434,6 +452,7 @@ const createHub = ({
     checkPairing,
     cancelPairing,
     removeDevice,
+    renameDevice,
     addMailbox,
     moveMailbox,
     removeMailbox: forgetMailbox,

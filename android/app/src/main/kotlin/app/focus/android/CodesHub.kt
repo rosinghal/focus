@@ -33,6 +33,7 @@ import app.focus.core.RelayAdmin
 import app.focus.core.RelayConnection
 import app.focus.core.RelayDevice
 import app.focus.core.RelayException
+import app.focus.core.RelayMailbox
 import app.focus.core.SetupException
 import app.focus.core.SetupProblem
 import app.focus.core.SharedCode
@@ -151,6 +152,9 @@ object CodesHub {
     /** Null until the relay has answered. Only filled while a screen asks for it. */
     var devices by mutableStateOf<List<RelayDevice>?>(null)
         private set
+    /** Null until the relay has answered. */
+    var mailboxes by mutableStateOf<List<RelayMailbox>?>(null)
+        private set
     var invites by mutableStateOf(emptyList<OpenInvite>())
         private set
     /** The passphrase was just made and its screen hasn't been closed yet. */
@@ -206,6 +210,7 @@ object CodesHub {
         client?.let { old -> sender.execute { old.interruptWait() } }
         connection = next
         devices = null
+        mailboxes = null
         keepOldAccess(app, emptyList())
         keepInvites(app, emptyList())
         synchronized(lock) {
@@ -265,10 +270,14 @@ object CodesHub {
         }
     }
 
-    /** Runs [work] on the relay as an admin, off the main thread; [done] gets null when it failed or the phone isn't one. */
-    private fun <T : Any> manage(context: Context, work: (RelayAdmin, RelayConnection) -> T, done: (T?) -> Unit) {
+    /** Runs [work] on the relay as an admin; [done] gets null when it failed or the phone isn't one. */
+    private fun <T : Any> manage(context: Context, work: (RelayAdmin, RelayConnection) -> T, done: (T?) -> Unit) =
+        if (connection?.passphrase == null) done(null) else ask(context, work, done)
+
+    /** Runs [work] off the main thread; [done] gets null when it failed. */
+    private fun <T : Any> ask(context: Context, work: (RelayAdmin, RelayConnection) -> T, done: (T?) -> Unit) {
         val app = context.applicationContext
-        val relay = connection?.takeIf { it.passphrase != null } ?: return done(null)
+        val relay = connection ?: return done(null)
         sender.execute {
             val result = runCatching { work(relayAdmin(relay.url, relay.token), relay) }
                 .onFailure { logEvent(app, "codes: relay request failed, ${it.javaClass.simpleName}") }.getOrNull()
@@ -286,6 +295,11 @@ object CodesHub {
             }
             done(listed != null)
         }
+    }
+
+    fun refreshMailboxes(context: Context, done: (Boolean) -> Unit = {}) = ask(context, { admin, _ -> admin.mailboxes() }) { listed ->
+        if (listed != null) mailboxes = listed
+        done(listed != null)
     }
 
     fun inviteMac(context: Context, done: (OpenInvite?, String) -> Unit) = manage(context, { admin, relay -> admin.inviteMac(relay) }) { made ->

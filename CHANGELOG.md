@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org).
 
+## [1.93.0] - 2027-01-01
+
+### Added
+- Android: **Email accounts** under Setup › Codes lists the mailboxes the relay checks for codes and whether each one works. Adding and removing them stays on the Mac.
+- Mac: **Rename** next to each connected device under Settings › Codes, this Mac included. Everyone connected sees the new name.
+
+### Changed
+- Relay: every connected phone can see the addresses of the mailboxes it reads, not only Macs.
+- A named device shows just its name, with what it is on the line below ("Priya", "iPhone · Last code 5 minutes ago").
+
 ## [1.92.0] - 2027-01-01
 
 ### Added

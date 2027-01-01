@@ -48,6 +48,7 @@ import app.focus.core.RelayConnection
 import app.focus.core.SharedCode
 import app.focus.core.codeAge
 import app.focus.core.formatCode
+import app.focus.core.mailboxSummary
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -185,6 +186,7 @@ fun CodesSection(resumes: Int) {
 
     var connecting by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
+    var showingMailboxes by remember { mutableStateOf(false) }
     var showingPassphrase by remember { mutableStateOf(false) }
 
     fun askForTexts() {
@@ -225,6 +227,10 @@ fun CodesSection(resumes: Int) {
                     else -> "This phone and $others other${if (others == 1) "" else "s"}"
                 }) { managing = true }
                 if (CodesHub.oldAccess.isNotEmpty()) Text("Some old devices are still connected from before you started over. Focus keeps trying to remove them.", style = body, color = MaterialTheme.colorScheme.error)
+            }
+            if (CodesHub.status != RelayStatus.REMOVED) {
+                LaunchedEffect(connection, resumes) { CodesHub.refreshMailboxes(context) }
+                LinkRow("Email accounts", mailboxSummary(CodesHub.mailboxes)) { showingMailboxes = true }
             }
             ToggleRow("Share codes from this phone", "Reads texts as they arrive and sends only the code and who it's from. Needs the SMS permission.", settings.share && textsAllowed) {
                 change(settings.copy(share = it))
@@ -287,6 +293,7 @@ fun CodesSection(resumes: Int) {
         else if (showingPassphrase) PassphrasePage(passphrase, isNew = false) { showingPassphrase = false }
         if (managing) DevicesPage(connection.deviceId) { managing = false }
     }
+    if (showingMailboxes && connection != null) MailboxesPage { showingMailboxes = false }
     if (pasting) {
         var text by remember { mutableStateOf("") }
         AlertDialog(

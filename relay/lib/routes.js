@@ -497,6 +497,28 @@ function createRouter({ store, config, limiter, mailboxes }) {
     sendJson(res, 201, { id: record.id, label: record.label, kind, secret });
   }
 
+  async function patchDevice(req, res, id) {
+    const actor = requireReader(req, res, 'admin');
+    if (!actor) return;
+
+    let payload;
+    try {
+      payload = parseJsonBody(await readBody(req, config.maxBodyBytes));
+    } catch (err) {
+      sendError(res, err.status || 400, err.message);
+      return;
+    }
+
+    const label = typeof payload.label === 'string' ? payload.label.trim().slice(0, 80) : '';
+    if (!label) {
+      sendError(res, 400, 'missing_label');
+      return;
+    }
+    const renamed = store.renameDevice(id, label);
+    store.audit({ event: 'device_rename', actor: actor.id, ip: ip(req), device_id: id, renamed });
+    sendJson(res, renamed ? 200 : 404, renamed ? { id, label } : { error: 'not_found' });
+  }
+
   function deleteDevice(req, res, id) {
     const actor = requireReader(req, res, 'admin');
     if (!actor) return;
@@ -505,9 +527,10 @@ function createRouter({ store, config, limiter, mailboxes }) {
     sendJson(res, revoked ? 200 : 404, revoked ? { revoked: id } : { error: 'not_found' });
   }
 
+  // Any reader may see which mailboxes are read, as it gets their codes anyway. Changing them takes an admin.
   function getMailboxes(req, res) {
-    const actor = requireReader(req, res, 'admin');
-    if (!actor) return;
+    const token = requireReader(req, res);
+    if (!token) return;
     sendJson(res, 200, { mailboxes: mailboxes.list() });
   }
 
@@ -599,6 +622,7 @@ function createRouter({ store, config, limiter, mailboxes }) {
     if (route === '/devices' && method === 'GET') { getDevices(req, res); return true; }
     if (route === '/devices' && method === 'POST') { await postDevices(req, res); return true; }
     const deviceMatch = /^\/devices\/([A-Za-z0-9._-]{1,64})$/.exec(route);
+    if (deviceMatch && method === 'PATCH') { await patchDevice(req, res, deviceMatch[1]); return true; }
     if (deviceMatch && method === 'DELETE') { deleteDevice(req, res, deviceMatch[1]); return true; }
 
     if (route === '/mailboxes' && method === 'GET') { getMailboxes(req, res); return true; }

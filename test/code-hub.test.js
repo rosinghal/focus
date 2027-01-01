@@ -37,6 +37,7 @@ const setUp = (settings = {}, overrides = {}) => {
       invite: async (_relay, kind, name) => ({ id: kind === 'mac' ? add('invite', name) : add(kind, name), text: 'qr' }),
       pairIphone: async (_relay, name) => ({ id: add('iphone', name), address: 'a', key: 'k' }),
       listDevices: async () => [...log.devices],
+      renameDevice: async (_relay, { id }, name) => (log.devices = log.devices.map((item) => (item.id === id ? { ...item, name } : item))),
       removeDevice: async (_relay, id) => {
         log.removed.push(id);
         log.devices = log.devices.filter((item) => item.id !== id);
@@ -144,6 +145,19 @@ test('a device stays listed while the relay cannot be told to remove it', async 
   await hub.refresh();
   assert.equal((await hub.removeDevice('focus-android-1')).ok, false);
   assert.equal(ids(hub).length, 2);
+});
+
+test('a device can be renamed, and an old relay that cannot says so', async () => {
+  const { hub, log } = setUp({ relay: RELAY });
+  log.devices.push(device('android'));
+  await hub.refresh();
+  assert.deepEqual(await hub.renameDevice({ id: 'focus-android-1', name: 'Pixel 9' }), { ok: true });
+  assert.equal(hub.status().devices[1].name, 'Pixel 9');
+  assert.equal((await hub.renameDevice({ id: 'gone', name: 'x' })).ok, false);
+  const renameDevice = async () => Promise.reject(Object.assign(new Error('unknown_endpoint'), { status: 404 }));
+  const old = setUp({ relay: RELAY }, { relay: { renameDevice } }).hub;
+  await old.refresh();
+  assert.match((await old.renameDevice({ id: 'focus-mac-1', name: 'x' })).error, /updates itself/);
 });
 
 test('disconnecting takes only this Mac off the relay', async () => {

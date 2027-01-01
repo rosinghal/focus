@@ -177,6 +177,7 @@ const createCodesApp = ({ settings, save, preload, renderer, settingsWindow, cor
     setup: (step) => SETUP_SIZES[step] && openSetup(step),
     refresh: hub.refresh,
     remove: hub.removeDevice,
+    rename: hub.renameDevice,
     'remove-mail': hub.removeMailbox,
     'remove-relay-mail': hub.removeRelayMailbox,
     'move-mail': hub.moveMailbox,

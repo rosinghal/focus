@@ -156,7 +156,8 @@ inbox, so codes reach your phone even when the Mac is off. It never marks anythi
   `/var/lib/focus-relay/.env`, restart the relay and leave that file out of your backups. Passwords saved before are encrypted
   at the next start. If you lose or change the key, add the mailboxes again.
 - A mailbox this Mac already reads stays on the Mac until you choose **Move to relay…**.
-- Anyone with a connected Mac can see which addresses the relay reads, and remove them. Disconnecting your Mac doesn't remove
+- Everyone connected can see which addresses the relay reads: on a Mac, and on Android under Setup › Codes ›
+  **Email accounts**. Anyone with a connected Mac can also remove them. Disconnecting your Mac doesn't remove
   them, so remove them first if you want them gone. Starting the relay over does.
 - The server must be able to reach mail servers on port 993.
 - If Focus says the relay can't read email yet, it hasn't updated. See [Updates](#updates).
@@ -166,11 +167,12 @@ inbox, so codes reach your phone even when the Mac is off. It never marks anythi
 One relay is one account, and several people can use it. Everyone connected sees every code from every phone and mailbox,
 **including bank codes**, so only add people you trust.
 
-- Their phone: **Add an Android phone** or **Add an iPhone**, with their name under **Whose is it?**
+- Their phone: **Add an Android phone** or **Add an iPhone**, with their name under **Name**
 - Their Mac: **Invite another Mac** makes an invite to send them privately. They choose Settings › Codes › **Connect…** ›
   **I have an invite**. It works once, within an hour. Their Mac can then add their own phones.
 
-Anyone with a connected Mac, or a phone that was connected with the setup key, can add and remove devices. **Remove** stops a device from sending and seeing new codes at once.
+Anyone with a connected Mac, or a phone that was connected with the setup key, can add and remove devices. To tell devices
+apart, choose **Rename** next to one on the Mac, your own Mac included; everyone connected sees the new name. **Remove** stops a device from sending and seeing new codes at once.
 People who shouldn't see each other's codes need separate relays.
 
 ## Privacy

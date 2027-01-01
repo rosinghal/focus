@@ -74,7 +74,7 @@ private val SHARED = Regex("^[A-Za-z0-9]{3,12}\\z")
 private fun distance(keyword: IntRange, candidate: IntRange): Int =
     if (candidate.first > keyword.last) candidate.first - keyword.last - 1 else maxOf(0, keyword.first - candidate.last - 1)
 
-/** The same rules as `detectCode` in src/codes.js, for texts: emails are only read on the Mac. */
+/** The same rules as `detectCode` in src/codes.js, for texts: emails are only read by the relay or a Mac. */
 fun detectCode(text: String): String? {
     if (OWN_CODE.containsMatchIn(text)) return null
     AUTOFILL.find(text)?.let { return it.groupValues[2] }

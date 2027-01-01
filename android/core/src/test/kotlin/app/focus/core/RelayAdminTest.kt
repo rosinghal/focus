@@ -28,6 +28,7 @@ private const val WRAPPED = """{"salt":"b8VcthJmB3h3oqg42bEKXQ==","opslimit":4,"
 private class FakeRelay(var bundle: JSONObject? = null) {
     val tokens = mutableMapOf<String, JSONObject>()
     val devices = mutableListOf<JSONObject>()
+    val mailboxes = mutableListOf<JSONObject>()
     val calls = mutableListOf<String>()
     var failOn = ""
     private var made = 0
@@ -37,6 +38,7 @@ private class FakeRelay(var bundle: JSONObject? = null) {
     private fun answer(method: String, path: String, token: String, body: String?): String {
         calls += "$method $path"
         if (failOn.isNotEmpty() && "$method $path".startsWith(failOn)) throw RelayException(503)
+        if (path == "/mailboxes" && method == "GET" && (token == "setup" || token in tokens)) return JSONObject().put("mailboxes", JSONArray(mailboxes)).toString()
         if (token != "setup" && tokens[token]?.optJSONArray("scopes")?.contains("admin") != true) throw RelayException(401, "invalid_token")
         val data = body?.let(::JSONObject)
         return when ("$method ${path.substringBeforeLast("/").ifEmpty { path }}") {
@@ -180,6 +182,22 @@ class RelayAdminTest {
     }
 
     @Test
+    fun aPhoneThatOnlyReadsCodesSeesTheMailboxes() {
+        val relay = FakeRelay()
+        relay.tokens["reader"] = JSONObject().put("id", "t0").put("scopes", JSONArray(listOf("read")))
+        val phone = relay.admin("reader")
+        assertTrue(phone.mailboxes().isEmpty())
+        relay.mailboxes += JSONObject().put("id", "a").put("address", "you@example.com").put("status", "on")
+        relay.mailboxes += JSONObject().put("id", "b").put("address", "work@example.com").put("status", "rejected")
+        assertEquals(listOf("you@example.com", "work@example.com"), phone.mailboxes().map { it.address })
+        assertEquals("Checked by the relay", mailboxState(phone.mailboxes().first()))
+        assertEquals("1 of 2 stopped working", mailboxSummary(phone.mailboxes()))
+        assertEquals("1 checked by the relay", mailboxSummary(phone.mailboxes().take(1)))
+        assertTrue("password" in mailboxState(phone.mailboxes().last()))
+        assertFailsWith<RelayException> { phone.devices() }
+    }
+
+    @Test
     fun explainsWhatWentWrong() {
         assertEquals(SetupProblem.REFUSED, setupProblem(RelayException(401)))
         assertEquals(SetupProblem.BUSY, setupProblem(RelayException(429)))
@@ -191,7 +209,9 @@ class RelayAdminTest {
     @Test
     fun namesDevices() {
         val now = 100 * 60 * 60_000L
-        assertEquals("Priya's iPhone", deviceTitle(relayDevice("a", "Focus iPhone: Priya", 0, false)))
+        assertEquals("Priya", deviceTitle(relayDevice("a", "Focus iPhone: Priya", 0, false)))
+        assertEquals("iPhone · Waiting for its first text", deviceDetail(relayDevice("a", "Focus iPhone: Priya", 0, false), false, now))
+        assertEquals("Connected, no codes yet", deviceDetail(relayDevice("a", "Focus Mac", 0, true), false, now))
         assertEquals("Mac", deviceTitle(relayDevice("a", "Focus Mac", 0, false)))
         assertEquals("Old reader", deviceTitle(relayDevice("a", "Old reader", 0, false)))
         val mac = relayDevice("a", "Focus Mac", 0, true)

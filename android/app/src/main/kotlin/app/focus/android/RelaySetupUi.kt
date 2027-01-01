@@ -47,8 +47,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.focus.core.OpenInvite
 import app.focus.core.RelayDevice
 import app.focus.core.SetupProblem
-import app.focus.core.deviceState
+import app.focus.core.deviceDetail
 import app.focus.core.deviceTitle
+import app.focus.core.mailboxState
 import kotlinx.coroutines.delay
 
 private const val GUIDE_URL = "https://github.com/rosinghal/focus/blob/main/docs/codes.md#set-up-a-relay"
@@ -217,7 +218,7 @@ fun DevicesPage(self: String, onClose: () -> Unit) = FullScreenModal("Devices", 
         devices.orEmpty().sortedByDescending { it.id == self }.forEach { device ->
             DeviceRow(
                 if (device.id == self) "This phone" else deviceTitle(device),
-                deviceState(device, CodesHub.invites.any { it.id == device.id }, System.currentTimeMillis()),
+                deviceDetail(device, CodesHub.invites.any { it.id == device.id }, System.currentTimeMillis()),
                 onRemove = { removing = device }.takeIf { device.id != self },
             )
         }
@@ -257,6 +258,31 @@ fun DevicesPage(self: String, onClose: () -> Unit) = FullScreenModal("Devices", 
         )
     }
     invite?.let { (made, text) -> InvitePage(made, text) { invite = null } }
+}
+
+@Composable
+fun MailboxesPage(onClose: () -> Unit) = FullScreenModal("Email accounts", onClose) {
+    val context = LocalContext.current
+    val body = MaterialTheme.typography.bodyMedium
+    val hint = MaterialTheme.colorScheme.onSurfaceVariant
+    var unreachable by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            CodesHub.refreshMailboxes(context) { unreachable = !it }
+            delay(DEVICES_EVERY_MS)
+        }
+    }
+
+    Text("The relay looks for sign-in codes in new mail here. Everyone connected sees this list and the codes.", style = body, color = hint)
+    val mailboxes = CodesHub.mailboxes
+    PlainCard {
+        when {
+            mailboxes == null -> Text(if (unreachable) NO_ANSWER else "Loading…", style = body, color = hint)
+            mailboxes.isEmpty() -> Text("None yet.", style = body, color = hint)
+            else -> mailboxes.forEach { DeviceRow(it.address, mailboxState(it), onRemove = null) }
+        }
+    }
+    Text("Add or remove accounts in Focus on a Mac, under Settings › Codes. Accounts that a Mac reads by itself aren't listed here.", style = body, color = hint)
 }
 
 @Composable

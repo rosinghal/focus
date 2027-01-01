@@ -251,6 +251,10 @@ const pairIphone = async (relay, name) => {
   return { id: device.id, address: `${relay.url}${API}/ingest/text`, key: `Bearer ${device.id}:${device.secret}` };
 };
 
+// The device keeps its keys; only what it is called changes.
+const renameDevice = (relay, { id, kind }, name) =>
+  admin(relay, 'PATCH', `/devices/${id}`, { label: KINDS[kind] ? deviceLabel(kind, cleanName(name)) : cleanName(name) });
+
 const listTokens = async (relay) => (await admin(relay, 'GET', '/tokens')).tokens.filter((token) => !token.revoked);
 
 const ignoreMissing = (error) => {
@@ -359,6 +363,7 @@ module.exports = {
   join,
   pairIphone,
   removeDevice,
+  renameDevice,
   listDevices,
   listMailboxes,
   addMailbox,

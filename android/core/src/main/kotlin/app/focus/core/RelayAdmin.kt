@@ -96,10 +96,12 @@ fun relayDevice(id: String, label: String, lastAt: Long, seen: Boolean): RelayDe
     return RelayDevice(id, DeviceKind.entries.first { it.title == title }, name, lastAt, seen)
 }
 
-fun deviceTitle(device: RelayDevice): String = when {
-    device.name.isBlank() -> device.kind.label
-    device.kind == DeviceKind.OTHER -> device.name
-    else -> "${device.name}'s ${device.kind.label}"
+fun deviceTitle(device: RelayDevice): String = device.name.ifBlank { device.kind.label }
+
+/** What a named device is, since its title no longer says so. */
+fun deviceDetail(device: RelayDevice, invited: Boolean, now: Long): String {
+    val state = deviceState(device, invited, now)
+    return if (device.name.isBlank() || device.kind == DeviceKind.OTHER) state else "${device.kind.label} · $state"
 }
 
 fun deviceState(device: RelayDevice, invited: Boolean, now: Long): String {
@@ -111,6 +113,27 @@ fun deviceState(device: RelayDevice, invited: Boolean, now: Long): String {
         minutes < 60 -> "Last code $minutes minute${if (minutes == 1L) "" else "s"} ago"
         minutes < 24 * 60 -> "Last code ${minutes / 60} h ago"
         else -> "Last code ${minutes / (24 * 60)} d ago"
+    }
+}
+
+/** An email account the relay reads for codes. */
+data class RelayMailbox(val id: String, val address: String, val status: String)
+
+fun mailboxState(mailbox: RelayMailbox): String = when (mailbox.status) {
+    "on" -> "Checked by the relay"
+    "connecting" -> "Connecting…"
+    "rejected" -> "The password stopped working. Remove it and add it again on a Mac."
+    else -> "Offline, the relay keeps trying"
+}
+
+/** [mailboxes] is null until the relay has answered. */
+fun mailboxSummary(mailboxes: List<RelayMailbox>?): String {
+    val broken = mailboxes.orEmpty().count { it.status == "rejected" }
+    return when {
+        mailboxes == null -> "Which mailboxes the relay checks for codes"
+        mailboxes.isEmpty() -> "None yet. Add them on a Mac."
+        broken > 0 -> "$broken of ${mailboxes.size} stopped working"
+        else -> "${mailboxes.size} checked by the relay"
     }
 }
 
@@ -249,6 +272,11 @@ class RelayAdmin(private val url: String, private val token: String, private val
             relayDevice(id, it.optString("label"), last * 1000, last > 0 || tokenLabel(id) in used)
         }
         return devices + halfRemoved(tokens.map { it.optString("label") }, devices.map { it.id }.toSet())
+    }
+
+    /** The one call here that needs no admin token. */
+    fun mailboxes(): List<RelayMailbox> = request("GET", "/mailboxes").getJSONArray("mailboxes").let { list ->
+        (0 until list.length()).map(list::getJSONObject).map { RelayMailbox(it.getString("id"), it.getString("address"), it.optString("status")) }
     }
 
     /** Devices whose removal was cut off while their token still works. Listed, so they can be removed again. */

@@ -80,7 +80,7 @@ test('a code in an email is sealed for the readers, without the email', async (t
   assert.ok(Math.abs(receivedAt - Date.now() / 1000) < 5);
 });
 
-test('passwords are never listed or logged, and only admins manage mailboxes', async (t) => {
+test('passwords are never listed or logged, and readers see mailboxes but only admins change them', async (t) => {
   const { call, setKeys, mail } = await setUp(t);
   await setKeys();
   await call('POST', '/mailboxes', ACCOUNT);
@@ -89,7 +89,9 @@ test('passwords are never listed or logged, and only admins manage mailboxes', a
   assert.deepEqual(listed, [{ id: listed[0].id, address: ACCOUNT.address, status: 'on' }]);
   assert.doesNotMatch(JSON.stringify((await call('GET', '/audit')).data), /mail-secret|you@example/);
   const { token } = (await call('POST', '/tokens', { label: 'phone', scopes: ['read'] })).data;
-  for (const [method, route, body] of [['GET', '/mailboxes'], ['POST', '/mailboxes', ACCOUNT], ['DELETE', `/mailboxes/${listed[0].id}`]]) {
+  assert.deepEqual((await call('GET', '/mailboxes', null, token)).data.mailboxes, listed);
+  assert.equal((await call('GET', '/mailboxes', null, 'unknown')).status, 401);
+  for (const [method, route, body] of [['POST', '/mailboxes', ACCOUNT], ['DELETE', `/mailboxes/${listed[0].id}`]]) {
     assert.equal((await call(method, route, body, token)).status, 403);
   }
 });
@@ -169,4 +171,23 @@ test('with a key, passwords are encrypted on disk, old ones too, and open only w
   for (const key of ['', 'wrong']) assert.deepEqual(await passwordsWith(key), { seen: [], statuses: ['rejected', 'rejected'] });
   fs.writeFileSync(file, saved().replaceAll('imap.example.com', 'imap.evil.example'));
   assert.deepEqual((await passwordsWith('key')).seen, []);
+});
+
+test('the Mac app renames a device without changing its keys', async (t) => {
+  const { app } = await setUp(t);
+  const client = require('../../src/relay');
+  const mac = await client.connect({ url: `http://127.0.0.1:${app.server.address().port}`, setupKey: 'setup-key' });
+  const phone = await client.invite(mac, 'android', 'Priya');
+  const nameOf = async (id) => (await client.listDevices(mac)).find((device) => device.id === id)?.name;
+  await client.renameDevice(mac, { id: phone.id, kind: 'android' }, '  Pixel   9 ');
+  assert.equal(await nameOf(phone.id), 'Pixel 9');
+  await client.renameDevice(mac, { id: phone.id, kind: 'android' }, '');
+  assert.equal(await nameOf(phone.id), '');
+  await client.renameDevice(mac, { id: mac.device.id, kind: 'mac' }, 'Desk');
+  await client.send(mac, { code: '482913', source: 'mac', from: 'Test', at: Date.now() });
+  assert.equal(await nameOf(mac.device.id), 'Desk');
+  const reader = { ...mac, token: JSON.parse(Buffer.from(phone.text, 'base64url')).token };
+  await assert.rejects(client.renameDevice(reader, { id: mac.device.id, kind: 'mac' }, 'x'), { status: 403 });
+  await client.removeDevice(mac, phone.id);
+  await assert.rejects(client.renameDevice(mac, { id: phone.id, kind: 'android' }, 'x'), { message: 'not_found' });
 });
